@@ -12,15 +12,19 @@ func TestParse(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "minimal", yaml: "name: p\npipeline: [./pipeline]"},
-		{name: "full", yaml: "name: p\npipeline: [sh, -c, x]\nmilestones: [ready]\nresources: {a: 1}\nlimits: {max_speculation_depth: 0}"},
+		{name: "full", yaml: "name: p\npipeline: [sh, -c, x]\nmilestones: [ready]\nresources: [{name: a, capacity: 1}]\nlimits: {max_speculation_depth: 0}"},
 		{name: "unknown key", yaml: "name: p\npipeline: [x]\nhooks: {}", wantErr: true},
 		{name: "unknown limits key", yaml: "name: p\npipeline: [x]\nlimits: {depth: 1}", wantErr: true},
 		{name: "missing name", yaml: "pipeline: [x]", wantErr: true},
 		{name: "bad name", yaml: "name: P\npipeline: [x]", wantErr: true},
 		{name: "missing pipeline", yaml: "name: p", wantErr: true},
-		{name: "zero capacity", yaml: "name: p\npipeline: [x]\nresources: {a: 0}", wantErr: true},
-		{name: "non-integer capacity", yaml: "name: p\npipeline: [x]\nresources: {a: many}", wantErr: true},
-		{name: "duplicate resource", yaml: "name: p\npipeline: [x]\nresources: {a: 1, a: 2}", wantErr: true},
+		{name: "zero capacity", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 0}]", wantErr: true},
+		{name: "missing capacity", yaml: "name: p\npipeline: [x]\nresources: [{name: a}]", wantErr: true},
+		{name: "non-integer capacity", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: many}]", wantErr: true},
+		{name: "bad resource name", yaml: "name: p\npipeline: [x]\nresources: [{name: A, capacity: 1}]", wantErr: true},
+		{name: "unknown resource key", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1, max: 2}]", wantErr: true},
+		{name: "duplicate resource", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1}, {name: a, capacity: 2}]", wantErr: true},
+		{name: "resources as mapping", yaml: "name: p\npipeline: [x]\nresources: {a: 1}", wantErr: true},
 		{name: "duplicate milestone", yaml: "name: p\npipeline: [x]\nmilestones: [ready, ready]", wantErr: true},
 		{name: "negative depth", yaml: "name: p\npipeline: [x]\nlimits: {max_speculation_depth: -1}", wantErr: true},
 	}
@@ -35,7 +39,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestParseKeepsResourceOrder(t *testing.T) {
-	c, err := Parse([]byte("name: p\npipeline: [x]\nresources: {zeta: 1, alpha: 6, mid: 2}"))
+	c, err := Parse([]byte("name: p\npipeline: [x]\nresources: [{name: zeta, capacity: 1}, {name: alpha, capacity: 6}, {name: mid, capacity: 2}]"))
 	if err != nil {
 		t.Fatal(err)
 	}

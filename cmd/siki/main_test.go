@@ -32,7 +32,9 @@ func TestMain(m *testing.M) {
 const testConfig = `name: e2e
 pipeline: [./pipeline]
 milestones: [ready]
-resources: {agents: 1, staging: 1}
+resources:
+  - {name: agents, capacity: 1}
+  - {name: staging, capacity: 1}
 `
 
 const testPlan = `tasks:

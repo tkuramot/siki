@@ -167,7 +167,7 @@ func template(dirName string) string {
 	return fmt.Sprintf(`name: %s
 pipeline: [./pipeline]
 milestones: []
-resources: {}
+resources: []
 limits:
   max_speculation_depth: 1
 `, templateName(dirName))

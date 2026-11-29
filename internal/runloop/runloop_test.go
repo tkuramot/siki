@@ -33,7 +33,7 @@ esac
 func newProject(t *testing.T, taskIDs ...string) (*project.Project, *store.Store) {
 	t.Helper()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "siki.yaml"), "name: test\npipeline: [./pipeline]\nresources: {agents: 1}\n", 0o644)
+	writeFile(t, filepath.Join(dir, "siki.yaml"), "name: test\npipeline: [./pipeline]\nresources: [{name: agents, capacity: 1}]\n", 0o644)
 	writeFile(t, filepath.Join(dir, "pipeline"), dummyPipeline, 0o755)
 	p, err := project.Init(dir, t.TempDir(), false)
 	if err != nil {

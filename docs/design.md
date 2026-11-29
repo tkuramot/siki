@@ -171,7 +171,10 @@ A provisional result changes by its pipeline updating its outputs (e.g. a new `r
 
 ```yaml
 # siki.yaml
-resources: {open-prs: 6, staging: 1, test-db: 1}
+resources:                  # a list: the order matters (below)
+  - {name: open-prs, capacity: 6}
+  - {name: staging, capacity: 1}
+  - {name: test-db, capacity: 1}
 ```
 
 A resource has a name and a capacity. Every resource must be declared; acquiring or releasing an undeclared name is an error, so a typo cannot silently create a separate resource that limits nothing, or leave the intended one held.
@@ -186,12 +189,12 @@ siki resource release staging test-db
 
 - `acquire` takes one unit of each named resource. It blocks until all of them can be granted together and never grants part of the request.
 - `acquire` and `release` are accepted only while the task is `active`.
-- A task may acquire again while holding resources, but only in declaration order: every resource it newly requests must be declared in `siki.yaml` after every resource it holds (siki keeps that order when parsing). `acquire` rejects a request that breaks the order. A task may also have only one request waiting at a time; `acquire` rejects another until the first is granted or dropped. Otherwise a task holding `a` could request `c` and `b` concurrently, be granted `c` first, and wait for `b` while holding it. Since no task ever waits for a resource declared before one it holds, a cycle of waits cannot form, and deadlock is impossible. Declare long-held resources first: holding `open-prs` while briefly borrowing `staging` needs `open-prs` declared before `staging`.
+- A task may acquire again while holding resources, but only in declaration order: every resource it newly requests must come after every resource it holds in the `resources` list of `siki.yaml`. The list is a sequence rather than a mapping because YAML mappings are unordered, and tools that rewrite them may reorder keys. `acquire` rejects a request that breaks the order. A task may also have only one request waiting at a time; `acquire` rejects another until the first is granted or dropped. Otherwise a task holding `a` could request `c` and `b` concurrently, be granted `c` first, and wait for `b` while holding it. Since no task ever waits for a resource declared before one it holds, a cycle of waits cannot form, and deadlock is impossible. Declare long-held resources first: holding `open-prs` while briefly borrowing `staging` needs `open-prs` declared before `staging`.
 - Holdings belong to the task, not the process, so they survive a relaunch. `acquire` on an already held resource returns immediately for that resource and is exempt from the order check; `release` of a declared resource not held does nothing, so a relaunched pipeline can pass its release step again.
 - All holdings are released when the task finishes. A retried attempt starts with none.
 - Among waiting requests, tasks earlier in the plan are granted first. A request that cannot be granted yet does not block later requests that can, so a request for several resources may wait long (§12).
 - Grants require run; while it is down, `acquire` keeps waiting.
-- There is no parallelism limit by default: every task whose dependencies are satisfied starts. To bound it, declare a resource such as `agents: 4` (first in `resources`) and acquire it first thing in the pipeline. Release it once the agent's work is done, so that a task waiting days for review does not hold a unit.
+- There is no parallelism limit by default: every task whose dependencies are satisfied starts. To bound it, declare a resource such as `{name: agents, capacity: 4}` (first in `resources`) and acquire it first thing in the pipeline. Release it once the agent's work is done, so that a task waiting days for review does not hold a unit.
 - A task starts on the state of its dependencies at start time. If it then waits long for a resource, a dependency may have failed meanwhile; a pipeline that cares re-reads its dependencies after `acquire` returns.
 
 A waiting request belongs to the pipeline that made it. A blocked `acquire` whose request is dropped exits non-zero. Requests are dropped:
@@ -404,7 +407,8 @@ Commands a pipeline uses to write its own task (`task set`, `task milestone`, `r
 name: checkout-v2
 pipeline: [./pipeline]
 milestones: [ready]
-resources: {open-prs: 6}
+resources:
+  - {name: open-prs, capacity: 6}
 limits:
   max_speculation_depth: 1
 ```
@@ -414,7 +418,7 @@ limits:
 | `name` | yes | — | Project name, `[a-z0-9][a-z0-9-]*`. Names the state directory |
 | `pipeline` | yes | — | Argument list started once per attempt (§6), without a shell, in the directory of `siki.yaml`. Use `[sh, -c, "..."]` for shell features |
 | `milestones` | no | none | Declared milestone names (§4.3) |
-| `resources` | no | none | Resource names and capacities (§4.4) |
+| `resources` | no | none | List of `{name, capacity}`, in declaration order (§4.4) |
 | `limits.max_speculation_depth` | no | `1` | §4.3 |
 
 Unknown keys are an error, so a misspelled key cannot be silently ignored.

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 
 	"go.yaml.in/yaml/v3"
 
@@ -33,11 +32,14 @@ type Resource struct {
 const defaultMaxSpeculationDepth = 1
 
 type rawConfig struct {
-	Name       string    `yaml:"name"`
-	Pipeline   []string  `yaml:"pipeline"`
-	Milestones []string  `yaml:"milestones"`
-	Resources  yaml.Node `yaml:"resources"`
-	Limits     struct {
+	Name       string   `yaml:"name"`
+	Pipeline   []string `yaml:"pipeline"`
+	Milestones []string `yaml:"milestones"`
+	Resources  []struct {
+		Name     string `yaml:"name"`
+		Capacity int    `yaml:"capacity"`
+	} `yaml:"resources"`
+	Limits struct {
 		MaxSpeculationDepth *int `yaml:"max_speculation_depth"`
 	} `yaml:"limits"`
 }
@@ -71,11 +73,18 @@ func Parse(data []byte) (*Config, error) {
 			return nil, fmt.Errorf("siki.yaml: milestone %s declared twice", m)
 		}
 	}
-	resources, err := parseResources(&raw.Resources)
-	if err != nil {
-		return nil, err
+	for _, r := range raw.Resources {
+		if !name.Valid(r.Name) {
+			return nil, fmt.Errorf("siki.yaml: resource %q must match [a-z0-9-]+", r.Name)
+		}
+		if c.ResourceIndex(r.Name) >= 0 {
+			return nil, fmt.Errorf("siki.yaml: resource %s declared twice", r.Name)
+		}
+		if r.Capacity < 1 {
+			return nil, fmt.Errorf("siki.yaml: resource %s: capacity must be a positive integer", r.Name)
+		}
+		c.Resources = append(c.Resources, Resource{Name: r.Name, Capacity: r.Capacity})
 	}
-	c.Resources = resources
 	if d := raw.Limits.MaxSpeculationDepth; d != nil {
 		if *d < 0 {
 			return nil, errors.New("siki.yaml: limits.max_speculation_depth must not be negative")
@@ -83,32 +92,6 @@ func Parse(data []byte) (*Config, error) {
 		c.MaxSpeculationDepth = *d
 	}
 	return c, nil
-}
-
-// parseResources reads the resources mapping, keeping declaration order.
-func parseResources(n *yaml.Node) ([]Resource, error) {
-	if n.Kind == 0 {
-		return nil, nil
-	}
-	if n.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("siki.yaml line %d: resources must be a mapping of name to capacity", n.Line)
-	}
-	var rs []Resource
-	for i := 0; i < len(n.Content); i += 2 {
-		key, val := n.Content[i], n.Content[i+1]
-		if !name.Valid(key.Value) {
-			return nil, fmt.Errorf("siki.yaml: resource %q must match [a-z0-9-]+", key.Value)
-		}
-		if slices.ContainsFunc(rs, func(r Resource) bool { return r.Name == key.Value }) {
-			return nil, fmt.Errorf("siki.yaml: resource %s declared twice", key.Value)
-		}
-		capacity, err := strconv.Atoi(val.Value)
-		if err != nil || val.Kind != yaml.ScalarNode || capacity < 1 {
-			return nil, fmt.Errorf("siki.yaml: resource %s: capacity must be a positive integer", key.Value)
-		}
-		rs = append(rs, Resource{Name: key.Value, Capacity: capacity})
-	}
-	return rs, nil
 }
 
 // ResourceIndex returns the declaration index of the named resource, or -1 if it is not declared.
