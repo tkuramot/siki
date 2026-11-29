@@ -37,8 +37,9 @@ func (d StateDir) join(elem ...string) string {
 	return filepath.Join(append([]string{string(d)}, elem...)...)
 }
 
-// recordedConfig returns the siki.yaml the directory belongs to, or "" if none is recorded.
-func (d StateDir) recordedConfig() (string, error) {
+// readConfigPath reads which siki.yaml the directory belongs to from its
+// config-path file, or returns "" if none is recorded.
+func (d StateDir) readConfigPath() (string, error) {
 	data, err := os.ReadFile(d.join("config-path"))
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil

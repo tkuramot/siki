@@ -52,7 +52,7 @@ func Resolve(projectName, cwd, stateHome string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	recorded, err := p.StateDir.recordedConfig()
+	recorded, err := p.StateDir.readConfigPath()
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func locate(projectName, cwd, stateHome string) (string, error) {
 	if !name.Valid(projectName) {
 		return "", fmt.Errorf("project name %q must match [a-z0-9-]+", projectName)
 	}
-	path, err := StateDir(filepath.Join(stateHome, projectName)).recordedConfig()
+	path, err := StateDir(filepath.Join(stateHome, projectName)).readConfigPath()
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +98,7 @@ func Init(dir, stateHome string, force bool) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	recorded, err := p.StateDir.recordedConfig()
+	recorded, err := p.StateDir.readConfigPath()
 	if err != nil {
 		return nil, err
 	}

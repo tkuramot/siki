@@ -23,13 +23,13 @@ func TestStateDirLayout(t *testing.T) {
 
 func TestStateDirConfigPath(t *testing.T) {
 	d := StateDir(filepath.Join(t.TempDir(), "p"))
-	if got, err := d.recordedConfig(); err != nil || got != "" {
+	if got, err := d.readConfigPath(); err != nil || got != "" {
 		t.Fatalf("before create: %q, %v", got, err)
 	}
 	if err := d.create("/work/siki.yaml"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := d.recordedConfig(); err != nil || got != "/work/siki.yaml" {
+	if got, err := d.readConfigPath(); err != nil || got != "/work/siki.yaml" {
 		t.Errorf("after create: %q, %v", got, err)
 	}
 }
