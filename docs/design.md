@@ -262,14 +262,14 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 | `project.paused` / `project.resumed` | fact | `siki project pause` / `resume` | — |
 | `resource.requested` | fact | `siki resource acquire` | `resources` |
 | `resource.released` | fact | `siki resource release` | `resources` |
-| `resource.withdrawn` | fact | `siki resource acquire`, when interrupted while waiting (§4.4) | `resources` |
+| `resource.withdrawn` | fact | `siki resource acquire`, when interrupted while waiting (§4.4) | `resources`, `request_seq` |
 | `task.started` | decision | run | `attempt`, `token` |
 | `task.relaunched` | decision | run (§6.2) | `attempt` |
-| `resource.granted` | decision | run | `resources` |
+| `resource.granted` | decision | run | `resources`, `request_seq` |
 | `task.done` | decision | run, when its pipeline exits 0 | — |
 | `task.failed` | decision | run, when its pipeline exits non-zero, is killed, or cannot be started | `exit_code` (absent if killed or not started) |
 
-Vars changes are recorded only in `plan.applied` (D6).
+Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
 
 ## 6. Pipelines
 

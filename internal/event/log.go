@@ -1,0 +1,126 @@
+package event
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"time"
+
+	"github.com/tkuramot/siki/internal/lock"
+)
+
+// Log is a project's events.jsonl, with the lock file that serializes appends.
+type Log struct {
+	path     string
+	lockPath string
+	now      func() time.Time
+}
+
+// NewLog returns the log at path, serialized by the lock at lockPath. now
+// stamps appended events.
+func NewLog(path, lockPath string, now func() time.Time) *Log {
+	return &Log{path: path, lockPath: lockPath, now: now}
+}
+
+// Read returns every complete event in the log. A missing log is empty.
+func (l *Log) Read() ([]Event, error) {
+	data, err := os.ReadFile(l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read event log: %w", err)
+	}
+	return parse(data[:completeLen(data)])
+}
+
+// Update holds the append lock while it passes the log to decide and appends
+// the events decide returns, assigning seq and time. Validating inside decide
+// is what keeps a check and its append atomic (§5.2). It returns the appended
+// events.
+func (l *Log) Update(ctx context.Context, decide func([]Event) ([]Event, error)) ([]Event, error) {
+	lk, err := lock.Acquire(ctx, l.lockPath)
+	if err != nil {
+		return nil, err
+	}
+	defer lk.Release()
+
+	f, err := os.OpenFile(l.path, os.O_RDWR|os.O_CREATE|os.O_APPEND, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("open event log: %w", err)
+	}
+	defer f.Close()
+
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, fmt.Errorf("read event log: %w", err)
+	}
+	n := completeLen(data)
+	events, err := parse(data[:n])
+	if err != nil {
+		return nil, err
+	}
+
+	added, err := decide(events)
+	if err != nil || len(added) == 0 {
+		return nil, err
+	}
+
+	// A partial last line is an append that crashed before finishing; it was
+	// never committed, so drop it rather than glue the next line onto it.
+	if n < len(data) {
+		if err := f.Truncate(int64(n)); err != nil {
+			return nil, fmt.Errorf("truncate partial event: %w", err)
+		}
+	}
+
+	var seq int64
+	if len(events) > 0 {
+		seq = events[len(events)-1].Seq
+	}
+	now := l.now()
+	var buf bytes.Buffer
+	for i := range added {
+		seq++
+		added[i].Seq = seq
+		added[i].Time = now
+		line, err := json.Marshal(added[i])
+		if err != nil {
+			return nil, fmt.Errorf("encode event %s: %w", added[i].Type, err)
+		}
+		buf.Write(line)
+		buf.WriteByte('\n')
+	}
+	if _, err := f.Write(buf.Bytes()); err != nil {
+		return nil, fmt.Errorf("append events: %w", err)
+	}
+	if err := f.Sync(); err != nil {
+		return nil, fmt.Errorf("sync event log: %w", err)
+	}
+	return added, nil
+}
+
+// completeLen is the length of data up to and including its last newline.
+func completeLen(data []byte) int {
+	return bytes.LastIndexByte(data, '\n') + 1
+}
+
+func parse(data []byte) ([]Event, error) {
+	var events []Event
+	for i, line := range bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		var e Event
+		if err := json.Unmarshal(line, &e); err != nil {
+			return nil, fmt.Errorf("event log line %d: %w", i+1, err)
+		}
+		events = append(events, e)
+	}
+	return events, nil
+}

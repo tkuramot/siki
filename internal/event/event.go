@@ -1,0 +1,107 @@
+// Package event defines the event envelope and payloads of events.jsonl (§5)
+// and reads and appends the log.
+package event
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/tkuramot/siki/internal/plan"
+)
+
+// Type is an event type. Readers must tolerate types they do not know (§11.1).
+type Type string
+
+// Facts, appended by any command.
+const (
+	PlanApplied       Type = "plan.applied"
+	OutputsSet        Type = "task.outputs_set"
+	MilestoneReached  Type = "milestone.reached"
+	TaskRetried       Type = "task.retried"
+	ProjectPaused     Type = "project.paused"
+	ProjectResumed    Type = "project.resumed"
+	ResourceRequested Type = "resource.requested"
+	ResourceReleased  Type = "resource.released"
+	ResourceWithdrawn Type = "resource.withdrawn"
+)
+
+// Decisions, appended only by siki project run.
+const (
+	TaskStarted     Type = "task.started"
+	TaskRelaunched  Type = "task.relaunched"
+	ResourceGranted Type = "resource.granted"
+	TaskDone        Type = "task.done"
+	TaskFailed      Type = "task.failed"
+)
+
+// Event is one line of events.jsonl. Seq and Time are assigned by Log.Update.
+type Event struct {
+	Seq     int64           `json:"seq"`
+	Time    time.Time       `json:"time"`
+	Type    Type            `json:"type"`
+	TaskID  string          `json:"task_id,omitempty"`
+	Attempt int             `json:"attempt,omitempty"`
+	Data    json.RawMessage `json:"data,omitempty"`
+}
+
+// New returns an event of typ for taskID with data as its payload. data may be nil.
+func New(typ Type, taskID string, data any) Event {
+	e := Event{Type: typ, TaskID: taskID}
+	if data != nil {
+		raw, err := json.Marshal(data)
+		if err != nil {
+			// Payloads are the fixed structs below, which always marshal.
+			panic(fmt.Sprintf("event %s: marshal data: %v", typ, err))
+		}
+		e.Data = raw
+	}
+	return e
+}
+
+// Decode unmarshals the payload into v.
+func (e Event) Decode(v any) error {
+	if err := json.Unmarshal(e.Data, v); err != nil {
+		return fmt.Errorf("event %d (%s): decode data: %w", e.Seq, e.Type, err)
+	}
+	return nil
+}
+
+// PlanData is the payload of plan.applied.
+type PlanData struct {
+	Plan plan.Plan `json:"plan"`
+}
+
+// OutputsData is the payload of task.outputs_set.
+type OutputsData struct {
+	Outputs map[string]string `json:"outputs"`
+}
+
+// MilestoneData is the payload of milestone.reached.
+type MilestoneData struct {
+	Milestone string `json:"milestone"`
+}
+
+// ResourcesData is the payload of the resource.* events. RequestSeq names the
+// resource.requested event that a grant or withdrawal settles.
+type ResourcesData struct {
+	Resources  []string `json:"resources"`
+	RequestSeq int64    `json:"request_seq,omitempty"`
+}
+
+// StartedData is the payload of task.started.
+type StartedData struct {
+	Attempt int    `json:"attempt"`
+	Token   string `json:"token"`
+}
+
+// RelaunchedData is the payload of task.relaunched.
+type RelaunchedData struct {
+	Attempt int `json:"attempt"`
+}
+
+// FailedData is the payload of task.failed. ExitCode is nil when the pipeline
+// was killed or could not be started.
+type FailedData struct {
+	ExitCode *int `json:"exit_code,omitempty"`
+}

@@ -1,0 +1,112 @@
+package event
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+func newTestLog(t *testing.T) (*Log, string) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "events.jsonl")
+	return NewLog(path, filepath.Join(dir, "events.lock"), time.Now), path
+}
+
+func appendOne(ctx context.Context, l *Log) error {
+	_, err := l.Update(ctx, func([]Event) ([]Event, error) {
+		return []Event{New(ProjectPaused, "", nil)}, nil
+	})
+	return err
+}
+
+func TestUpdateAssignsSeq(t *testing.T) {
+	l, _ := newTestLog(t)
+	ctx := context.Background()
+	for range 3 {
+		if err := appendOne(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	events, err := l.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, e := range events {
+		if e.Seq != int64(i+1) {
+			t.Errorf("event %d has seq %d", i, e.Seq)
+		}
+	}
+}
+
+// Concurrent appends never share a seq, because seq is assigned under the lock (§5.2).
+func TestUpdateConcurrent(t *testing.T) {
+	l, _ := newTestLog(t)
+	ctx := context.Background()
+	const n = 20
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() {
+			// A separate Log per goroutine stands in for separate processes.
+			other := NewLog(l.path, l.lockPath, time.Now)
+			if err := appendOne(ctx, other); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	events, err := l.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != n {
+		t.Fatalf("%d events, want %d", len(events), n)
+	}
+	for i, e := range events {
+		if e.Seq != int64(i+1) {
+			t.Fatalf("event %d has seq %d", i, e.Seq)
+		}
+	}
+}
+
+// A partial last line from a crashed append is ignored by readers and
+// dropped by the next append.
+func TestPartialLine(t *testing.T) {
+	l, path := newTestLog(t)
+	ctx := context.Background()
+	if err := appendOne(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(`{"seq":2,"type":"proj`)
+	f.Close()
+
+	if events, err := l.Read(); err != nil || len(events) != 1 {
+		t.Fatalf("Read = %d events, %v; want 1", len(events), err)
+	}
+	if err := appendOne(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	events, err := l.Read()
+	if err != nil || len(events) != 2 || events[1].Seq != 2 {
+		t.Fatalf("after append: %v, %v; want two events ending at seq 2", events, err)
+	}
+}
+
+func TestUpdateErrorAppendsNothing(t *testing.T) {
+	l, _ := newTestLog(t)
+	_, err := l.Update(context.Background(), func([]Event) ([]Event, error) {
+		return []Event{New(ProjectPaused, "", nil)}, os.ErrInvalid
+	})
+	if err == nil {
+		t.Fatal("Update succeeded")
+	}
+	if events, _ := l.Read(); len(events) != 0 {
+		t.Errorf("%d events appended after a rejected write", len(events))
+	}
+}
