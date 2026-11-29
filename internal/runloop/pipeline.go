@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
-	"strings"
 	"syscall"
 )
 
@@ -30,11 +28,7 @@ type exit struct {
 // checkPipeline refuses to run when pipeline[0] is not an executable, so a
 // typo does not fail every startable task (§6.2).
 func (r *runner) checkPipeline() error {
-	name := r.p.Config.Pipeline[0]
-	if strings.Contains(name, "/") && !filepath.IsAbs(name) {
-		name = filepath.Join(r.p.Dir(), name)
-	}
-	if _, err := exec.LookPath(name); err != nil {
+	if _, err := exec.LookPath(r.p.Pipeline()[0]); err != nil {
 		return fmt.Errorf("pipeline %s: %w", r.p.Config.Pipeline[0], err)
 	}
 	return nil
@@ -55,7 +49,8 @@ func (r *runner) spawn(taskID string, attempt int, token string) (*pipeline, err
 	defer out.Close()
 
 	cfg := r.p.Config
-	cmd := exec.Command(cfg.Pipeline[0], cfg.Pipeline[1:]...)
+	pl := r.p.Pipeline()
+	cmd := exec.Command(pl[0], pl[1:]...)
 	cmd.Dir = r.p.Dir()
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Env = append(os.Environ(),

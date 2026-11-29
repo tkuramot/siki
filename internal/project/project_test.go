@@ -3,8 +3,11 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/tkuramot/siki/internal/config"
 )
 
 func TestInitAndResolve(t *testing.T) {
@@ -58,5 +61,26 @@ func TestInitRefusesAnotherConfigWithTheSameName(t *testing.T) {
 	}
 	if _, err := Resolve("", two, stateHome); err != nil {
 		t.Errorf("Resolve after --force: %v", err)
+	}
+}
+
+func TestPipeline(t *testing.T) {
+	tests := []struct {
+		pipeline []string
+		want     []string
+	}{
+		{[]string{"./pipeline", "--fast"}, []string{"/work/checkout/pipeline", "--fast"}},
+		{[]string{"bin/pipeline"}, []string{"/work/checkout/bin/pipeline"}},
+		{[]string{"/usr/local/bin/pipeline"}, []string{"/usr/local/bin/pipeline"}},
+		{[]string{"pipeline"}, []string{"pipeline"}},
+	}
+	for _, tt := range tests {
+		p := &Project{Config: &config.Config{Pipeline: slices.Clone(tt.pipeline)}, ConfigPath: "/work/checkout/siki.yaml"}
+		if got := p.Pipeline(); !slices.Equal(got, tt.want) {
+			t.Errorf("Pipeline() for %v = %v, want %v", tt.pipeline, got, tt.want)
+		}
+		if !slices.Equal(p.Config.Pipeline, tt.pipeline) {
+			t.Errorf("Pipeline() changed the configuration to %v", p.Config.Pipeline)
+		}
 	}
 }
