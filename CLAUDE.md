@@ -46,3 +46,10 @@ Write the simplest code that satisfies the design. Specifically:
 - Doc comments on exported identifiers and on each package, starting with the identifier's name.
 - Inside functions, comment only *why*: an invariant, a race being avoided, or a design reference. Don't restate what the code says, narrate changes, or leave commented-out code.
 - One line is usually enough. If an explanation needs a paragraph, it likely belongs in `docs/design.md`.
+
+## Commits
+
+- One commit per logical change: a feature, a fix, or a refactor. Don't mix a refactor or formatting change with a behavior change.
+- Each commit builds and passes `go test ./...` on its own.
+- A code change that diverges from `docs/design.md` updates the design in the same commit.
+- Message: imperative subject line (e.g. `Add Reduce for task events`), body only when the *why* isn't obvious.
