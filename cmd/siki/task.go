@@ -30,11 +30,11 @@ func (a *app) taskGet(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.task(s, pos[0])
+	t, err := a.resolveTask(s, pos[0])
 	if err != nil {
 		return err
 	}
-	return printGet(a.stdout, taskView(t), at(pos, 1), defaultValue(cmd))
+	return printGet(a.stdout, taskView(t), arg(pos, 1), defaultValue(cmd))
 }
 
 // taskStatus prints one task in detail, for the human.
@@ -51,7 +51,7 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.task(s, pos[0])
+	t, err := a.resolveTask(s, pos[0])
 	if err != nil {
 		return err
 	}
@@ -72,7 +72,7 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 		}
 	}
 	if t.Attempt > 0 {
-		fmt.Fprintf(w, "log:        %s\n", p.State.Log(t.ID, t.Attempt))
+		fmt.Fprintf(w, "log:        %s\n", p.State.AttemptLog(t.ID, t.Attempt))
 	}
 	fmt.Fprintln(w, "deps:")
 	for _, d := range t.Deps {
@@ -124,7 +124,7 @@ func (a *app) taskSet(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.writer(s)
+		t, token, err := a.pipelineTask(s)
 		if err != nil {
 			return nil, err
 		}
@@ -143,7 +143,7 @@ func (a *app) taskMilestone(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.writer(s)
+		t, token, err := a.pipelineTask(s)
 		if err != nil {
 			return nil, err
 		}

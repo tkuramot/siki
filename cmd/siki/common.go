@@ -37,8 +37,8 @@ func (a *app) open(cmd *cli.Command) (*project.Project, *store.Store, error) {
 	return p, store.Open(p.State, a.now), nil
 }
 
-// task resolves a task argument; "." means $SIKI_TASK (§6.3).
-func (a *app) task(s *core.State, id string) (*core.Task, error) {
+// resolveTask resolves a task argument; "." means $SIKI_TASK (§6.3).
+func (a *app) resolveTask(s *core.State, id string) (*core.Task, error) {
 	if id == "." {
 		id = a.getenv("SIKI_TASK")
 		if id == "" {
@@ -48,9 +48,9 @@ func (a *app) task(s *core.State, id string) (*core.Task, error) {
 	return s.Tasks.Lookup(id)
 }
 
-// writer returns the task a pipeline writes for and its attempt token, from
+// pipelineTask returns the task a pipeline writes for and its attempt token, from
 // $SIKI_TASK and $SIKI_ATTEMPT_TOKEN (§6.1). The task validates the token.
-func (a *app) writer(s *core.State) (*core.Task, string, error) {
+func (a *app) pipelineTask(s *core.State) (*core.Task, string, error) {
 	id := a.getenv("SIKI_TASK")
 	if id == "" {
 		return nil, "", errors.New("SIKI_TASK is not set; only a pipeline writes for its task")

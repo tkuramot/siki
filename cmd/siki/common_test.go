@@ -35,7 +35,7 @@ func TestFlagPositions(t *testing.T) {
 	}
 }
 
-func TestWriterRequiresTask(t *testing.T) {
+func TestPipelineTaskRequiresTask(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
 	if _, err := sikiErr(dir, "task", "set", "ref=x"); err == nil {

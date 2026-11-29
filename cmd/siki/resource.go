@@ -24,7 +24,7 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	requested, err := st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.writer(s)
+		t, token, err := a.pipelineTask(s)
 		if err != nil {
 			return nil, err
 		}
@@ -35,7 +35,7 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	req := requested[0]
-	granted, err := st.Await(ctx, req.Seq, a.poll)
+	granted, err := st.AwaitGrant(ctx, req.Seq, a.poll)
 	switch {
 	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
 		return fmt.Errorf("task %s: interrupted while waiting for %s", req.TaskID, strings.Join(names, ", "))
@@ -58,7 +58,7 @@ func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.writer(s)
+		t, token, err := a.pipelineTask(s)
 		if err != nil {
 			return nil, err
 		}

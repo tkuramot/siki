@@ -48,7 +48,7 @@ func (r *runner) spawn(taskID string, attempt int, token string) (*pipeline, err
 	if err := os.MkdirAll(state.TaskDir(taskID), 0o755); err != nil {
 		return nil, fmt.Errorf("task %s: %w", taskID, err)
 	}
-	out, err := os.OpenFile(state.Log(taskID, attempt), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	out, err := os.OpenFile(state.AttemptLog(taskID, attempt), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("task %s: open log: %w", taskID, err)
 	}

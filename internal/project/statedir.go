@@ -25,8 +25,8 @@ func (d StateDir) RunLock() string { return d.join("run.lock") }
 // TaskDir is the directory of one task, created when it first starts.
 func (d StateDir) TaskDir(taskID string) string { return d.join("tasks", taskID) }
 
-// Log is where the pipeline of a task's attempt writes its output.
-func (d StateDir) Log(taskID string, attempt int) string {
+// AttemptLog is where the pipeline of a task's attempt writes its output.
+func (d StateDir) AttemptLog(taskID string, attempt int) string {
 	return filepath.Join(d.TaskDir(taskID), "attempt-"+strconv.Itoa(attempt)+".log")
 }
 

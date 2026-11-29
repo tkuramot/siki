@@ -202,7 +202,7 @@ func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
 	if a.Attempt != 1 {
 		t.Errorf("attempt = %d, want 1: a relaunch continues the attempt", a.Attempt)
 	}
-	out, err := os.ReadFile(p.State.Log("quick-a", 1))
+	out, err := os.ReadFile(p.State.AttemptLog("quick-a", 1))
 	if err != nil || !strings.Contains(string(out), "token="+coretest.Token("quick-a", 1)) {
 		t.Errorf("relaunched pipeline did not get the attempt's token: %q, %v", out, err)
 	}

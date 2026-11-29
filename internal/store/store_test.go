@@ -50,7 +50,7 @@ func TestUpdateValidatesAgainstState(t *testing.T) {
 	}
 }
 
-func TestAwait(t *testing.T) {
+func TestAwaitGrant(t *testing.T) {
 	tests := []struct {
 		name        string
 		settle      func(seq int64) event.Event
@@ -77,26 +77,26 @@ func TestAwait(t *testing.T) {
 					t.Error(err)
 				}
 			}()
-			granted, err := s.Await(context.Background(), seq, poll)
+			granted, err := s.AwaitGrant(context.Background(), seq, poll)
 			if err != nil || granted != tt.wantGranted {
-				t.Errorf("Await = %v, %v; want %v", granted, err, tt.wantGranted)
+				t.Errorf("AwaitGrant = %v, %v; want %v", granted, err, tt.wantGranted)
 			}
 		})
 	}
 }
 
-func TestAwaitInterruptedWithdraws(t *testing.T) {
+func TestAwaitGrantInterruptedWithdraws(t *testing.T) {
 	s, seq := newStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	if _, err := s.Await(ctx, seq, poll); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("Await = %v, want the context's error", err)
+	if _, err := s.AwaitGrant(ctx, seq, poll); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("AwaitGrant = %v, want the context's error", err)
 	}
 	st, err := s.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if waiting, _ := st.Queue.Outcome(seq); waiting {
-		t.Error("request still waiting after an interrupted Await")
+		t.Error("request still waiting after an interrupted AwaitGrant")
 	}
 }

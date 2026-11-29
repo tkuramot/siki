@@ -11,7 +11,7 @@ func TestStateDirLayout(t *testing.T) {
 		{d.Events(), "/state/checkout/events.jsonl"},
 		{d.EventsLock(), "/state/checkout/events.lock"},
 		{d.RunLock(), "/state/checkout/run.lock"},
-		{d.Log("orders-page", 2), "/state/checkout/tasks/orders-page/attempt-2.log"},
+		{d.AttemptLog("orders-page", 2), "/state/checkout/tasks/orders-page/attempt-2.log"},
 		{d.PID("orders-page"), "/state/checkout/tasks/orders-page/pid"},
 	}
 	for _, tt := range tests {

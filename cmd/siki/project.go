@@ -143,7 +143,7 @@ func (a *app) projectGet(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return printGet(a.stdout, projectView(p.Config, s), at(pos, 0), defaultValue(cmd))
+	return printGet(a.stdout, projectView(p.Config, s), arg(pos, 0), defaultValue(cmd))
 }
 
 // projectStatus prints one line per task: state, reached milestones, and what it waits for.
@@ -192,7 +192,7 @@ func orDash(s []string) string {
 	return strings.Join(s, ",")
 }
 
-func at(s []string, i int) string {
+func arg(s []string, i int) string {
 	if i < len(s) {
 		return s[i]
 	}

@@ -43,7 +43,7 @@ func TestSpawn(t *testing.T) {
 	if ex.exitCode == nil || *ex.exitCode != 0 {
 		t.Errorf("exit = %v, want 0", ex.exitCode)
 	}
-	out, err := os.ReadFile(p.State.Log("ok", 2))
+	out, err := os.ReadFile(p.State.AttemptLog("ok", 2))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 	"github.com/tkuramot/siki/internal/project"
 )
 
-// withdrawTimeout bounds how long an interrupted Await waits for the append
+// withdrawTimeout bounds how long an interrupted AwaitGrant waits for the append
 // lock to withdraw its request.
 const withdrawTimeout = 5 * time.Second
 
@@ -49,10 +49,10 @@ func (s *Store) Update(ctx context.Context, write func(*core.State) ([]event.Eve
 	})
 }
 
-// Await polls until the resource request appended at seq is settled and
+// AwaitGrant polls until the resource request appended at seq is settled and
 // reports whether it was granted rather than dropped (§4.4). If ctx is done
 // first, it withdraws the request; a grant that won the race still counts.
-func (s *Store) Await(ctx context.Context, seq int64, poll time.Duration) (granted bool, err error) {
+func (s *Store) AwaitGrant(ctx context.Context, seq int64, poll time.Duration) (granted bool, err error) {
 	for {
 		st, err := s.Read()
 		if err != nil {

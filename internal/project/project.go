@@ -62,7 +62,7 @@ func Resolve(projectName, cwd, stateHome string) (*Project, error) {
 	case p.ConfigPath:
 		return p, nil
 	default:
-		return nil, p.belongsElsewhere(recorded)
+		return nil, p.errBelongsElsewhere(recorded)
 	}
 }
 
@@ -103,7 +103,7 @@ func Init(dir, stateHome string, force bool) (*Project, error) {
 		return nil, err
 	}
 	if recorded != "" && recorded != p.ConfigPath && !force {
-		return nil, p.belongsElsewhere(recorded)
+		return nil, p.errBelongsElsewhere(recorded)
 	}
 	if err := p.State.create(p.ConfigPath); err != nil {
 		return nil, fmt.Errorf("project %s: %w", p.Config.Name, err)
@@ -127,7 +127,7 @@ func load(configPath, stateHome string) (*Project, error) {
 	}, nil
 }
 
-func (p *Project) belongsElsewhere(recorded string) error {
+func (p *Project) errBelongsElsewhere(recorded string) error {
 	return fmt.Errorf("project %s belongs to %s, not %s; if siki.yaml moved, run siki project init --force next to it",
 		p.Config.Name, recorded, p.ConfigPath)
 }
