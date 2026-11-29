@@ -4,9 +4,10 @@ package name
 
 import "regexp"
 
+// Neither may start with "-", which the CLI would read as a flag (§4.1).
 var (
-	namePattern = regexp.MustCompile(`^[a-z0-9-]+$`)
-	keyPattern  = regexp.MustCompile(`^[a-z0-9_-]+$`)
+	namePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	keyPattern  = regexp.MustCompile(`^[a-z0-9_][a-z0-9_-]*$`)
 )
 
 // Valid reports whether s is a valid project name, task ID, milestone, or resource name.

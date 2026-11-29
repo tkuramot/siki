@@ -12,6 +12,9 @@ func TestValid(t *testing.T) {
 		{s: "Ready", name: false, key: false},
 		{s: "", name: false, key: false},
 		{s: "a.b", name: false, key: false},
+		{s: "-x", name: false, key: false},
+		{s: "x-", name: true, key: true},
+		{s: "_x", name: false, key: true},
 	}
 	for _, tt := range tests {
 		if got := Valid(tt.s); got != tt.name {

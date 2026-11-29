@@ -101,7 +101,7 @@ siki project resume
 ```yaml
 # plan.yaml
 tasks:
-  - id: add-users-table              # [a-z0-9-]+, unique
+  - id: add-users-table              # [a-z0-9][a-z0-9-]*, unique
     title: Add the users table       # optional, display only
     vars: {repo: backend, ticket: tickets/12.md}
   - id: add-orders-table
@@ -113,7 +113,9 @@ tasks:
     vars: {repo: frontend, ticket: tickets/14.md}
 ```
 
-Keys of `vars` and `outputs` match `[a-z0-9_-]+`; values are strings. Structured data goes in a file whose path is stored as a value.
+Keys of `vars` and `outputs` match `[a-z0-9_][a-z0-9_-]*`; values are strings. Structured data goes in a file whose path is stored as a value.
+
+No name or key starts with `-`, so that the CLI never reads one as a flag (§7).
 
 The plan does not mention resources. To keep two tasks from running at the same time, make one depend on the other (D5).
 
@@ -152,7 +154,7 @@ A milestone is a name the project declares and the pipeline reports with `siki t
 | `<task>` (default) | The dependency is `done` |
 | `{task_id: <task>, milestone: <name>}` | The dependency is `active` and has reached the milestone in its current attempt, or is `done` |
 
-- Milestone names match `[a-z0-9-]+` and must be declared; `apply` rejects a dependency on an undeclared milestone.
+- Milestone names match `[a-z0-9][a-z0-9-]*` and must be declared; `apply` rejects a dependency on an undeclared milestone.
 - A pipeline reaches milestones while `active`, in any order. Reaching one already reached does nothing. `siki task milestone` exits non-zero for an undeclared name or a task that is not `active`.
 - Milestones belong to the attempt. A relaunched pipeline keeps them; a retry clears them, so dependents that have not started wait for the new attempt. Outputs, in contrast, persist across retries (§4.5).
 
@@ -404,7 +406,7 @@ limits:
 
 | Key | Required | Default | Meaning |
 |---|---|---|---|
-| `name` | yes | — | Project name, `[a-z0-9-]+`. Names the state directory |
+| `name` | yes | — | Project name, `[a-z0-9][a-z0-9-]*`. Names the state directory |
 | `pipeline` | yes | — | Argument list started once per attempt (§6), without a shell, in the directory of `siki.yaml`. Use `[sh, -c, "..."]` for shell features |
 | `milestones` | no | none | Declared milestone names (§4.3) |
 | `resources` | no | none | Resource names and capacities (§4.4) |
