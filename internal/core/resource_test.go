@@ -65,7 +65,7 @@ func TestDecideGrants(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := coretest.Replay(t, tt.events...)
-			got := coretest.Decided(s.Decide(c, coretest.FixedToken))
+			got := coretest.TypesAndTaskIDs(s.Decide(c, coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
 			}

@@ -11,8 +11,8 @@ func TestChangeString(t *testing.T) {
 		c    core.Change
 		want string
 	}{
-		{core.Change{TaskID: "a", Kind: core.Added}, "add        a"},
-		{core.Change{TaskID: "a", Kind: core.Modified, Fields: []string{"deps", "vars"}}, "modify     a (deps, vars)"},
+		{core.Change{TaskID: "a", Kind: core.ChangeAdded}, "add        a"},
+		{core.Change{TaskID: "a", Kind: core.ChangeModified, Fields: []string{"deps", "vars"}}, "modify     a (deps, vars)"},
 	}
 	for _, tt := range tests {
 		if got := tt.c.String(); got != tt.want {

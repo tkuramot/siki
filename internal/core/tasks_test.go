@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -79,15 +80,25 @@ func TestTasksDiffRestore(t *testing.T) {
 	}
 }
 
-func TestTasksUnmetDeps(t *testing.T) {
+func TestTasksDepWaits(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
 	s, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"))
-	got := s.Tasks.UnmetDeps(coretest.Config(1), s.Tasks.Get("c"))
+	got := s.Tasks.DepWaits(coretest.Config(1), s.Tasks.Get("c"))
 	want := []core.Wait{
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
-		{Kind: core.WaitDone, TaskID: "a"},
+		{Kind: core.WaitDepDone, TaskID: "a"},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("UnmetDeps = %v, want %v", got, want)
+		t.Errorf("DepWaits = %v, want %v", got, want)
+	}
+}
+
+func TestTasksLookup(t *testing.T) {
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
+	if _, err := s.Tasks.Lookup("a"); err != nil {
+		t.Error(err)
+	}
+	if _, err := s.Tasks.Lookup("b"); !errors.Is(err, core.ErrNotFound) {
+		t.Errorf("Lookup of an unknown task = %v, want ErrNotFound", err)
 	}
 }

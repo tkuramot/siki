@@ -11,7 +11,7 @@ type WaitKind string
 // Wait kinds.
 const (
 	WaitPaused    WaitKind = "paused"            // the project is paused
-	WaitDone      WaitKind = "done"              // a dependency is not done
+	WaitDepDone   WaitKind = "done"              // a dependency is not done
 	WaitMilestone WaitKind = "milestone"         // a dependency has not reached the milestone
 	WaitDepth     WaitKind = "speculation-depth" // the milestone edge exceeds max_speculation_depth
 	WaitResource  WaitKind = "resource"          // an active task's request is not granted yet

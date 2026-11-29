@@ -57,7 +57,7 @@ func TestTaskReachMilestone(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := s.Tasks.Get("a").ReachMilestone(coretest.Config(1), coretest.Token("a", 1), tt.milestone)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
-				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", coretest.Decided(got), err, tt.wantN, tt.wantErr)
+				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
 			if len(got) == 1 && got[0].Attempt != 1 {
 				t.Errorf("event attempt = %d, want 1", got[0].Attempt)
@@ -131,7 +131,7 @@ func TestTaskRelease(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := s.Tasks.Get("a").Release(c, coretest.Token("a", 1), tt.resources)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
-				t.Errorf("Release = %v, %v; want %d events, wantErr %v", coretest.Decided(got), err, tt.wantN, tt.wantErr)
+				t.Errorf("Release = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
 		})
 	}
@@ -178,7 +178,7 @@ func TestTaskDecideExit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := coretest.Decided(s.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode))
+			got := coretest.TypesAndTaskIDs(s.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("DecideExit = %v, want %v", got, tt.want)
 			}

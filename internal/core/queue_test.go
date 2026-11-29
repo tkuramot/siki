@@ -35,10 +35,10 @@ func TestQueueOutcome(t *testing.T) {
 func TestQueueWithdraw(t *testing.T) {
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"))
 	got := s.Queue.Withdraw(3)
-	if !slices.Equal(coretest.Decided(got), []string{"resource.withdrawn a"}) || got[0].Attempt != 1 {
+	if !slices.Equal(coretest.TypesAndTaskIDs(got), []string{"resource.withdrawn a"}) || got[0].Attempt != 1 {
 		t.Errorf("Withdraw of a waiting request = %v", got)
 	}
 	if got := s.Queue.Withdraw(99); got != nil {
-		t.Errorf("Withdraw of no request = %v, want nothing", coretest.Decided(got))
+		t.Errorf("Withdraw of no request = %v, want nothing", coretest.TypesAndTaskIDs(got))
 	}
 }

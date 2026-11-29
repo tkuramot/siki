@@ -111,8 +111,8 @@ func Config(maxDepth int, resources ...config.Resource) *config.Config {
 // FixedToken is a token source for Decide that always returns "new-token".
 func FixedToken() string { return "new-token" }
 
-// Decided returns "type task_id" for each event, for comparison.
-func Decided(events []event.Event) []string {
+// TypesAndTaskIDs returns "type task_id" for each event, for comparison.
+func TypesAndTaskIDs(events []event.Event) []string {
 	var out []string
 	for _, e := range events {
 		out = append(out, string(e.Type)+" "+e.TaskID)

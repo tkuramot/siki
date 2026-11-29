@@ -39,11 +39,11 @@ func (l *Log) Read() ([]Event, error) {
 	return parse(data[:completeLen(data)])
 }
 
-// Update holds the append lock while it passes the log to decide and appends
-// the events decide returns, assigning seq and time. Validating inside decide
+// Update holds the append lock while it passes the log to write and appends
+// the events write returns, assigning seq and time. Validating inside write
 // is what keeps a check and its append atomic (§5.2). It returns the appended
 // events.
-func (l *Log) Update(ctx context.Context, decide func([]Event) ([]Event, error)) ([]Event, error) {
+func (l *Log) Update(ctx context.Context, write func([]Event) ([]Event, error)) ([]Event, error) {
 	lk, err := lock.Acquire(ctx, l.lockPath)
 	if err != nil {
 		return nil, err
@@ -66,7 +66,7 @@ func (l *Log) Update(ctx context.Context, decide func([]Event) ([]Event, error))
 		return nil, err
 	}
 
-	added, err := decide(events)
+	added, err := write(events)
 	if err != nil || len(added) == 0 {
 		return nil, err
 	}

@@ -44,8 +44,8 @@ func (ts *Tasks) Holders(resource string) []Holding {
 	return hs
 }
 
-// UnmetDeps returns the dependencies of t that are not satisfied (§4.3).
-func (ts *Tasks) UnmetDeps(cfg *config.Config, t *Task) []Wait {
+// DepWaits returns a Wait for each dependency of t that is not satisfied (§4.3).
+func (ts *Tasks) DepWaits(cfg *config.Config, t *Task) []Wait {
 	var waits []Wait
 	for _, d := range t.Deps {
 		if w, ok := ts.DepWait(cfg, d); ok {
@@ -62,7 +62,7 @@ func (ts *Tasks) DepWait(cfg *config.Config, d plan.Dep) (Wait, bool) {
 	case dep != nil && dep.State == Done:
 		return Wait{}, false
 	case dep == nil || d.Milestone == "":
-		return Wait{Kind: WaitDone, TaskID: d.TaskID}, true
+		return Wait{Kind: WaitDepDone, TaskID: d.TaskID}, true
 	case dep.State != Active || !slices.Contains(dep.Milestones, d.Milestone):
 		return Wait{Kind: WaitMilestone, TaskID: d.TaskID, Milestone: d.Milestone}, true
 	}
@@ -106,15 +106,15 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 		t := ts.Get(pt.ID)
 		switch {
 		case t == nil:
-			changes = append(changes, Change{TaskID: pt.ID, Kind: Added})
+			changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeAdded})
 		case !t.InPlan:
 			if !opts.AllowRestore {
 				return nil, fmt.Errorf("task %s is history (%s); bringing it back needs --allow-restore", t.ID, t.State)
 			}
-			changes = append(changes, Change{TaskID: pt.ID, Kind: Restored, Fields: t.changedFields(pt)})
+			changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeRestored, Fields: t.changedFields(pt)})
 		default:
 			if f := t.changedFields(pt); len(f) > 0 {
-				changes = append(changes, Change{TaskID: pt.ID, Kind: Modified, Fields: f})
+				changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeModified, Fields: f})
 			}
 		}
 		for _, d := range pt.Deps {
@@ -134,9 +134,9 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 		case t.State != Done && !opts.AllowRemove:
 			return nil, fmt.Errorf("task %s is %s; removing it from the plan needs --allow-remove", t.ID, t.State)
 		case t.Attempt == 0:
-			changes = append(changes, Change{TaskID: t.ID, Kind: Deleted})
+			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeDeleted})
 		default:
-			changes = append(changes, Change{TaskID: t.ID, Kind: ToHistory})
+			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeToHistory})
 		}
 	}
 	return changes, nil

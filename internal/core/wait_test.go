@@ -12,7 +12,7 @@ func TestWaitString(t *testing.T) {
 		want string
 	}{
 		{core.Wait{Kind: core.WaitPaused}, "project paused"},
-		{core.Wait{Kind: core.WaitDone, TaskID: "a"}, "waits for a to be done"},
+		{core.Wait{Kind: core.WaitDepDone, TaskID: "a"}, "waits for a to be done"},
 		{core.Wait{Kind: core.WaitMilestone, TaskID: "a", Milestone: "ready"}, "waits for a to reach ready"},
 		{core.Wait{Kind: core.WaitDepth, TaskID: "a", Milestone: "ready", Depth: 2}, "waits for a to be done (speculation depth 2)"},
 		{core.Wait{Kind: core.WaitResource, Resources: []string{"agents", "staging"}}, "waits for resource agents, staging"},

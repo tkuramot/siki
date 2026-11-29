@@ -17,11 +17,11 @@ type ChangeKind string
 
 // Change kinds.
 const (
-	Added     ChangeKind = "add"
-	Modified  ChangeKind = "modify"
-	Restored  ChangeKind = "restore"
-	Deleted   ChangeKind = "delete"
-	ToHistory ChangeKind = "to-history"
+	ChangeAdded     ChangeKind = "add"
+	ChangeModified  ChangeKind = "modify"
+	ChangeRestored  ChangeKind = "restore"
+	ChangeDeleted   ChangeKind = "delete"
+	ChangeToHistory ChangeKind = "to-history"
 )
 
 // Change is what applying a plan does to one task: one line of the diff apply prints.

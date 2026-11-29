@@ -45,7 +45,7 @@ func (s *State) Blockers(cfg *config.Config, t *Task) []Wait {
 	if s.Paused {
 		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return append(waits, s.Tasks.UnmetDeps(cfg, t)...)
+	return append(waits, s.Tasks.DepWaits(cfg, t)...)
 }
 
 // Waits returns what a task waits for: its blockers while pending in

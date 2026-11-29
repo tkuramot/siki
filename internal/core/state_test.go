@@ -1,7 +1,6 @@
 package core_test
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -105,7 +104,7 @@ func TestStateRetry(t *testing.T) {
 				t.Fatalf("Retry err = %v, wantErr %v", err, tt.wantErr)
 			}
 			if err == nil && len(got) != 1 {
-				t.Errorf("Retry = %v, want one event", coretest.Decided(got))
+				t.Errorf("Retry = %v, want one event", coretest.TypesAndTaskIDs(got))
 			}
 		})
 	}
@@ -129,16 +128,6 @@ func TestStateHoldersAndRequests(t *testing.T) {
 	}
 	if got, ok := s.Queue.TaskRequest("a"); ok {
 		t.Errorf("TaskRequest(a) = %+v, want none", got)
-	}
-}
-
-func TestStateLookup(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
-	if _, err := s.Tasks.Lookup("a"); err != nil {
-		t.Error(err)
-	}
-	if _, err := s.Tasks.Lookup("b"); !errors.Is(err, core.ErrNotFound) {
-		t.Errorf("Lookup of an unknown task = %v, want ErrNotFound", err)
 	}
 }
 
@@ -228,7 +217,7 @@ func TestDecideStarts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := coretest.Replay(t, tt.events...)
-			got := coretest.Decided(s.Decide(coretest.Config(tt.maxDepth), coretest.FixedToken))
+			got := coretest.TypesAndTaskIDs(s.Decide(coretest.Config(tt.maxDepth), coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
 			}
@@ -240,7 +229,7 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Retried("a"))
 	got := s.Decide(coretest.Config(1), coretest.FixedToken)
 	if len(got) != 1 {
-		t.Fatalf("Decide = %v, want one start", coretest.Decided(got))
+		t.Fatalf("Decide = %v, want one start", coretest.TypesAndTaskIDs(got))
 	}
 	var d event.StartedData
 	if err := got[0].Decode(&d); err != nil {
@@ -255,12 +244,12 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 // beside it.
 func TestDecideRelaunches(t *testing.T) {
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Done("b"))
-	if got := coretest.Decided(s.DecideRelaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
+	if got := coretest.TypesAndTaskIDs(s.DecideRelaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
 		t.Errorf("DecideRelaunches = %v", got)
 	}
 }
 
-func TestBlockers(t *testing.T) {
+func TestStateBlockers(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
 	s, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"),
 		coretest.Paused())
@@ -268,7 +257,7 @@ func TestBlockers(t *testing.T) {
 	want := []core.Wait{
 		{Kind: core.WaitPaused},
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
-		{Kind: core.WaitDone, TaskID: "a"},
+		{Kind: core.WaitDepDone, TaskID: "a"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Blockers = %v, want %v", got, want)
@@ -280,7 +269,7 @@ func TestStateWaits(t *testing.T) {
 	if got := s.Waits(coretest.Config(1), s.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
 		t.Errorf("Waits(active a) = %v", got)
 	}
-	if got := s.Waits(coretest.Config(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDone, TaskID: "a"}}) {
+	if got := s.Waits(coretest.Config(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDepDone, TaskID: "a"}}) {
 		t.Errorf("Waits(pending b) = %v", got)
 	}
 }
@@ -294,6 +283,6 @@ func TestStateApply(t *testing.T) {
 	}
 	changes, events, err := s.Apply(p, core.ApplyOptions{Base: &base})
 	if err != nil || len(changes) != 1 || len(events) != 1 || events[0].Type != event.PlanApplied {
-		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, coretest.Decided(events), err)
+		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, coretest.TypesAndTaskIDs(events), err)
 	}
 }

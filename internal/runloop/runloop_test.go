@@ -90,8 +90,8 @@ func read(t *testing.T, st *store.Store) *core.State {
 	return s
 }
 
-// waitFor polls the state until cond holds.
-func waitFor(t *testing.T, st *store.Store, what string, cond func(*core.State) bool) {
+// awaitState polls the state until cond holds.
+func awaitState(t *testing.T, st *store.Store, what string, cond func(*core.State) bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -120,8 +120,8 @@ func pid(t *testing.T, p *project.Project, taskID string) (int, bool) {
 func TestRunRecordsExits(t *testing.T) {
 	p, st := newProject(t, "ok", "bad")
 	stop := background(t, p, st)
-	waitFor(t, st, "ok done", stateIs("ok", core.Done))
-	waitFor(t, st, "bad failed", stateIs("bad", core.Failed))
+	awaitState(t, st, "ok done", stateIs("ok", core.Done))
+	awaitState(t, st, "bad failed", stateIs("bad", core.Failed))
 	stop()
 
 	if code := read(t, st).Tasks.Get("bad").ExitCode; code == nil || *code != 3 {
@@ -134,7 +134,7 @@ func TestRunRecordsExits(t *testing.T) {
 func TestRunStopAndRelaunch(t *testing.T) {
 	p, st := newProject(t, "slow")
 	stop := background(t, p, st)
-	waitFor(t, st, "slow active", stateIs("slow", core.Active))
+	awaitState(t, st, "slow active", stateIs("slow", core.Active))
 	before := *read(t, st).Tasks.Get("slow")
 	stop()
 
@@ -142,7 +142,7 @@ func TestRunStopAndRelaunch(t *testing.T) {
 		t.Fatalf("after stop: %s, want active", got)
 	}
 	stop = background(t, p, st)
-	waitFor(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitState(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
 	stop()
 	after := read(t, st).Tasks.Get("slow")
 	if after.Attempt != before.Attempt || after.Token != before.Token {
@@ -155,12 +155,12 @@ func TestRunKilledPipelineFails(t *testing.T) {
 	p, st := newProject(t, "slow")
 	stop := background(t, p, st)
 	defer stop()
-	waitFor(t, st, "pid file", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitState(t, st, "pid file", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
 	n, _ := pid(t, p, "slow")
 	if err := syscall.Kill(n, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, st, "slow failed", stateIs("slow", core.Failed))
+	awaitState(t, st, "slow failed", stateIs("slow", core.Failed))
 	if code := read(t, st).Tasks.Get("slow").ExitCode; code != nil {
 		t.Errorf("killed pipeline has exit code %d", *code)
 	}
@@ -171,7 +171,7 @@ func TestRunRefuses(t *testing.T) {
 		p, st := newProject(t)
 		stop := background(t, p, st)
 		defer stop()
-		waitFor(t, st, "run.lock", func(*core.State) bool { _, err := os.Stat(p.StateDir.RunLockFile()); return err == nil })
+		awaitState(t, st, "run.lock", func(*core.State) bool { _, err := os.Stat(p.StateDir.RunLockFile()); return err == nil })
 		if err := Run(context.Background(), p, st, Options{PollInterval: time.Second}); err == nil {
 			t.Error("second Run succeeded")
 		}
@@ -195,7 +195,7 @@ func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
 	p, st := newProject(t, "quick-a")
 	appendEvents(t, st, coretest.Started("quick-a", 1))
 	stop := background(t, p, st)
-	waitFor(t, st, "quick-a done", stateIs("quick-a", core.Done))
+	awaitState(t, st, "quick-a done", stateIs("quick-a", core.Done))
 	stop()
 
 	a := read(t, st).Tasks.Get("quick-a")
@@ -214,7 +214,7 @@ func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
 	p, st := newProject(t, "slow")
 	requestSeq := appendEvents(t, st, coretest.Started("slow", 1), coretest.Requested("slow", "agents"))[1].Seq
 	stop := background(t, p, st)
-	waitFor(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitState(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
 	stop()
 
 	s := read(t, st)

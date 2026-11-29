@@ -16,7 +16,7 @@ func TestReplay(t *testing.T) {
 	if a.Token != Token("a", 1) || !slices.Equal(a.Milestones, []string{"ready"}) {
 		t.Errorf("a = %+v", a)
 	}
-	if got := Decided(s.Decide(Config(1), FixedToken)); !slices.Equal(got, []string{"task.started b"}) {
+	if got := TypesAndTaskIDs(s.Decide(Config(1), FixedToken)); !slices.Equal(got, []string{"task.started b"}) {
 		t.Errorf("Decide = %v", got)
 	}
 }
