@@ -35,3 +35,7 @@ go.work.sum
 
 # direnv
 .direnv/
+
+# siki binary built by go build in the root or cmd/siki
+/siki
+/cmd/siki/siki
