@@ -31,19 +31,6 @@ func (ts *Tasks) Lookup(id string) (*Task, error) {
 	return nil, fmt.Errorf("task %s: %w", id, ErrNotFound)
 }
 
-// Holders returns the holdings of the resource, in priority order.
-func (ts *Tasks) Holders(resource string) []Holding {
-	var hs []Holding
-	for _, t := range ts.list {
-		for _, h := range t.Holdings {
-			if h.Resource == resource {
-				hs = append(hs, h)
-			}
-		}
-	}
-	return hs
-}
-
 // DepWaits returns a Wait for each dependency of t that is not satisfied (§4.3).
 func (ts *Tasks) DepWaits(cfg *config.Config, t *Task) []Wait {
 	var waits []Wait

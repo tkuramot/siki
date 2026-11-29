@@ -18,6 +18,19 @@ type Request struct {
 	Since     time.Time
 }
 
+// Holders returns the holdings of the resource, in priority order.
+func (ts *Tasks) Holders(resource string) []Holding {
+	var hs []Holding
+	for _, t := range ts.list {
+		for _, h := range t.Holdings {
+			if h.Resource == resource {
+				hs = append(hs, h)
+			}
+		}
+	}
+	return hs
+}
+
 // Waiters returns the waiting requests that include the resource, in grant
 // order: tasks earlier in priority order first (§4.4).
 func (ts *Tasks) Waiters(resource string) []Request {
