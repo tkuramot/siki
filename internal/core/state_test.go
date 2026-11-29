@@ -118,17 +118,17 @@ func TestStateHoldersAndRequests(t *testing.T) {
 		t.Errorf("Holders = %+v", got)
 	}
 	var waiters []string
-	for _, r := range s.Queue.For("agents", &s.Tasks) {
+	for _, r := range s.Waiters("agents") {
 		waiters = append(waiters, r.TaskID)
 	}
 	if !slices.Equal(waiters, []string{"b", "c"}) {
-		t.Errorf("RequestsFor = %v, want plan order", waiters)
+		t.Errorf("Waiters = %v, want plan order", waiters)
 	}
-	if got := s.Queue.Of("c"); len(got) != 1 || got[0].Seq != 7 {
-		t.Errorf("RequestsOf(c) = %+v", got)
+	if got, ok := s.Queue.TaskRequest("c"); !ok || got.Seq != 7 {
+		t.Errorf("TaskRequest(c) = %+v, %v", got, ok)
 	}
-	if got := s.Queue.Of("a"); len(got) != 0 {
-		t.Errorf("RequestsOf(a) = %+v, want none", got)
+	if got, ok := s.Queue.TaskRequest("a"); ok {
+		t.Errorf("TaskRequest(a) = %+v, want none", got)
 	}
 }
 

@@ -91,7 +91,7 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 	for _, h := range t.Holdings {
 		fmt.Fprintf(w, "  held       %s since %s\n", h.Resource, h.Since.Format(timeLayout))
 	}
-	for _, r := range s.Queue.Of(t.ID) {
+	if r, ok := s.Queue.TaskRequest(t.ID); ok {
 		fmt.Fprintf(w, "  requested  %s since %s\n", strings.Join(r.Resources, ", "), r.Since.Format(timeLayout))
 	}
 	printMap(w, "vars", t.Vars)

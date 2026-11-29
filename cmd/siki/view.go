@@ -86,7 +86,7 @@ func projectView(cfg *config.Config, s *core.State) projectJSON {
 			Name:     r.Name,
 			Capacity: r.Capacity,
 			Holders:  holderIDs(s.Tasks.Holders(r.Name)),
-			Waiters:  waiterIDs(s.Queue.For(r.Name, &s.Tasks)),
+			Waiters:  waiterIDs(s.Waiters(r.Name)),
 		})
 	}
 	return v

@@ -28,7 +28,7 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return nil, err
 		}
-		return t.Request(p.Config, token, names, s.Queue.Of(t.ID))
+		return s.Acquire(p.Config, t, token, names)
 	})
 	if err != nil || len(requested) == 0 {
 		return err
@@ -85,7 +85,7 @@ func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 		for _, h := range s.Tasks.Holders(r.Name) {
 			fmt.Fprintf(a.stdout, "  held by    %s (attempt %d) since %s\n", h.TaskID, h.Attempt, h.Since.Format(timeLayout))
 		}
-		for _, req := range s.Queue.For(r.Name, &s.Tasks) {
+		for _, req := range s.Waiters(r.Name) {
 			fmt.Fprintf(a.stdout, "  waited by  %s since %s\n", req.TaskID, req.Since.Format(timeLayout))
 		}
 	}

@@ -63,7 +63,7 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 func (a *app) command() *cli.Command {
 	root := &cli.Command{
 		Name:  "siki",
-		Usage: "run a project's interdependent tasks",
+		Usage: "schedule tasks in parallel within their dependencies and resource limits",
 		Description: "Every command takes --project <name>; it defaults to $SIKI_PROJECT,\n" +
 			"then the nearest siki.yaml.",
 		Flags:           []cli.Flag{&cli.StringFlag{Name: "project", Usage: "project `name`"}},

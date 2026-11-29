@@ -1,9 +1,10 @@
 // Package core holds siki's scheduling rules, free of I/O, clocks, and
 // randomness. Reduce replays the event log into a State, made of Tasks and a
 // Queue. Each rule lives with what it is about: a Task validates the writes
-// for itself, Tasks checks dependencies and new plans, the Queue grants
-// resource requests, and State combines them into run's decisions. Each
-// returns the events to append.
+// for itself, Tasks checks dependencies and new plans, the Queue tracks
+// resource requests, and State holds the rules that span them, such as which
+// requests to grant, and combines them into run's decisions. Each returns the
+// events to append.
 package core
 
 import (
@@ -35,7 +36,7 @@ func (s *State) Decide(cfg *config.Config, newToken func() string) []event.Event
 			decisions = append(decisions, e)
 		}
 	}
-	return append(decisions, s.Queue.grants(cfg, &s.Tasks)...)
+	return append(decisions, s.decideGrants(cfg)...)
 }
 
 // Blockers returns why a pending task cannot start yet; none means it can (§9.4).
@@ -54,11 +55,9 @@ func (s *State) WaitingFor(cfg *config.Config, t *Task) []Wait {
 	case t.State == Pending && t.InPlan:
 		return s.Blockers(cfg, t)
 	case t.State == Active:
-		var waits []Wait
-		for _, r := range s.Queue.Of(t.ID) {
-			waits = append(waits, Wait{Kind: WaitResource, Resources: r.Resources})
+		if r, ok := s.Queue.TaskRequest(t.ID); ok {
+			return []Wait{{Kind: WaitResource, Resources: r.Resources}}
 		}
-		return waits
 	}
 	return nil
 }

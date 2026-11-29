@@ -28,7 +28,8 @@ const (
 // Task is one task as replayed from the log. Its methods hold the rules
 // decided by this task alone: validating the writes of its pipeline, a
 // retry, and run's decision on its pipeline's exit. Each returns the events
-// to append.
+// to append. Acquiring a resource also depends on the Queue, so State.Acquire
+// is its entry point.
 type Task struct {
 	ID         string
 	Title      string
@@ -55,6 +56,17 @@ type Holding struct {
 // Holds reports whether the task holds the resource.
 func (t *Task) Holds(resource string) bool {
 	return slices.ContainsFunc(t.Holdings, func(h Holding) bool { return h.Resource == resource })
+}
+
+// unheld returns the resources the task does not hold, without duplicates.
+func (t *Task) unheld(resources []string) []string {
+	var need []string
+	for _, r := range resources {
+		if !t.Holds(r) && !slices.Contains(need, r) {
+			need = append(need, r)
+		}
+	}
+	return need
 }
 
 // authorize accepts a write only with the current attempt's token while the
@@ -105,30 +117,25 @@ func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]ev
 	return t.fact(event.MilestoneReached, event.MilestoneData{Milestone: milestone}), nil
 }
 
-// Request validates siki resource acquire; waiting is the task's requests
-// still waiting. Resources the task already holds are left out; when that
-// leaves nothing, it appends nothing. New resources must all be declared
+// acquire validates siki resource acquire; waiting is the task's request
+// still waiting, if any. Resources the task already holds are left out; when
+// that leaves nothing, it appends nothing. New resources must all be declared
 // after every held one, and only one request may wait at a time, which
 // together rule out deadlock (§4.4).
-func (t *Task) Request(cfg *config.Config, token string, resources []string, waiting []Request) ([]event.Event, error) {
+func (t *Task) acquire(cfg *config.Config, token string, resources []string, waiting *Request) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
 	if err := cfg.CheckDeclared(resources); err != nil {
 		return nil, err
 	}
-	var need []string
-	for _, r := range resources {
-		if !t.Holds(r) && !slices.Contains(need, r) {
-			need = append(need, r)
-		}
-	}
+	need := t.unheld(resources)
 	if len(need) == 0 {
 		return nil, nil
 	}
-	if len(waiting) > 0 {
+	if waiting != nil {
 		return nil, fmt.Errorf("task %s (attempt %d) already waits for %s; acquire one request at a time (§4.4)",
-			t.ID, t.Attempt, strings.Join(waiting[0].Resources, ", "))
+			t.ID, t.Attempt, strings.Join(waiting.Resources, ", "))
 	}
 	for _, h := range t.Holdings {
 		for _, r := range need {

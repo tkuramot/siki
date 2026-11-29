@@ -95,7 +95,7 @@ func TestTaskRequest(t *testing.T) {
 				events = append(events, coretest.Requested("a", tt.waiting...))
 			}
 			s, _ := coretest.Replay(t, events...)
-			got, err := s.Tasks.Get("a").Request(c, coretest.Token("a", 1), tt.request, s.Queue.Of("a"))
+			got, err := s.Acquire(c, s.Tasks.Get("a"), coretest.Token("a", 1), tt.request)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -192,7 +192,7 @@ func TestTaskExited(t *testing.T) {
 func TestTaskRequestPreventsConcurrentWaitCycle(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
-	if _, err := s.Tasks.Get("t").Request(c, coretest.Token("t", 1), []string{"b"}, s.Queue.Of("t")); err == nil {
+	if _, err := s.Acquire(c, s.Tasks.Get("t"), coretest.Token("t", 1), []string{"b"}); err == nil {
 		t.Error("second concurrent request accepted")
 	}
 }
