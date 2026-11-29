@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"strconv"
 	"syscall"
 )
 
@@ -63,15 +62,14 @@ func (r *runner) spawn(taskID string, attempt int, token string) (*pipeline, err
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("task %s: start pipeline: %w", taskID, err)
 	}
-	// The PID is only for siki task status; it is not a fact, so it is not in the log.
-	_ = os.WriteFile(dir.PIDFile(taskID), []byte(strconv.Itoa(cmd.Process.Pid)+"\n"), 0o644)
+	_ = dir.WritePID(taskID, cmd.Process.Pid)
 	return &pipeline{taskID: taskID, attempt: attempt, cmd: cmd}, nil
 }
 
 // forget drops a pipeline that has exited.
 func (r *runner) forget(taskID string) {
 	delete(r.pipelines, taskID)
-	_ = os.Remove(r.p.StateDir.PIDFile(taskID))
+	_ = r.p.StateDir.RemovePID(taskID)
 }
 
 // wait blocks until the pipeline exits.

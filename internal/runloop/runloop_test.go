@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -107,16 +106,6 @@ func stateIs(id string, want core.TaskState) func(*core.Board) bool {
 	return func(b *core.Board) bool { return b.Tasks.Get(id).State == want }
 }
 
-func pid(t *testing.T, p *project.Project, taskID string) (int, bool) {
-	t.Helper()
-	data, err := os.ReadFile(p.StateDir.PIDFile(taskID))
-	if err != nil {
-		return 0, false
-	}
-	n, err := strconv.Atoi(strings.TrimSpace(string(data)))
-	return n, err == nil
-}
-
 func TestRunRecordsExits(t *testing.T) {
 	p, st := newProject(t, "ok", "bad")
 	stop := background(t, p, st)
@@ -142,7 +131,7 @@ func TestRunStopAndRelaunch(t *testing.T) {
 		t.Fatalf("after stop: %s, want active", got)
 	}
 	stop = background(t, p, st)
-	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := p.StateDir.ReadPID("slow"); return ok })
 	stop()
 	after := read(t, st).Tasks.Get("slow")
 	if after.Attempt != before.Attempt || after.Token != before.Token {
@@ -155,8 +144,8 @@ func TestRunKilledPipelineFails(t *testing.T) {
 	p, st := newProject(t, "slow")
 	stop := background(t, p, st)
 	defer stop()
-	awaitBoard(t, st, "pid file", func(*core.Board) bool { _, ok := pid(t, p, "slow"); return ok })
-	n, _ := pid(t, p, "slow")
+	awaitBoard(t, st, "pid file", func(*core.Board) bool { _, ok := p.StateDir.ReadPID("slow"); return ok })
+	n, _ := p.StateDir.ReadPID("slow")
 	if err := syscall.Kill(n, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +203,7 @@ func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
 	p, st := newProject(t, "slow")
 	requestSeq := appendEvents(t, st, coretest.Started("slow", 1), coretest.Requested("slow", "agents"))[1].Seq
 	stop := background(t, p, st)
-	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := p.StateDir.ReadPID("slow"); return ok })
 	stop()
 
 	b := read(t, st)

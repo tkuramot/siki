@@ -12,7 +12,7 @@ func TestStateDirLayout(t *testing.T) {
 		{d.EventsLockFile(), "/state/checkout/events.lock"},
 		{d.RunLockFile(), "/state/checkout/run.lock"},
 		{d.AttemptLogFile("orders-page", 2), "/state/checkout/tasks/orders-page/attempt-2.log"},
-		{d.PIDFile("orders-page"), "/state/checkout/tasks/orders-page/pid"},
+		{d.pidFile("orders-page"), "/state/checkout/tasks/orders-page/pid"},
 	}
 	for _, tt := range tests {
 		if tt.got != filepath.FromSlash(tt.want) {

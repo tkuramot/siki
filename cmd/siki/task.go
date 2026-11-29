@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 
@@ -67,8 +66,8 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintf(w, "exit code:  %d\n", *t.ExitCode)
 	}
 	if t.State == core.Active {
-		if pid, err := os.ReadFile(p.StateDir.PIDFile(t.ID)); err == nil {
-			fmt.Fprintf(w, "pid:        %s\n", strings.TrimSpace(string(pid)))
+		if pid, ok := p.StateDir.ReadPID(t.ID); ok {
+			fmt.Fprintf(w, "pid:        %d\n", pid)
 		}
 	}
 	if t.Attempt > 0 {

@@ -52,11 +52,11 @@ func TestSpawn(t *testing.T) {
 	if !strings.Contains(string(out), want) {
 		t.Errorf("pipeline output = %q, want %q", out, want)
 	}
-	if _, err := os.Stat(p.StateDir.PIDFile("ok")); err != nil {
-		t.Errorf("pid file: %v", err)
+	if _, ok := p.StateDir.ReadPID("ok"); !ok {
+		t.Error("no PID recorded for the running pipeline")
 	}
 	r.forget("ok")
-	if _, err := os.Stat(p.StateDir.PIDFile("ok")); !os.IsNotExist(err) {
-		t.Errorf("pid file after forget: %v", err)
+	if pid, ok := p.StateDir.ReadPID("ok"); ok {
+		t.Errorf("PID %d still recorded after forget", pid)
 	}
 }

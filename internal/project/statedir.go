@@ -30,8 +30,33 @@ func (d StateDir) AttemptLogFile(taskID string, attempt int) string {
 	return filepath.Join(d.TaskDir(taskID), "attempt-"+strconv.Itoa(attempt)+".log")
 }
 
-// PIDFile is the path of the file holding the PID of a task's running pipeline, for siki task status.
-func (d StateDir) PIDFile(taskID string) string { return filepath.Join(d.TaskDir(taskID), "pid") }
+// WritePID records the PID of a task's running pipeline. It is only for siki
+// task status; it is not a fact, so it is not in the log (§8).
+func (d StateDir) WritePID(taskID string, pid int) error {
+	return os.WriteFile(d.pidFile(taskID), []byte(strconv.Itoa(pid)+"\n"), 0o644)
+}
+
+// ReadPID returns the recorded PID of a task's running pipeline, and false if
+// none is recorded.
+func (d StateDir) ReadPID(taskID string) (int, bool) {
+	data, err := os.ReadFile(d.pidFile(taskID))
+	if err != nil {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	return pid, err == nil
+}
+
+// RemovePID removes the recorded PID once the task's pipeline has exited.
+// Removing one that is not recorded does nothing.
+func (d StateDir) RemovePID(taskID string) error {
+	if err := os.Remove(d.pidFile(taskID)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+func (d StateDir) pidFile(taskID string) string { return filepath.Join(d.TaskDir(taskID), "pid") }
 
 func (d StateDir) join(elem ...string) string {
 	return filepath.Join(append([]string{string(d)}, elem...)...)
