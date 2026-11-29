@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/project"
 	"github.com/tkuramot/siki/internal/store"
@@ -50,13 +51,9 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 	t.Error("no request appeared")
 }
 
-func grant(r core.Request) event.Event {
-	return event.New(event.ResourceGranted, r.TaskID, event.ResourcesData{Resources: r.Resources, RequestSeq: r.Seq})
-}
+func grant(r core.Request) event.Event { return coretest.Granted(r.TaskID, r.Seq, r.Resources...) }
 
-func relaunch(r core.Request) event.Event {
-	return event.New(event.TaskRelaunched, r.TaskID, event.RelaunchedData{Attempt: r.Attempt})
-}
+func relaunch(r core.Request) event.Event { return coretest.Relaunched(r.TaskID, r.Attempt) }
 
 func TestResourceAcquire(t *testing.T) {
 	tests := []struct {
@@ -71,7 +68,7 @@ func TestResourceAcquire(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := newProject(t)
 			siki(t, dir, "project", "apply", "plan.yaml")
-			startTask(t, dir, "a", "tok")
+			startTask(t, dir, "a")
 			go settleOnce(t, dir, tt.settle)
 			_, err := sikiErr(dir, "resource", "acquire", "agents")
 			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
@@ -84,7 +81,7 @@ func TestResourceAcquire(t *testing.T) {
 func TestResourceAcquireHeldAndOrder(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
-	startTask(t, dir, "a", "tok")
+	startTask(t, dir, "a")
 	go settleOnce(t, dir, grant)
 	siki(t, dir, "resource", "acquire", "staging")
 
@@ -104,7 +101,7 @@ func TestResourceAcquireHeldAndOrder(t *testing.T) {
 func TestResourceAcquireInterrupted(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
-	startTask(t, dir, "a", "tok")
+	startTask(t, dir, "a")
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	err := newApp(dir, io.Discard, io.Discard).dispatch(ctx, []string{"resource", "acquire", "agents"})

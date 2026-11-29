@@ -1,53 +1,55 @@
-package core
+package core_test
 
 import (
 	"reflect"
 	"slices"
 	"testing"
 
+	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
 )
 
 func TestTasksChanges(t *testing.T) {
 	history := []event.Event{
-		applied(task("pending"), task("active"), task("failed"), task("done")),
-		started("active", 1), started("failed", 1), failed("failed"), started("done", 1), done("done"),
+		coretest.Applied(coretest.Task("pending"), coretest.Task("active"), coretest.Task("failed"), coretest.Task("done")),
+		coretest.Started("active", 1), coretest.Started("failed", 1), coretest.Failed("failed"), coretest.Started("done", 1), coretest.Done("done"),
 	}
-	unchanged := []plan.Task{task("pending"), task("active"), task("failed"), task("done")}
+	unchanged := []plan.Task{coretest.Task("pending"), coretest.Task("active"), coretest.Task("failed"), coretest.Task("done")}
 	tests := []struct {
 		name    string
 		plan    []plan.Task
-		opts    ApplyOptions
+		opts    core.ApplyOptions
 		want    []string
 		wantErr bool
 	}{
 		{name: "unchanged", plan: unchanged},
-		{name: "added", plan: append(slices.Clone(unchanged), task("new")), want: []string{"add new"}},
+		{name: "added", plan: append(slices.Clone(unchanged), coretest.Task("new")), want: []string{"add new"}},
 		{
-			name: "active cannot be removed", plan: []plan.Task{task("pending"), task("failed"), task("done")},
-			opts: ApplyOptions{AllowRemove: true}, wantErr: true,
+			name: "active cannot be removed", plan: []plan.Task{coretest.Task("pending"), coretest.Task("failed"), coretest.Task("done")},
+			opts: core.ApplyOptions{AllowRemove: true}, wantErr: true,
 		},
-		{name: "unfinished removal needs the flag", plan: []plan.Task{task("active")}, wantErr: true},
+		{name: "unfinished removal needs the flag", plan: []plan.Task{coretest.Task("active")}, wantErr: true},
 		{
-			name: "removal with the flag", plan: []plan.Task{task("active")}, opts: ApplyOptions{AllowRemove: true},
+			name: "removal with the flag", plan: []plan.Task{coretest.Task("active")}, opts: core.ApplyOptions{AllowRemove: true},
 			want: []string{"delete pending", "to-history failed", "to-history done"},
 		},
 		{
 			name: "done may be dropped without a flag and still depended on",
-			plan: []plan.Task{task("pending", onDone("done")), task("active"), task("failed")},
+			plan: []plan.Task{coretest.Task("pending", coretest.OnDone("done")), coretest.Task("active"), coretest.Task("failed")},
 			want: []string{"modify pending", "to-history done"},
 		},
 		{
 			name: "dependency on a task becoming history that is not done",
-			plan: []plan.Task{task("pending", onDone("failed")), task("active")}, opts: ApplyOptions{AllowRemove: true},
+			plan: []plan.Task{coretest.Task("pending", coretest.OnDone("failed")), coretest.Task("active")}, opts: core.ApplyOptions{AllowRemove: true},
 			wantErr: true,
 		},
-		{name: "unknown dependency", plan: append(slices.Clone(unchanged), task("new", onDone("nope"))), wantErr: true},
+		{name: "unknown dependency", plan: append(slices.Clone(unchanged), coretest.Task("new", coretest.OnDone("nope"))), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := replay(t, slices.Clone(history)...)
+			s, _ := coretest.Replay(t, slices.Clone(history)...)
 			changes, err := s.Tasks.Changes(plan.Plan{Tasks: tt.plan}, tt.opts)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
@@ -67,23 +69,23 @@ func TestTasksChanges(t *testing.T) {
 }
 
 func TestTasksChangesRestore(t *testing.T) {
-	s, _ := replay(t, applied(task("a"), task("b")), started("a", 1), done("a"), applied(task("b")))
-	both := plan.Plan{Tasks: []plan.Task{task("a"), task("b")}}
-	if _, err := s.Tasks.Changes(both, ApplyOptions{}); err == nil {
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Done("a"), coretest.Applied(coretest.Task("b")))
+	both := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
+	if _, err := s.Tasks.Changes(both, core.ApplyOptions{}); err == nil {
 		t.Error("restoring history without --allow-restore accepted")
 	}
-	if _, err := s.Tasks.Changes(both, ApplyOptions{AllowRestore: true}); err != nil {
+	if _, err := s.Tasks.Changes(both, core.ApplyOptions{AllowRestore: true}); err != nil {
 		t.Errorf("restore with --allow-restore: %v", err)
 	}
 }
 
 func TestTasksBlockers(t *testing.T) {
-	chain := applied(task("a"), task("b", onMilestone("a", "ready")), task("c", onMilestone("b", "ready"), onDone("a")))
-	s, _ := replay(t, chain, started("a", 1), reached("a", "ready"), started("b", 1), reached("b", "ready"))
-	got := s.Tasks.Blockers(cfg(1), s.Tasks.Get("c"))
-	want := []Wait{
-		{Kind: WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
-		{Kind: WaitDone, TaskID: "a"},
+	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
+	s, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"))
+	got := s.Tasks.Blockers(coretest.Config(1), s.Tasks.Get("c"))
+	want := []core.Wait{
+		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
+		{Kind: core.WaitDone, TaskID: "a"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Blockers = %v, want %v", got, want)

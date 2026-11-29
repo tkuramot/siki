@@ -1,0 +1,121 @@
+// Package coretest builds event sequences as siki's commands and run append
+// them, for tests of core and of the packages built on it.
+package coretest
+
+import (
+	"strconv"
+	"testing"
+
+	"github.com/tkuramot/siki/internal/config"
+	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/event"
+	"github.com/tkuramot/siki/internal/plan"
+)
+
+// Task returns a plan task with the given dependencies.
+func Task(id string, deps ...plan.Dep) plan.Task { return plan.Task{ID: id, Deps: deps} }
+
+// OnDone is a dependency that waits for id to be done.
+func OnDone(id string) plan.Dep { return plan.Dep{TaskID: id} }
+
+// OnMilestone is a dependency that waits for id to reach milestone.
+func OnMilestone(id, milestone string) plan.Dep { return plan.Dep{TaskID: id, Milestone: milestone} }
+
+// Applied is a plan.applied of the tasks.
+func Applied(tasks ...plan.Task) event.Event {
+	return event.New(event.PlanApplied, "", event.PlanData{Plan: plan.Plan{Tasks: tasks}})
+}
+
+// Token is the attempt token Started gives the attempt.
+func Token(id string, attempt int) string { return id + "-token-" + strconv.Itoa(attempt) }
+
+// Started is a task.started of the attempt, with Token as its token.
+func Started(id string, attempt int) event.Event {
+	return event.New(event.TaskStarted, id, event.StartedData{Attempt: attempt, Token: Token(id, attempt)})
+}
+
+// Relaunched is a task.relaunched of the attempt.
+func Relaunched(id string, attempt int) event.Event {
+	return event.New(event.TaskRelaunched, id, event.RelaunchedData{Attempt: attempt})
+}
+
+// Reached is a milestone.reached.
+func Reached(id, milestone string) event.Event {
+	return event.New(event.MilestoneReached, id, event.MilestoneData{Milestone: milestone})
+}
+
+// OutputsSet is a task.outputs_set.
+func OutputsSet(id string, outputs map[string]string) event.Event {
+	return event.New(event.OutputsSet, id, event.OutputsData{Outputs: outputs})
+}
+
+// Done is a task.done.
+func Done(id string) event.Event { return event.New(event.TaskDone, id, nil) }
+
+// Failed is a task.failed of a killed pipeline.
+func Failed(id string) event.Event { return event.New(event.TaskFailed, id, event.FailedData{}) }
+
+// Retried is a task.retried.
+func Retried(id string) event.Event { return event.New(event.TaskRetried, id, nil) }
+
+// Paused is a project.paused.
+func Paused() event.Event { return event.New(event.ProjectPaused, "", nil) }
+
+// Resumed is a project.resumed.
+func Resumed() event.Event { return event.New(event.ProjectResumed, "", nil) }
+
+// Requested is a resource.requested.
+func Requested(id string, resources ...string) event.Event {
+	return event.New(event.ResourceRequested, id, event.ResourcesData{Resources: resources})
+}
+
+// Granted is a resource.granted of the request appended at requestSeq.
+func Granted(id string, requestSeq int64, resources ...string) event.Event {
+	return event.New(event.ResourceGranted, id, event.ResourcesData{Resources: resources, RequestSeq: requestSeq})
+}
+
+// Withdrawn is a resource.withdrawn of the request appended at requestSeq.
+func Withdrawn(id string, requestSeq int64, resources ...string) event.Event {
+	return event.New(event.ResourceWithdrawn, id, event.ResourcesData{Resources: resources, RequestSeq: requestSeq})
+}
+
+// Released is a resource.released.
+func Released(id string, resources ...string) event.Event {
+	return event.New(event.ResourceReleased, id, event.ResourcesData{Resources: resources})
+}
+
+// Replay numbers the events as the log would and reduces them.
+func Replay(t testing.TB, events ...event.Event) (*core.State, []event.Event) {
+	t.Helper()
+	for i := range events {
+		events[i].Seq = int64(i + 1)
+	}
+	s, err := core.Reduce(events)
+	if err != nil {
+		t.Fatalf("Reduce: %v", err)
+	}
+	return s, events
+}
+
+// Config is a siki.yaml declaring the milestones ready and merged and the resources.
+func Config(maxDepth int, resources ...config.Resource) *config.Config {
+	return &config.Config{
+		Name:                "test",
+		Pipeline:            []string{"./pipeline"},
+		Milestones:          []string{"ready", "merged"},
+		Resources:           resources,
+		MaxSpeculationDepth: maxDepth,
+	}
+}
+
+// FixedToken is a token source for Decide that always returns "new-token".
+func FixedToken() string { return "new-token" }
+
+// Decided returns "type task_id" for each event, for comparison.
+func Decided(events []event.Event) []string {
+	var out []string
+	for _, e := range events {
+		out = append(out, string(e.Type)+" "+e.TaskID)
+	}
+	return out
+}

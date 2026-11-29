@@ -1,4 +1,4 @@
-package core
+package core_test
 
 import (
 	"fmt"
@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"github.com/tkuramot/siki/internal/config"
+	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
 )
@@ -33,7 +35,7 @@ type simulation struct {
 	rng    *rand.Rand
 	cfg    *config.Config
 	events []event.Event
-	state  *State
+	state  *core.State
 	tokens map[string][]string // every token each task was given, by attempt
 	done   map[string]map[string]string
 	next   int
@@ -43,7 +45,7 @@ func newSimulation(t *testing.T, seed uint64) *simulation {
 	sim := &simulation{
 		t:      t,
 		rng:    rand.New(rand.NewPCG(seed, 0)),
-		cfg:    cfg(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 2}),
+		cfg:    coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 2}),
 		tokens: map[string][]string{},
 		done:   map[string]map[string]string{},
 	}
@@ -54,14 +56,14 @@ func newSimulation(t *testing.T, seed uint64) *simulation {
 		for j := range i {
 			switch sim.rng.IntN(4) {
 			case 0:
-				pt.Deps = append(pt.Deps, onDone(fmt.Sprint("t", j)))
+				pt.Deps = append(pt.Deps, coretest.OnDone(fmt.Sprint("t", j)))
 			case 1:
-				pt.Deps = append(pt.Deps, onMilestone(fmt.Sprint("t", j), "ready"))
+				pt.Deps = append(pt.Deps, coretest.OnMilestone(fmt.Sprint("t", j), "ready"))
 			}
 		}
 		p.Tasks = append(p.Tasks, pt)
 	}
-	sim.append(event.New(event.PlanApplied, "", event.PlanData{Plan: p}))
+	sim.append(coretest.Applied(p.Tasks...))
 	return sim
 }
 
@@ -70,7 +72,7 @@ func (sim *simulation) append(events ...event.Event) {
 		e.Seq = int64(len(sim.events) + 1)
 		sim.events = append(sim.events, e)
 	}
-	s, err := Reduce(sim.events)
+	s, err := core.Reduce(sim.events)
 	if err != nil {
 		sim.t.Fatal(err)
 	}
@@ -82,8 +84,8 @@ func (sim *simulation) newToken() string {
 	return fmt.Sprint("token-", sim.next)
 }
 
-func (sim *simulation) pick(state TaskState) *Task {
-	var ts []*Task
+func (sim *simulation) pick(state core.TaskState) *core.Task {
+	var ts []*core.Task
 	for _, t := range sim.state.Tasks.All() {
 		if t.State == state {
 			ts = append(ts, t)
@@ -109,7 +111,7 @@ func (sim *simulation) step() {
 		}
 		sim.append(event.New(typ, "", nil))
 	case 5:
-		if t := sim.pick(Failed); t != nil {
+		if t := sim.pick(core.Failed); t != nil {
 			evs, err := t.Retry()
 			if err != nil {
 				sim.t.Fatal(err)
@@ -132,12 +134,12 @@ func (sim *simulation) decide() {
 		t := s.Tasks.Get(e.TaskID)
 		switch e.Type {
 		case event.TaskStarted:
-			if t.State != Pending || s.Paused {
+			if t.State != core.Pending || s.Paused {
 				sim.t.Fatalf("started %s while %s (paused %v)", t.ID, t.State, s.Paused)
 			}
 			for _, d := range t.Deps {
 				dep := s.Tasks.Get(d.TaskID)
-				ok := dep.State == Done || (d.Milestone != "" && dep.State == Active && slices.Contains(dep.Milestones, d.Milestone))
+				ok := dep.State == core.Done || (d.Milestone != "" && dep.State == core.Active && slices.Contains(dep.Milestones, d.Milestone))
 				if !ok {
 					sim.t.Fatalf("started %s before its dependency %+v was satisfied", t.ID, d)
 				}
@@ -148,7 +150,7 @@ func (sim *simulation) decide() {
 			}
 			sim.tokens[t.ID] = append(sim.tokens[t.ID], d.Token)
 		case event.ResourceGranted:
-			if t.State != Active {
+			if t.State != core.Active {
 				sim.t.Fatalf("granted to %s while %s", t.ID, t.State)
 			}
 		}
@@ -158,7 +160,7 @@ func (sim *simulation) decide() {
 
 // pipelineStep makes the pipeline of a random active task write or exit.
 func (sim *simulation) pipelineStep() {
-	t := sim.pick(Active)
+	t := sim.pick(core.Active)
 	if t == nil {
 		return
 	}
@@ -190,7 +192,7 @@ func (sim *simulation) pipelineStep() {
 func (sim *simulation) staleWrite() {
 	for _, t := range sim.state.Tasks.All() {
 		for _, tok := range append([]string{""}, sim.tokens[t.ID]...) {
-			if t.State == Active && tok == t.Token {
+			if t.State == core.Active && tok == t.Token {
 				continue
 			}
 			if _, err := t.SetOutputs(tok, map[string]string{"ref": "stale"}); err == nil {
@@ -211,15 +213,15 @@ func (sim *simulation) check() {
 	}
 	for _, t := range s.Tasks.All() {
 		// Holdings and requests belong to active tasks only (§4.4).
-		if t.State != Active && len(t.Holdings) > 0 {
+		if t.State != core.Active && len(t.Holdings) > 0 {
 			sim.t.Fatalf("%s is %s and holds %v", t.ID, t.State, t.Holdings)
 		}
 		// Guarantee 6: a done task never changes state, nor do its outputs.
 		if prev, ok := sim.done[t.ID]; ok {
-			if t.State != Done || !maps.Equal(prev, t.Outputs) {
+			if t.State != core.Done || !maps.Equal(prev, t.Outputs) {
 				sim.t.Fatalf("done task %s changed: %s %v", t.ID, t.State, t.Outputs)
 			}
-		} else if t.State == Done {
+		} else if t.State == core.Done {
 			sim.done[t.ID] = maps.Clone(t.Outputs)
 		}
 	}
@@ -230,7 +232,7 @@ func (sim *simulation) check() {
 			sim.t.Fatalf("%s has two waiting requests", r.TaskID)
 		}
 		waiting[r.TaskID] = true
-		if s.Tasks.Get(r.TaskID).State != Active {
+		if s.Tasks.Get(r.TaskID).State != core.Active {
 			sim.t.Fatalf("request %d of %s waits while the task is %s", r.Seq, r.TaskID, s.Tasks.Get(r.TaskID).State)
 		}
 	}

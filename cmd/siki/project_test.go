@@ -63,7 +63,7 @@ func TestProjectPauseResume(t *testing.T) {
 func TestProjectStatus(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
-	startTask(t, dir, "a", "tok")
+	startTask(t, dir, "a")
 	out := siki(t, dir, "project", "status")
 	for _, want := range []string{"a", "active", "b", "waits for a to reach ready"} {
 		if !strings.Contains(out, want) {

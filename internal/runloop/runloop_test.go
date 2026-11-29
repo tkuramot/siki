@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
 	"github.com/tkuramot/siki/internal/project"
@@ -41,11 +42,11 @@ func newProject(t *testing.T, taskIDs ...string) (*project.Project, *store.Store
 		t.Fatal(err)
 	}
 	st := store.Open(p.State, time.Now)
-	var pl plan.Plan
+	var tasks []plan.Task
 	for _, id := range taskIDs {
-		pl.Tasks = append(pl.Tasks, plan.Task{ID: id})
+		tasks = append(tasks, coretest.Task(id))
 	}
-	appendEvents(t, st, event.New(event.PlanApplied, "", event.PlanData{Plan: pl}))
+	appendEvents(t, st, coretest.Applied(tasks...))
 	return p, st
 }
 

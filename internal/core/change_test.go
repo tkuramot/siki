@@ -1,14 +1,18 @@
-package core
+package core_test
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/tkuramot/siki/internal/core"
+)
 
 func TestChangeString(t *testing.T) {
 	tests := []struct {
-		c    Change
+		c    core.Change
 		want string
 	}{
-		{Change{TaskID: "a", Kind: Added}, "add        a"},
-		{Change{TaskID: "a", Kind: Modified, Fields: []string{"deps", "vars"}}, "modify     a (deps, vars)"},
+		{core.Change{TaskID: "a", Kind: core.Added}, "add        a"},
+		{core.Change{TaskID: "a", Kind: core.Modified, Fields: []string{"deps", "vars"}}, "modify     a (deps, vars)"},
 	}
 	for _, tt := range tests {
 		if got := tt.c.String(); got != tt.want {

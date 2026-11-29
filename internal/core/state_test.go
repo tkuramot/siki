@@ -1,4 +1,4 @@
-package core
+package core_test
 
 import (
 	"errors"
@@ -6,17 +6,19 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
 )
 
 // Guarantee 6: history keeps a finished task's state and outputs.
 func TestReduceHistory(t *testing.T) {
-	setRef := event.New(event.OutputsSet, "a", event.OutputsData{Outputs: map[string]string{"ref": "abc"}})
-	s, _ := replay(t, applied(task("a"), task("b"), task("c")), started("a", 1), setRef, done("a"), applied(task("b")))
+	setRef := coretest.OutputsSet("a", map[string]string{"ref": "abc"})
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), setRef, coretest.Done("a"), coretest.Applied(coretest.Task("b")))
 
 	a := s.Tasks.Get("a")
-	if a == nil || a.InPlan || a.State != Done || a.Outputs["ref"] != "abc" {
+	if a == nil || a.InPlan || a.State != core.Done || a.Outputs["ref"] != "abc" {
 		t.Fatalf("history task = %+v, want done with outputs, out of the plan", a)
 	}
 	if s.Tasks.Get("c") != nil {
@@ -32,38 +34,38 @@ func TestReduceHistory(t *testing.T) {
 }
 
 func TestReduceAttempt(t *testing.T) {
-	setRef := event.New(event.OutputsSet, "a", event.OutputsData{Outputs: map[string]string{"ref": "abc"}})
+	setRef := coretest.OutputsSet("a", map[string]string{"ref": "abc"})
 	tests := []struct {
 		name           string
 		events         []event.Event
-		wantState      TaskState
+		wantState      core.TaskState
 		wantMilestones []string
 		wantHoldings   int
 		wantRef        string
 	}{
 		{
 			name:           "relaunch keeps milestones and holdings",
-			events:         []event.Event{started("a", 1), reached("a", "ready"), requested("a", "agents"), granted("a", 4, "agents"), relaunched("a", 1)},
-			wantState:      Active,
+			events:         []event.Event{coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Requested("a", "agents"), coretest.Granted("a", 4, "agents"), coretest.Relaunched("a", 1)},
+			wantState:      core.Active,
 			wantMilestones: []string{"ready"},
 			wantHoldings:   1,
 		},
 		{
 			name:           "finish releases holdings",
-			events:         []event.Event{started("a", 1), reached("a", "ready"), requested("a", "agents"), granted("a", 4, "agents"), failed("a")},
-			wantState:      Failed,
+			events:         []event.Event{coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Requested("a", "agents"), coretest.Granted("a", 4, "agents"), coretest.Failed("a")},
+			wantState:      core.Failed,
 			wantMilestones: []string{"ready"},
 		},
 		{
 			name:      "retry clears milestones but keeps outputs",
-			events:    []event.Event{started("a", 1), setRef, reached("a", "ready"), failed("a"), retried("a")},
-			wantState: Pending,
+			events:    []event.Event{coretest.Started("a", 1), setRef, coretest.Reached("a", "ready"), coretest.Failed("a"), coretest.Retried("a")},
+			wantState: core.Pending,
 			wantRef:   "abc",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := replay(t, append([]event.Event{applied(task("a"))}, tt.events...)...)
+			s, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("a"))}, tt.events...)...)
 			a := s.Tasks.Get("a")
 			if a.State != tt.wantState || !slices.Equal(a.Milestones, tt.wantMilestones) || len(a.Holdings) != tt.wantHoldings {
 				t.Errorf("task = %s %v %v; want %s %v with %d holdings",
@@ -78,13 +80,13 @@ func TestReduceAttempt(t *testing.T) {
 
 func TestReduceSkipsUnknownEventTypes(t *testing.T) {
 	future := event.New("task.canceled", "a", map[string]string{"reason": "x"})
-	if _, err := Reduce([]event.Event{applied(task("a")), future}); err != nil {
+	if _, err := core.Reduce([]event.Event{coretest.Applied(coretest.Task("a")), future}); err != nil {
 		t.Errorf("Reduce with an unknown event type: %v", err)
 	}
 }
 
 func TestStateRetry(t *testing.T) {
-	s, _ := replay(t, applied(task("a"), task("b")), started("a", 1), failed("a"), started("b", 1))
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Started("b", 1))
 	tests := []struct {
 		name    string
 		ids     []string
@@ -103,15 +105,15 @@ func TestStateRetry(t *testing.T) {
 				t.Fatalf("Retry err = %v, wantErr %v", err, tt.wantErr)
 			}
 			if err == nil && len(got) != 1 {
-				t.Errorf("Retry = %v, want one event", decided(got))
+				t.Errorf("Retry = %v, want one event", coretest.Decided(got))
 			}
 		})
 	}
 }
 
 func TestStateHoldersAndRequests(t *testing.T) {
-	s, _ := replay(t, applied(task("a"), task("b"), task("c")), started("a", 1), started("b", 1), started("c", 1),
-		requested("a", "agents"), granted("a", 5, "agents"), requested("c", "agents"), requested("b", "agents"))
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 1),
+		coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("c", "agents"), coretest.Requested("b", "agents"))
 	if got := s.Tasks.Holders("agents"); len(got) != 1 || got[0].TaskID != "a" || got[0].Attempt != 1 {
 		t.Errorf("Holders = %+v", got)
 	}
@@ -131,11 +133,11 @@ func TestStateHoldersAndRequests(t *testing.T) {
 }
 
 func TestStateLookup(t *testing.T) {
-	s, _ := replay(t, applied(task("a")))
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
 	if _, err := s.Tasks.Lookup("a"); err != nil {
 		t.Error(err)
 	}
-	if _, err := s.Tasks.Lookup("b"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.Tasks.Lookup("b"); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("Lookup of an unknown task = %v, want ErrNotFound", err)
 	}
 }
@@ -143,9 +145,9 @@ func TestStateLookup(t *testing.T) {
 // Guarantee 4: a task starts only when its dependencies are satisfied, with
 // max_speculation_depth applied, and the project is not paused.
 func TestDecideStarts(t *testing.T) {
-	paused := event.New(event.ProjectPaused, "", nil)
-	resumed := event.New(event.ProjectResumed, "", nil)
-	chain := applied(task("a"), task("b", onMilestone("a", "ready")), task("c", onMilestone("b", "ready")))
+	paused := coretest.Paused()
+	resumed := coretest.Resumed()
+	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready")))
 	tests := []struct {
 		name     string
 		maxDepth int
@@ -154,79 +156,79 @@ func TestDecideStarts(t *testing.T) {
 	}{
 		{
 			name:   "independent tasks start at once",
-			events: []event.Event{applied(task("a"), task("b"))},
+			events: []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b"))},
 			want:   []string{"task.started a", "task.started b"},
 		},
 		{
 			name:   "paused project starts nothing",
-			events: []event.Event{applied(task("a")), paused},
+			events: []event.Event{coretest.Applied(coretest.Task("a")), paused},
 		},
 		{
 			name:   "resumed project starts again",
-			events: []event.Event{applied(task("a")), paused, resumed},
+			events: []event.Event{coretest.Applied(coretest.Task("a")), paused, resumed},
 			want:   []string{"task.started a"},
 		},
 		{
 			name:   "waits for done dependency",
-			events: []event.Event{applied(task("a"), task("b", onDone("a"))), started("a", 1), reached("a", "ready")},
+			events: []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Reached("a", "ready")},
 		},
 		{
 			name:   "done dependency satisfied",
-			events: []event.Event{applied(task("a"), task("b", onDone("a"))), started("a", 1), done("a")},
+			events: []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Done("a")},
 			want:   []string{"task.started b"},
 		},
 		{
 			name:     "speculative start on milestone",
 			maxDepth: 1,
-			events:   []event.Event{applied(task("a"), task("b", onMilestone("a", "ready"))), started("a", 1), reached("a", "ready")},
+			events:   []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"))), coretest.Started("a", 1), coretest.Reached("a", "ready")},
 			want:     []string{"task.started b"},
 		},
 		{
 			name:     "other milestone does not satisfy",
 			maxDepth: 1,
-			events:   []event.Event{applied(task("a"), task("b", onMilestone("a", "ready"))), started("a", 1), reached("a", "merged")},
+			events:   []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"))), coretest.Started("a", 1), coretest.Reached("a", "merged")},
 		},
 		{
 			name:     "depth 0 disables speculation",
 			maxDepth: 0,
-			events:   []event.Event{applied(task("a"), task("b", onMilestone("a", "ready"))), started("a", 1), reached("a", "ready")},
+			events:   []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"))), coretest.Started("a", 1), coretest.Reached("a", "ready")},
 		},
 		{
 			name:     "chain deeper than the limit waits for done",
 			maxDepth: 1,
-			events:   []event.Event{chain, started("a", 1), reached("a", "ready"), started("b", 1), reached("b", "ready")},
+			events:   []event.Event{chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready")},
 		},
 		{
 			name:     "chain within a raised limit starts",
 			maxDepth: 2,
-			events:   []event.Event{chain, started("a", 1), reached("a", "ready"), started("b", 1), reached("b", "ready")},
+			events:   []event.Event{chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready")},
 			want:     []string{"task.started c"},
 		},
 		{
 			name:     "chain shortens when the bottom is done",
 			maxDepth: 1,
-			events:   []event.Event{chain, started("a", 1), reached("a", "ready"), started("b", 1), reached("b", "ready"), done("a")},
+			events:   []event.Event{chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"), coretest.Done("a")},
 			want:     []string{"task.started c"},
 		},
 		{
 			name:   "milestone of a failed dependency does not satisfy",
-			events: []event.Event{applied(task("a"), task("b", onMilestone("a", "ready"))), started("a", 1), reached("a", "ready"), failed("a")},
+			events: []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"))), coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Failed("a")},
 		},
 		{
 			name: "retry clears milestones",
-			events: []event.Event{applied(task("a"), task("b", onMilestone("a", "ready"))),
-				started("a", 1), reached("a", "ready"), failed("a"), retried("a")},
+			events: []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"))),
+				coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Failed("a"), coretest.Retried("a")},
 			want: []string{"task.started a"},
 		},
 		{
 			name:   "failed task is not restarted",
-			events: []event.Event{applied(task("a")), started("a", 1), failed("a")},
+			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Failed("a")},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := replay(t, tt.events...)
-			got := decided(s.Decide(cfg(tt.maxDepth), fixedToken))
+			s, _ := coretest.Replay(t, tt.events...)
+			got := coretest.Decided(s.Decide(coretest.Config(tt.maxDepth), coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
 			}
@@ -235,10 +237,10 @@ func TestDecideStarts(t *testing.T) {
 }
 
 func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
-	s, _ := replay(t, applied(task("a")), started("a", 1), failed("a"), retried("a"))
-	got := s.Decide(cfg(1), fixedToken)
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Retried("a"))
+	got := s.Decide(coretest.Config(1), coretest.FixedToken)
 	if len(got) != 1 {
-		t.Fatalf("Decide = %v, want one start", decided(got))
+		t.Fatalf("Decide = %v, want one start", coretest.Decided(got))
 	}
 	var d event.StartedData
 	if err := got[0].Decode(&d); err != nil {
@@ -252,21 +254,21 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 // Guarantee 2: on start, run relaunches every active task and starts nothing
 // beside it.
 func TestRelaunches(t *testing.T) {
-	s, _ := replay(t, applied(task("a"), task("b"), task("c")), started("a", 1), started("b", 1), done("b"))
-	if got := decided(s.Relaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Done("b"))
+	if got := coretest.Decided(s.Relaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
 		t.Errorf("Relaunches = %v", got)
 	}
 }
 
 func TestBlockers(t *testing.T) {
-	chain := applied(task("a"), task("b", onMilestone("a", "ready")), task("c", onMilestone("b", "ready"), onDone("a")))
-	s, _ := replay(t, chain, started("a", 1), reached("a", "ready"), started("b", 1), reached("b", "ready"),
-		event.New(event.ProjectPaused, "", nil))
-	got := s.Blockers(cfg(1), s.Tasks.Get("c"))
-	want := []Wait{
-		{Kind: WaitPaused},
-		{Kind: WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
-		{Kind: WaitDone, TaskID: "a"},
+	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
+	s, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"),
+		coretest.Paused())
+	got := s.Blockers(coretest.Config(1), s.Tasks.Get("c"))
+	want := []core.Wait{
+		{Kind: core.WaitPaused},
+		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
+		{Kind: core.WaitDone, TaskID: "a"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Blockers = %v, want %v", got, want)
@@ -274,24 +276,24 @@ func TestBlockers(t *testing.T) {
 }
 
 func TestStateWaitingFor(t *testing.T) {
-	s, _ := replay(t, applied(task("a"), task("b", onDone("a"))), started("a", 1), requested("a", "agents"))
-	if got := s.WaitingFor(cfg(1), s.Tasks.Get("a")); !reflect.DeepEqual(got, []Wait{{Kind: WaitResource, Resources: []string{"agents"}}}) {
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Requested("a", "agents"))
+	if got := s.WaitingFor(coretest.Config(1), s.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
 		t.Errorf("WaitingFor(active a) = %v", got)
 	}
-	if got := s.WaitingFor(cfg(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []Wait{{Kind: WaitDone, TaskID: "a"}}) {
+	if got := s.WaitingFor(coretest.Config(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDone, TaskID: "a"}}) {
 		t.Errorf("WaitingFor(pending b) = %v", got)
 	}
 }
 
 func TestStateApply(t *testing.T) {
-	s, _ := replay(t, applied(task("a")))
+	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
 	base, stale := int64(1), int64(0)
-	p := plan.Plan{Tasks: []plan.Task{task("a"), task("b")}}
-	if _, _, err := s.Apply(p, ApplyOptions{Base: &stale}); err == nil {
+	p := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
+	if _, _, err := s.Apply(p, core.ApplyOptions{Base: &stale}); err == nil {
 		t.Error("apply with a stale --base accepted")
 	}
-	changes, events, err := s.Apply(p, ApplyOptions{Base: &base})
+	changes, events, err := s.Apply(p, core.ApplyOptions{Base: &base})
 	if err != nil || len(changes) != 1 || len(events) != 1 || events[0].Type != event.PlanApplied {
-		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, decided(events), err)
+		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, coretest.Decided(events), err)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/project"
 	"github.com/tkuramot/siki/internal/store"
@@ -56,16 +57,19 @@ func newProject(t *testing.T) string {
 }
 
 // startTask records a start of the task's next attempt as run would, and
-// sets the environment run gives its pipeline.
-func startTask(t *testing.T, dir, id, token string) {
+// sets the environment run gives its pipeline. The token is coretest.Token.
+func startTask(t *testing.T, dir, id string) {
 	t.Helper()
 	stateHome, _ := project.StateHome(os.Getenv)
 	p, err := project.Resolve("", dir, stateHome)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var token string
 	_, err = store.Open(p.State, time.Now).Update(context.Background(), func(s *core.State) ([]event.Event, error) {
-		return []event.Event{event.New(event.TaskStarted, id, event.StartedData{Attempt: s.Tasks.Get(id).Attempt + 1, Token: token})}, nil
+		attempt := s.Tasks.Get(id).Attempt + 1
+		token = coretest.Token(id, attempt)
+		return []event.Event{coretest.Started(id, attempt)}, nil
 	})
 	if err != nil {
 		t.Fatal(err)

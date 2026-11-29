@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
-	"github.com/tkuramot/siki/internal/plan"
 	"github.com/tkuramot/siki/internal/project"
 )
 
@@ -19,11 +19,10 @@ func newStore(t *testing.T) (*Store, int64) {
 	t.Helper()
 	s := Open(project.StateDir(t.TempDir()), time.Now)
 	evs, err := s.Update(context.Background(), func(*core.State) ([]event.Event, error) {
-		req := event.New(event.ResourceRequested, "a", event.ResourcesData{Resources: []string{"agents"}})
 		return []event.Event{
-			event.New(event.PlanApplied, "", event.PlanData{Plan: plan.Plan{Tasks: []plan.Task{{ID: "a"}}}}),
-			event.New(event.TaskStarted, "a", event.StartedData{Attempt: 1, Token: "tok"}),
-			req,
+			coretest.Applied(coretest.Task("a")),
+			coretest.Started("a", 1),
+			coretest.Requested("a", "agents"),
 		}, nil
 	})
 	if err != nil {
@@ -60,13 +59,13 @@ func TestAwait(t *testing.T) {
 		{
 			name: "granted",
 			settle: func(seq int64) event.Event {
-				return event.New(event.ResourceGranted, "a", event.ResourcesData{Resources: []string{"agents"}, RequestSeq: seq})
+				return coretest.Granted("a", seq, "agents")
 			},
 			wantGranted: true,
 		},
 		{
 			name:   "dropped by relaunch",
-			settle: func(int64) event.Event { return event.New(event.TaskRelaunched, "a", event.RelaunchedData{Attempt: 1}) },
+			settle: func(int64) event.Event { return coretest.Relaunched("a", 1) },
 		},
 	}
 	for _, tt := range tests {

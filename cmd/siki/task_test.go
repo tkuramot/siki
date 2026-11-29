@@ -3,12 +3,14 @@ package main
 import (
 	"strings"
 	"testing"
+
+	"github.com/tkuramot/siki/internal/core/coretest"
 )
 
 func TestTaskGet(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
-	startTask(t, dir, "a", "tok")
+	startTask(t, dir, "a")
 	tests := []struct {
 		name    string
 		args    []string
@@ -30,7 +32,7 @@ func TestTaskGet(t *testing.T) {
 			}
 		})
 	}
-	if out := siki(t, dir, "task", "get", "a"); strings.Contains(out, "tok") {
+	if out := siki(t, dir, "task", "get", "a"); strings.Contains(out, coretest.Token("a", 1)) {
 		t.Errorf("task get prints the attempt token: %s", out)
 	}
 }
@@ -40,7 +42,7 @@ func TestTaskGet(t *testing.T) {
 func TestTaskSet(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
-	startTask(t, dir, "a", "tok")
+	startTask(t, dir, "a")
 	siki(t, dir, "task", "set", "ref=abc", "empty=")
 	if got := siki(t, dir, "task", "get", "a", "outputs.empty"); got != "\n" {
 		t.Errorf("empty output = %q", got)
@@ -59,7 +61,7 @@ func TestTaskSet(t *testing.T) {
 func TestTaskMilestone(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
-	startTask(t, dir, "a", "tok")
+	startTask(t, dir, "a")
 	siki(t, dir, "task", "milestone", "ready")
 	siki(t, dir, "task", "milestone", "ready") // again: no-op
 	if got := siki(t, dir, "task", "get", "a", "milestones"); got != `["ready"]`+"\n" {
