@@ -1,0 +1,49 @@
+package config
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestParse(t *testing.T) {
+	tests := []struct {
+		name    string
+		yaml    string
+		wantErr bool
+	}{
+		{name: "minimal", yaml: "name: p\npipeline: [./pipeline]"},
+		{name: "full", yaml: "name: p\npipeline: [sh, -c, x]\nmilestones: [ready]\nresources: {a: 1}\nlimits: {max_speculation_depth: 0}"},
+		{name: "unknown key", yaml: "name: p\npipeline: [x]\nhooks: {}", wantErr: true},
+		{name: "unknown limits key", yaml: "name: p\npipeline: [x]\nlimits: {depth: 1}", wantErr: true},
+		{name: "missing name", yaml: "pipeline: [x]", wantErr: true},
+		{name: "bad name", yaml: "name: P\npipeline: [x]", wantErr: true},
+		{name: "missing pipeline", yaml: "name: p", wantErr: true},
+		{name: "zero capacity", yaml: "name: p\npipeline: [x]\nresources: {a: 0}", wantErr: true},
+		{name: "non-integer capacity", yaml: "name: p\npipeline: [x]\nresources: {a: many}", wantErr: true},
+		{name: "duplicate resource", yaml: "name: p\npipeline: [x]\nresources: {a: 1, a: 2}", wantErr: true},
+		{name: "duplicate milestone", yaml: "name: p\npipeline: [x]\nmilestones: [ready, ready]", wantErr: true},
+		{name: "negative depth", yaml: "name: p\npipeline: [x]\nlimits: {max_speculation_depth: -1}", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Parse([]byte(tt.yaml))
+			if (err != nil) != tt.wantErr {
+				t.Errorf("Parse err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseKeepsResourceOrder(t *testing.T) {
+	c, err := Parse([]byte("name: p\npipeline: [x]\nresources: {zeta: 1, alpha: 6, mid: 2}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Resource{{"zeta", 1}, {"alpha", 6}, {"mid", 2}}
+	if !slices.Equal(c.Resources, want) {
+		t.Errorf("resources = %v, want %v", c.Resources, want)
+	}
+	if c.MaxSpeculationDepth != 1 {
+		t.Errorf("default max_speculation_depth = %d, want 1", c.MaxSpeculationDepth)
+	}
+}
