@@ -34,7 +34,8 @@ This example runs three tasks. `a` runs first. `c` starts once `a` reaches the `
    name: demo
    pipeline: [./pipeline]       # command run once per task attempt, from this directory
    milestones: [ready]
-   resources: {agents: 1}
+   resources:
+     - {name: agents, capacity: 1}
    ```
 
 3. Write the pipeline, `./pipeline`. siki runs it with `SIKI_TASK` set to the task's ID:
