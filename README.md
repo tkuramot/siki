@@ -19,7 +19,7 @@ siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 
 ## Quick start
 
-This example runs three tasks. `a` runs first. `c` starts once `a` reaches the `ready` milestone, and `b` waits until `a` is done. Only one task at a time holds the `agents` resource, so the others wait for it. The whole run takes about 25 seconds.
+This example runs three tickets with `sleep` standing in for the real work. `add-orders-table` runs first. `add-orders-api` starts once its PR is open (the `ready` milestone), building on the unmerged branch. `backfill-orders` waits until the table is merged (the task is done). Only one task at a time holds the `agents` resource, so the others wait for it. The whole run takes about 25 seconds.
 
 1. Create a project in an empty directory:
 
@@ -43,14 +43,14 @@ This example runs three tasks. `a` runs first. `c` starts once `a` reaches the `
    ```sh
    #!/bin/sh
    set -eu
-   echo "working on $SIKI_TASK: $(siki task get . vars.msg)"   # "." is this task ($SIKI_TASK)
+   echo "working on $SIKI_TASK: $(siki task get . vars.title)"   # "." is this task ($SIKI_TASK)
    siki resource acquire agents         # blocks until the agents unit is free
-   sleep 5                              # the real work goes here
-   siki task set result="did $SIKI_TASK"
-   siki task milestone ready            # tasks waiting for "a reaches ready" start now
+   sleep 5                              # write the code and open a PR
+   siki task set branch="siki/$SIKI_TASK"
+   siki task milestone ready            # the PR is open; tasks waiting for ready start now
    siki resource release agents
-   sleep 5
-   # exit 0 → done; tasks waiting for "a is done" start now
+   sleep 5                              # wait for review and merge
+   # exit 0 → done; tasks waiting for this task to be done start now
    ```
 
    ```sh
@@ -61,15 +61,15 @@ This example runs three tasks. `a` runs first. `c` starts once `a` reaches the `
 
    ```yaml
    tasks:
-     - id: a
-       vars: {msg: hello}
-     - id: b
-       deps: [a]                        # waits until a is done
-       vars: {msg: after-a}
-     - id: c
+     - id: add-orders-table
+       vars: {title: Add the orders table}
+     - id: add-orders-api
        deps:
-         - {task_id: a, milestone: ready}   # starts once a reaches ready
-       vars: {msg: on-a-ready}
+         - {task_id: add-orders-table, milestone: ready}   # starts once the table's PR is open
+       vars: {title: Add the orders API}
+     - id: backfill-orders
+       deps: [add-orders-table]                            # waits until the table is merged
+       vars: {title: Backfill orders from the legacy store}
    ```
 
    ```sh
@@ -86,18 +86,18 @@ This example runs three tasks. `a` runs first. `c` starts once `a` reaches the `
    ```console
    $ while sleep 1; do siki project status; done
    ...
-   TASK  STATE   MILESTONES  WAITING FOR
-   a     done    ready
-   b     active  -           waits for resource agents
-   c     active  -
+   TASK              STATE   MILESTONES  WAITING FOR
+   add-orders-table  done    ready
+   add-orders-api    active  -
+   backfill-orders   active  -           waits for resource agents
    ```
 
 6. Read the results. Pipeline output goes to a log file, not the terminal; `siki task status` shows its path:
 
    ```sh
-   siki task get a outputs.result   # did a
-   siki task get c                  # the whole task as JSON
-   siki task status c               # deps, milestones, resources, outputs, log path
+   siki task get add-orders-table outputs.branch   # siki/add-orders-table
+   siki task get add-orders-api                    # the whole task as JSON
+   siki task status add-orders-api                 # deps, milestones, resources, outputs, log path
    ```
 
 To start over, stop `siki project run` and delete the project's state with `rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/siki/demo"`. Otherwise the finished tasks stay `done`, and a new `siki.yaml` named `demo` in another directory is refused.
