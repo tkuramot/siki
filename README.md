@@ -19,7 +19,7 @@ siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 
 ## Quick start
 
-This example runs three tickets with `sleep` standing in for the real work. `add-orders-table` runs first. `add-orders-api` starts once its PR is open (the `ready` milestone), building on the unmerged branch. `backfill-orders` waits until the table is merged (the task is done). Only one task at a time holds the `agents` resource, so the others wait for it. The whole run takes about 25 seconds.
+This example runs three tickets with `sleep` standing in for the real work. `add-orders-table` runs first. `add-orders-api` starts once its PR is open (the `ready` milestone), building on the unmerged branch. `backfill-orders` waits until the table is merged (the task is done). Only one task at a time holds the `agents` resource, so the others wait for it. The whole run takes about 20 seconds.
 
 1. Create a project in an empty directory:
 
