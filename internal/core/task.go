@@ -1,0 +1,219 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/tkuramot/siki/internal/config"
+	"github.com/tkuramot/siki/internal/event"
+	"github.com/tkuramot/siki/internal/name"
+	"github.com/tkuramot/siki/internal/plan"
+)
+
+// TaskState is where a task is in its lifecycle (§4.2).
+type TaskState string
+
+// Task states.
+const (
+	Pending TaskState = "pending"
+	Active  TaskState = "active"
+	Done    TaskState = "done"
+	Failed  TaskState = "failed"
+)
+
+// Task is one task as replayed from the log. Its methods hold the rules
+// decided by this task alone: validating the writes of its pipeline, a
+// retry, and run's decision on its pipeline's exit. Each returns the events
+// to append.
+type Task struct {
+	ID         string
+	Title      string
+	InPlan     bool // false for history (§4.6)
+	State      TaskState
+	Attempt    int    // 0 before the first start
+	Token      string `json:"-"` // the current attempt's token; never printed (§6.1)
+	Deps       []plan.Dep
+	Vars       map[string]string
+	Outputs    map[string]string
+	Milestones []string  // reached in the current attempt
+	Holdings   []Holding // resources held, in grant order
+	ExitCode   *int      // of the last failed attempt, if it had one
+}
+
+// Holding is a resource held by a task.
+type Holding struct {
+	TaskID   string
+	Resource string
+	Attempt  int
+	Since    time.Time
+}
+
+// Holds reports whether the task holds the resource.
+func (t *Task) Holds(resource string) bool {
+	return slices.ContainsFunc(t.Holdings, func(h Holding) bool { return h.Resource == resource })
+}
+
+// authorize accepts a write only with the current attempt's token while the
+// task is active. A rejection names the task and its current attempt (§6.1).
+func (t *Task) authorize(token string) error {
+	switch {
+	case token == "":
+		return fmt.Errorf("task %s (attempt %d): SIKI_ATTEMPT_TOKEN is not set", t.ID, t.Attempt)
+	case t.State != Active:
+		return fmt.Errorf("task %s (attempt %d) is %s, not active", t.ID, t.Attempt, t.State)
+	case token != t.Token:
+		return fmt.Errorf("task %s: the attempt token is not the current attempt's (attempt %d)", t.ID, t.Attempt)
+	}
+	return nil
+}
+
+// fact returns an event for the task, stamped with the attempt it is written for (§5.1).
+func (t *Task) fact(typ event.Type, data any) []event.Event {
+	e := event.New(typ, t.ID, data)
+	e.Attempt = t.Attempt
+	return []event.Event{e}
+}
+
+// SetOutputs validates siki task set.
+func (t *Task) SetOutputs(token string, outputs map[string]string) ([]event.Event, error) {
+	if err := t.authorize(token); err != nil {
+		return nil, err
+	}
+	for k := range outputs {
+		if !name.ValidKey(k) {
+			return nil, fmt.Errorf("output key %q must match [a-z0-9_-]+", k)
+		}
+	}
+	return t.fact(event.OutputsSet, event.OutputsData{Outputs: outputs}), nil
+}
+
+// ReachMilestone validates siki task milestone. Reaching a milestone again appends nothing.
+func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]event.Event, error) {
+	if err := t.authorize(token); err != nil {
+		return nil, err
+	}
+	if !cfg.HasMilestone(milestone) {
+		return nil, fmt.Errorf("milestone %q is not declared in siki.yaml", milestone)
+	}
+	if slices.Contains(t.Milestones, milestone) {
+		return nil, nil
+	}
+	return t.fact(event.MilestoneReached, event.MilestoneData{Milestone: milestone}), nil
+}
+
+// Request validates siki resource acquire; waiting is the task's requests
+// still waiting. Resources the task already holds are left out; when that
+// leaves nothing, it appends nothing. New resources must all be declared
+// after every held one, and only one request may wait at a time, which
+// together rule out deadlock (§4.4).
+func (t *Task) Request(cfg *config.Config, token string, resources []string, waiting []Request) ([]event.Event, error) {
+	if err := t.authorize(token); err != nil {
+		return nil, err
+	}
+	if err := cfg.CheckDeclared(resources); err != nil {
+		return nil, err
+	}
+	var need []string
+	for _, r := range resources {
+		if !t.Holds(r) && !slices.Contains(need, r) {
+			need = append(need, r)
+		}
+	}
+	if len(need) == 0 {
+		return nil, nil
+	}
+	if len(waiting) > 0 {
+		return nil, fmt.Errorf("task %s (attempt %d) already waits for %s; acquire one request at a time (§4.4)",
+			t.ID, t.Attempt, strings.Join(waiting[0].Resources, ", "))
+	}
+	for _, h := range t.Holdings {
+		for _, r := range need {
+			if cfg.ResourceIndex(r) < cfg.ResourceIndex(h.Resource) {
+				return nil, fmt.Errorf("task %s (attempt %d): cannot acquire %s while holding %s, which is declared after it (§4.4)",
+					t.ID, t.Attempt, r, h.Resource)
+			}
+		}
+	}
+	return t.fact(event.ResourceRequested, event.ResourcesData{Resources: need}), nil
+}
+
+// Release validates siki resource release. Releasing resources the task does
+// not hold does nothing, so a relaunched pipeline can repeat it.
+func (t *Task) Release(cfg *config.Config, token string, resources []string) ([]event.Event, error) {
+	if err := t.authorize(token); err != nil {
+		return nil, err
+	}
+	if err := cfg.CheckDeclared(resources); err != nil {
+		return nil, err
+	}
+	var held []string
+	for _, r := range resources {
+		if t.Holds(r) && !slices.Contains(held, r) {
+			held = append(held, r)
+		}
+	}
+	if len(held) == 0 {
+		return nil, nil
+	}
+	return t.fact(event.ResourceReleased, event.ResourcesData{Resources: held}), nil
+}
+
+// Retry validates siki task retry for this task: it must be failed and in the plan (§4.2).
+func (t *Task) Retry() ([]event.Event, error) {
+	switch {
+	case !t.InPlan:
+		return nil, fmt.Errorf("task %s is history; add it back to the plan first", t.ID)
+	case t.State != Failed:
+		return nil, fmt.Errorf("task %s (attempt %d) is %s, not failed", t.ID, t.Attempt, t.State)
+	}
+	return []event.Event{event.New(event.TaskRetried, t.ID, nil)}, nil
+}
+
+// Exited returns run's decision for the exit of the task's pipeline: done on
+// exit code 0, failed otherwise. exitCode is nil when the pipeline was killed
+// or could not be started. An exit of an attempt that is not the active one
+// changes nothing, so a done task stays done (§9.6).
+func (t *Task) Exited(attempt int, exitCode *int) []event.Event {
+	if t.State != Active || t.Attempt != attempt {
+		return nil
+	}
+	if exitCode != nil && *exitCode == 0 {
+		return []event.Event{event.New(event.TaskDone, t.ID, nil)}
+	}
+	return []event.Event{event.New(event.TaskFailed, t.ID, event.FailedData{ExitCode: exitCode})}
+}
+
+// ErrNotFound is returned for a task ID that is in neither the plan nor history.
+var ErrNotFound = errors.New("no such task")
+
+// The transitions below are applied by Reduce.
+
+func (t *Task) begin(attempt int, token string) {
+	t.State, t.Attempt, t.Token = Active, attempt, token
+	t.Milestones, t.Holdings, t.ExitCode = nil, nil, nil
+}
+
+func (t *Task) finish(state TaskState, exitCode *int) {
+	t.State, t.ExitCode = state, exitCode
+	t.Holdings = nil
+}
+
+// reset returns the task to pending. Outputs persist; milestones belong to the attempt (§4.3).
+func (t *Task) reset() {
+	t.State, t.Token, t.Milestones = Pending, "", nil
+}
+
+func (t *Task) grant(resources []string, since time.Time) {
+	for _, r := range resources {
+		if !t.Holds(r) {
+			t.Holdings = append(t.Holdings, Holding{TaskID: t.ID, Resource: r, Attempt: t.Attempt, Since: since})
+		}
+	}
+}
+
+func (t *Task) release(resources []string) {
+	t.Holdings = slices.DeleteFunc(t.Holdings, func(h Holding) bool { return slices.Contains(resources, h.Resource) })
+}
