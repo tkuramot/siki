@@ -421,7 +421,7 @@ limits:
 | `resources` | no | none | List of `{name, capacity}`, in declaration order (§4.4) |
 | `limits.max_speculation_depth` | no | `1` | §4.3 |
 
-Unknown keys are an error, so a misspelled key cannot be silently ignored.
+Unknown keys are an error, so a misspelled key cannot be silently ignored. So is a second YAML document (after `---`) in `siki.yaml` or a plan file, which would otherwise be dropped.
 
 ```
 $XDG_STATE_HOME/siki/<project>/       # default ~/.local/state/siki/<project>/

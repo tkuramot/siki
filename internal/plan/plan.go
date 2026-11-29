@@ -69,6 +69,9 @@ func Parse(data []byte, milestones []string) (Plan, error) {
 	if err := dec.Decode(&p); err != nil && !errors.Is(err, io.EOF) {
 		return Plan{}, fmt.Errorf("parse plan: %w", err)
 	}
+	if err := checkSingleDocument(dec); err != nil {
+		return Plan{}, fmt.Errorf("parse plan: %w", err)
+	}
 	if err := p.Validate(milestones); err != nil {
 		return Plan{}, err
 	}
@@ -142,4 +145,17 @@ func (p Plan) checkCycles() error {
 		}
 	}
 	return nil
+}
+
+// checkSingleDocument rejects documents after the first, which Decode would
+// otherwise ignore without a word.
+func checkSingleDocument(dec *yaml.Decoder) error {
+	switch err := dec.Decode(new(yaml.Node)); {
+	case err == nil:
+		return errors.New("more than one document")
+	case errors.Is(err, io.EOF):
+		return nil
+	default:
+		return err
+	}
 }

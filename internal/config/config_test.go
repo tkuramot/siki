@@ -13,6 +13,7 @@ func TestParse(t *testing.T) {
 	}{
 		{name: "minimal", yaml: "name: p\npipeline: [./pipeline]"},
 		{name: "full", yaml: "name: p\npipeline: [sh, -c, x]\nmilestones: [ready]\nresources: [{name: a, capacity: 1}]\nlimits: {max_speculation_depth: 0}"},
+		{name: "second document", yaml: "name: p\npipeline: [x]\n---\nname: q", wantErr: true},
 		{name: "unknown key", yaml: "name: p\npipeline: [x]\nhooks: {}", wantErr: true},
 		{name: "unknown limits key", yaml: "name: p\npipeline: [x]\nlimits: {depth: 1}", wantErr: true},
 		{name: "missing name", yaml: "pipeline: [x]", wantErr: true},

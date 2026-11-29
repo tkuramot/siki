@@ -52,6 +52,9 @@ func Parse(data []byte) (*Config, error) {
 	if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parse siki.yaml: %w", err)
 	}
+	if err := checkSingleDocument(dec); err != nil {
+		return nil, fmt.Errorf("parse siki.yaml: %w", err)
+	}
 
 	c := &Config{
 		Name:                raw.Name,
@@ -124,4 +127,17 @@ func (c *Config) CheckDeclared(resources []string) error {
 // HasMilestone reports whether m is declared.
 func (c *Config) HasMilestone(m string) bool {
 	return slices.Contains(c.Milestones, m)
+}
+
+// checkSingleDocument rejects documents after the first, which Decode would
+// otherwise ignore without a word.
+func checkSingleDocument(dec *yaml.Decoder) error {
+	switch err := dec.Decode(new(yaml.Node)); {
+	case err == nil:
+		return errors.New("more than one document")
+	case errors.Is(err, io.EOF):
+		return nil
+	default:
+		return err
+	}
 }
