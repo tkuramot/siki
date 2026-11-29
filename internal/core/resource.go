@@ -23,8 +23,8 @@ type Request struct {
 func (ts *Tasks) Waiters(resource string) []Request {
 	var reqs []Request
 	for _, t := range ts.list {
-		if t.Waiting != nil && slices.Contains(t.Waiting.Resources, resource) {
-			reqs = append(reqs, *t.Waiting)
+		if t.WaitingRequest != nil && slices.Contains(t.WaitingRequest.Resources, resource) {
+			reqs = append(reqs, *t.WaitingRequest)
 		}
 	}
 	return reqs
@@ -40,7 +40,7 @@ func (ts *Tasks) decideGrants(cfg *config.Config) []event.Event {
 	}
 	var decisions []event.Event
 	for _, t := range ts.list {
-		r := t.Waiting
+		r := t.WaitingRequest
 		if r == nil {
 			continue
 		}
@@ -60,23 +60,23 @@ func (ts *Tasks) decideGrants(cfg *config.Config) []event.Event {
 // Outcome reports whether the request appended at seq is still waiting and,
 // if not, whether it was granted rather than dropped.
 func (b *Board) Outcome(seq int64) (waiting, granted bool) {
-	return b.Tasks.waitingAt(seq) != nil, b.granted[seq]
+	return b.Tasks.waitingRequester(seq) != nil, b.granted[seq]
 }
 
 // Withdraw records that an interrupted acquire gave up the request appended
 // at seq. A request no longer waiting needs nothing.
 func (b *Board) Withdraw(seq int64) []event.Event {
-	t := b.Tasks.waitingAt(seq)
+	t := b.Tasks.waitingRequester(seq)
 	if t == nil {
 		return nil
 	}
-	return t.fact(event.ResourceWithdrawn, event.ResourcesData{Resources: t.Waiting.Resources, RequestSeq: seq})
+	return t.fact(event.ResourceWithdrawn, event.ResourcesData{Resources: t.WaitingRequest.Resources, RequestSeq: seq})
 }
 
-// waitingAt returns the task whose waiting request was appended at seq, or nil.
-func (ts *Tasks) waitingAt(seq int64) *Task {
+// waitingRequester returns the task whose waiting request was appended at seq, or nil.
+func (ts *Tasks) waitingRequester(seq int64) *Task {
 	for _, t := range ts.list {
-		if t.Waiting != nil && t.Waiting.Seq == seq {
+		if t.WaitingRequest != nil && t.WaitingRequest.Seq == seq {
 			return t
 		}
 	}

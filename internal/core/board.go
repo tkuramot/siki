@@ -54,8 +54,8 @@ func (b *Board) Waits(cfg *config.Config, t *Task) []Wait {
 	case t.State == Pending && t.InPlan:
 		return b.Blockers(cfg, t)
 	case t.State == Active:
-		if t.Waiting != nil {
-			return []Wait{{Kind: WaitResource, Resources: t.Waiting.Resources}}
+		if t.WaitingRequest != nil {
+			return []Wait{{Kind: WaitResource, Resources: t.WaitingRequest.Resources}}
 		}
 	}
 	return nil
@@ -110,13 +110,13 @@ func (b *Board) Retry(ids []string) ([]event.Event, error) {
 // Reduce replays events into a Board. Event types it does not know are
 // skipped, so logs written by later versions stay readable (§11.1).
 func Reduce(events []event.Event) (*Board, error) {
-	s := &Board{}
+	b := &Board{}
 	for _, e := range events {
-		if err := s.reduce(e); err != nil {
+		if err := b.reduce(e); err != nil {
 			return nil, err
 		}
 	}
-	return s, nil
+	return b, nil
 }
 
 func (b *Board) reduce(e event.Event) error {
@@ -180,7 +180,7 @@ func (b *Board) reduce(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		t.Waiting = &Request{Seq: e.Seq, TaskID: t.ID, Attempt: t.Attempt, Resources: d.Resources, Since: e.Time}
+		t.WaitingRequest = &Request{Seq: e.Seq, TaskID: t.ID, Attempt: t.Attempt, Resources: d.Resources, Since: e.Time}
 	case event.ResourceWithdrawn:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {

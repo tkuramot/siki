@@ -30,19 +30,19 @@ const (
 // retry, and run's decision on its pipeline's exit. Each returns the events
 // to append.
 type Task struct {
-	ID         string
-	Title      string
-	InPlan     bool // false for history (§4.6)
-	State      TaskState
-	Attempt    int    // 0 before the first start
-	Token      string `json:"-"` // the current attempt's token; never printed (§6.1)
-	Deps       []plan.Dep
-	Vars       map[string]string
-	Outputs    map[string]string
-	Milestones []string  // reached in the current attempt
-	Holdings   []Holding // resources held, in grant order
-	Waiting    *Request  // the request of the current pipeline not granted yet; one at most (§4.4)
-	ExitCode   *int      // of the last failed attempt, if it had one
+	ID             string
+	Title          string
+	InPlan         bool // false for history (§4.6)
+	State          TaskState
+	Attempt        int    // 0 before the first start
+	Token          string `json:"-"` // the current attempt's token; never printed (§6.1)
+	Deps           []plan.Dep
+	Vars           map[string]string
+	Outputs        map[string]string
+	Milestones     []string  // reached in the current attempt
+	Holdings       []Holding // resources held, in grant order
+	WaitingRequest *Request  // the request of the current pipeline not granted yet; one at most (§4.4)
+	ExitCode       *int      // of the last failed attempt, if it had one
 }
 
 // Holding is a resource held by a task.
@@ -132,9 +132,9 @@ func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]
 	if len(need) == 0 {
 		return nil, nil
 	}
-	if t.Waiting != nil {
+	if t.WaitingRequest != nil {
 		return nil, fmt.Errorf("task %s (attempt %d) already waits for %s; acquire one request at a time (§4.4)",
-			t.ID, t.Attempt, strings.Join(t.Waiting.Resources, ", "))
+			t.ID, t.Attempt, strings.Join(t.WaitingRequest.Resources, ", "))
 	}
 	for _, h := range t.Holdings {
 		for _, r := range need {
@@ -200,22 +200,22 @@ var ErrNotFound = errors.New("no such task")
 
 func (t *Task) begin(attempt int, token string) {
 	t.State, t.Attempt, t.Token = Active, attempt, token
-	t.Milestones, t.Holdings, t.Waiting, t.ExitCode = nil, nil, nil, nil
+	t.Milestones, t.Holdings, t.WaitingRequest, t.ExitCode = nil, nil, nil, nil
 }
 
 // relaunch drops the waiting request, which belonged to the killed
 // pipeline; holdings belong to the task and stay (§4.4).
-func (t *Task) relaunch() { t.Waiting = nil }
+func (t *Task) relaunch() { t.WaitingRequest = nil }
 
 func (t *Task) finish(state TaskState, exitCode *int) {
 	t.State, t.ExitCode = state, exitCode
-	t.Holdings, t.Waiting = nil, nil
+	t.Holdings, t.WaitingRequest = nil, nil
 }
 
 // settle drops the waiting request appended at seq, once granted or withdrawn.
 func (t *Task) settle(seq int64) {
-	if t.Waiting != nil && t.Waiting.Seq == seq {
-		t.Waiting = nil
+	if t.WaitingRequest != nil && t.WaitingRequest.Seq == seq {
+		t.WaitingRequest = nil
 	}
 }
 

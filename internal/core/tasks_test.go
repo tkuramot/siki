@@ -116,10 +116,10 @@ func TestTasksHoldersAndWaiters(t *testing.T) {
 	if !slices.Equal(waiters, []string{"b", "c"}) {
 		t.Errorf("Waiters = %v, want plan order", waiters)
 	}
-	if got := b.Tasks.Get("c").Waiting; got == nil || got.Seq != 7 {
-		t.Errorf("c.Waiting = %+v", got)
+	if got := b.Tasks.Get("c").WaitingRequest; got == nil || got.Seq != 7 {
+		t.Errorf("c.WaitingRequest = %+v", got)
 	}
-	if got := b.Tasks.Get("a").Waiting; got != nil {
-		t.Errorf("a.Waiting = %+v, want none", got)
+	if got := b.Tasks.Get("a").WaitingRequest; got != nil {
+		t.Errorf("a.WaitingRequest = %+v, want none", got)
 	}
 }

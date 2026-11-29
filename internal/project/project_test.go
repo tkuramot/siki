@@ -64,7 +64,7 @@ func TestInitRefusesAnotherConfigWithTheSameName(t *testing.T) {
 	}
 }
 
-func TestPipeline(t *testing.T) {
+func TestPipelineCommand(t *testing.T) {
 	tests := []struct {
 		pipeline []string
 		want     []string
@@ -76,11 +76,11 @@ func TestPipeline(t *testing.T) {
 	}
 	for _, tt := range tests {
 		p := &Project{Config: &config.Config{Pipeline: slices.Clone(tt.pipeline)}, ConfigPath: "/work/checkout/siki.yaml"}
-		if got := p.Pipeline(); !slices.Equal(got, tt.want) {
-			t.Errorf("Pipeline() for %v = %v, want %v", tt.pipeline, got, tt.want)
+		if got := p.PipelineCommand(); !slices.Equal(got, tt.want) {
+			t.Errorf("PipelineCommand() for %v = %v, want %v", tt.pipeline, got, tt.want)
 		}
 		if !slices.Equal(p.Config.Pipeline, tt.pipeline) {
-			t.Errorf("Pipeline() changed the configuration to %v", p.Config.Pipeline)
+			t.Errorf("PipelineCommand() changed the configuration to %v", p.Config.Pipeline)
 		}
 	}
 }

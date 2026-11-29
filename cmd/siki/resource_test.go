@@ -54,8 +54,8 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 // firstWaiting returns the waiting request of the first task that has one, or nil.
 func firstWaiting(b *core.Board) *core.Request {
 	for _, t := range b.Tasks.All() {
-		if t.Waiting != nil {
-			return t.Waiting
+		if t.WaitingRequest != nil {
+			return t.WaitingRequest
 		}
 	}
 	return nil

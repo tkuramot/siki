@@ -28,10 +28,10 @@ type Project struct {
 // Dir is the directory of siki.yaml, where pipelines run.
 func (p *Project) Dir() string { return filepath.Dir(p.ConfigPath) }
 
-// Pipeline returns the pipeline command as run starts it in Dir: a relative
-// path in its first word is resolved against Dir, and a bare name is left to
-// be found in PATH (§6.1).
-func (p *Project) Pipeline() []string {
+// PipelineCommand returns the pipeline command as run starts it in Dir: a
+// relative path in its first word is resolved against Dir, and a bare name is
+// left to be found in PATH (§6.1).
+func (p *Project) PipelineCommand() []string {
 	cmd := slices.Clone(p.Config.Pipeline)
 	if strings.Contains(cmd[0], "/") && !filepath.IsAbs(cmd[0]) {
 		cmd[0] = filepath.Join(p.Dir(), cmd[0])
