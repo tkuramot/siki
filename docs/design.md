@@ -415,11 +415,13 @@ Unknown keys are an error, so a misspelled key cannot be silently ignored.
 $XDG_STATE_HOME/siki/<project>/       # default ~/.local/state/siki/<project>/
   config-path                         # absolute path of siki.yaml
   events.jsonl
+  events.lock                         # serializes appends to events.jsonl
   run.lock
   tasks/<task>/attempt-<n>.log
+  tasks/<task>/pid                    # PID of the running pipeline, for siki task status; not state
 ```
 
-- `config-path` lets siki find `siki.yaml` when the project is named by `--project` or `$SIKI_PROJECT`, e.g. from a pipeline running in a worktree. `siki project init` and `siki project run` refuse to proceed when it names a different `siki.yaml` than the one in use, so two files with the same `name` never share a log. After moving `siki.yaml`, run `siki project init --force` next to it.
+- `config-path` lets siki find `siki.yaml` when the project is named by `--project` or `$SIKI_PROJECT`, e.g. from a pipeline running in a worktree. Every command refuses to proceed when it names a different `siki.yaml` than the one in use, so two files with the same `name` never share a log. After moving `siki.yaml`, run `siki project init --force` next to it.
 - `run.lock` and the lock that serializes appends to `events.jsonl` are file locks, released by the OS when their holders exit, so a crash never leaves a stale lock. Neither is inherited by pipelines.
 - A task directory is created when the task first starts. A task that never started is deleted when removed from the plan (§4.6), so a reused ID never meets an old directory.
 
