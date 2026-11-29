@@ -26,7 +26,7 @@ func TestTaskAuthorize(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := replay(t, append([]event.Event{applied(task("a"))}, tt.events...)...)
-			if _, err := s.Task("a").SetOutputs(tt.token, map[string]string{"ref": "x"}); (err != nil) != tt.wantErr {
+			if _, err := s.Tasks.Get("a").SetOutputs(tt.token, map[string]string{"ref": "x"}); (err != nil) != tt.wantErr {
 				t.Errorf("SetOutputs err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -35,7 +35,7 @@ func TestTaskAuthorize(t *testing.T) {
 
 func TestTaskSetOutputsRejectsMalformedKey(t *testing.T) {
 	s, _ := replay(t, applied(task("a")), started("a", 1))
-	if _, err := s.Task("a").SetOutputs(token("a", 1), map[string]string{"Ref": "x"}); err == nil {
+	if _, err := s.Tasks.Get("a").SetOutputs(token("a", 1), map[string]string{"Ref": "x"}); err == nil {
 		t.Error("malformed output key accepted")
 	}
 }
@@ -54,7 +54,7 @@ func TestTaskReachMilestone(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Task("a").ReachMilestone(cfg(1), token("a", 1), tt.milestone)
+			got, err := s.Tasks.Get("a").ReachMilestone(cfg(1), token("a", 1), tt.milestone)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", decided(got), err, tt.wantN, tt.wantErr)
 			}
@@ -94,7 +94,7 @@ func TestTaskRequest(t *testing.T) {
 				events = append(events, requested("a", tt.waiting...))
 			}
 			s, _ := replay(t, events...)
-			got, err := s.Task("a").Request(c, token("a", 1), tt.request, s.RequestsOf("a"))
+			got, err := s.Tasks.Get("a").Request(c, token("a", 1), tt.request, s.Queue.Of("a"))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -128,7 +128,7 @@ func TestTaskRelease(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Task("a").Release(c, token("a", 1), tt.resources)
+			got, err := s.Tasks.Get("a").Release(c, token("a", 1), tt.resources)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Errorf("Release = %v, %v; want %d events, wantErr %v", decided(got), err, tt.wantN, tt.wantErr)
 			}
@@ -151,7 +151,7 @@ func TestTaskRetry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.id, func(t *testing.T) {
-			if _, err := s.Task(tt.id).Retry(); (err != nil) != tt.wantErr {
+			if _, err := s.Tasks.Get(tt.id).Retry(); (err != nil) != tt.wantErr {
 				t.Errorf("Retry err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -177,7 +177,7 @@ func TestTaskExited(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := decided(s.Task(tt.taskID).Exited(tt.attempt, tt.exitCode))
+			got := decided(s.Tasks.Get(tt.taskID).Exited(tt.attempt, tt.exitCode))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Exited = %v, want %v", got, tt.want)
 			}
@@ -191,7 +191,7 @@ func TestTaskExited(t *testing.T) {
 func TestTaskRequestPreventsConcurrentWaitCycle(t *testing.T) {
 	c := cfg(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
 	s, _ := replay(t, applied(task("t")), started("t", 1), requested("t", "a"), granted("t", 3, "a"), requested("t", "c"))
-	if _, err := s.Task("t").Request(c, token("t", 1), []string{"b"}, s.RequestsOf("t")); err == nil {
+	if _, err := s.Tasks.Get("t").Request(c, token("t", 1), []string{"b"}, s.Queue.Of("t")); err == nil {
 		t.Error("second concurrent request accepted")
 	}
 }

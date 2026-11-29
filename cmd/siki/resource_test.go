@@ -31,7 +31,7 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 	for range 500 {
 		var done bool
 		_, err := st.Update(context.Background(), func(s *core.State) ([]event.Event, error) {
-			reqs := s.Queue.InGrantOrder(s.Tasks)
+			reqs := s.Queue.InGrantOrder(&s.Tasks)
 			if len(reqs) == 0 {
 				return nil, nil
 			}
@@ -116,7 +116,7 @@ func TestResourceAcquireInterrupted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reqs := s.Queue.InGrantOrder(s.Tasks); len(reqs) != 0 {
+	if reqs := s.Queue.InGrantOrder(&s.Tasks); len(reqs) != 0 {
 		t.Errorf("requests still waiting after an interrupt: %v", reqs)
 	}
 }

@@ -181,31 +181,25 @@ func (a *app) projectStatus(args []string) error {
 	}
 	w := tabwriter.NewWriter(a.stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "TASK\tSTATE\tMILESTONES\tWAITING FOR")
-	for _, t := range s.Tasks {
+	for _, t := range s.Tasks.All() {
 		state := string(t.State)
 		if !t.InPlan {
 			state += " (history)"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, state, orDash(t.Milestones), strings.Join(waitingFor(p.Config, s, t), "; "))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, state, orDash(t.Milestones), joinWaits(s.WaitingFor(p.Config, t)))
 	}
 	return w.Flush()
 }
 
-// waitingFor describes what a task waits for: its blockers while pending in
-// the plan, its resource requests while active.
-func waitingFor(cfg *config.Config, s *core.State, t *core.Task) []string {
-	var waits []string
-	switch {
-	case t.State == core.Pending && t.InPlan:
-		for _, w := range s.Blockers(cfg, t) {
-			waits = append(waits, w.String())
+func joinWaits(waits []core.Wait) string {
+	var b strings.Builder
+	for i, w := range waits {
+		if i > 0 {
+			b.WriteString("; ")
 		}
-	case t.State == core.Active:
-		for _, r := range s.RequestsOf(t.ID) {
-			waits = append(waits, "resource "+strings.Join(r.Resources, ", "))
-		}
+		b.WriteString(w.String())
 	}
-	return waits
+	return b.String()
 }
 
 func orDash(s []string) string {

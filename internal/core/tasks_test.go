@@ -1,6 +1,7 @@
 package core
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -8,13 +9,12 @@ import (
 	"github.com/tkuramot/siki/internal/plan"
 )
 
-func TestApply(t *testing.T) {
+func TestTasksChanges(t *testing.T) {
 	history := []event.Event{
 		applied(task("pending"), task("active"), task("failed"), task("done")),
 		started("active", 1), started("failed", 1), failed("failed"), started("done", 1), done("done"),
 	}
 	unchanged := []plan.Task{task("pending"), task("active"), task("failed"), task("done")}
-	base, stale := int64(1), int64(0)
 	tests := []struct {
 		name    string
 		plan    []plan.Task
@@ -44,13 +44,11 @@ func TestApply(t *testing.T) {
 			wantErr: true,
 		},
 		{name: "unknown dependency", plan: append(slices.Clone(unchanged), task("new", onDone("nope"))), wantErr: true},
-		{name: "matching base", plan: unchanged, opts: ApplyOptions{Base: &base}},
-		{name: "stale base", plan: unchanged, opts: ApplyOptions{Base: &stale}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := replay(t, slices.Clone(history)...)
-			changes, events, err := s.Apply(plan.Plan{Tasks: tt.plan}, tt.opts)
+			changes, err := s.Tasks.Changes(plan.Plan{Tasks: tt.plan}, tt.opts)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -64,20 +62,30 @@ func TestApply(t *testing.T) {
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("changes = %v, want %v", got, tt.want)
 			}
-			if len(events) != 1 || events[0].Type != event.PlanApplied {
-				t.Errorf("events = %v, want one plan.applied", decided(events))
-			}
 		})
 	}
 }
 
-func TestApplyRestore(t *testing.T) {
+func TestTasksChangesRestore(t *testing.T) {
 	s, _ := replay(t, applied(task("a"), task("b")), started("a", 1), done("a"), applied(task("b")))
 	both := plan.Plan{Tasks: []plan.Task{task("a"), task("b")}}
-	if _, _, err := s.Apply(both, ApplyOptions{}); err == nil {
+	if _, err := s.Tasks.Changes(both, ApplyOptions{}); err == nil {
 		t.Error("restoring history without --allow-restore accepted")
 	}
-	if _, _, err := s.Apply(both, ApplyOptions{AllowRestore: true}); err != nil {
+	if _, err := s.Tasks.Changes(both, ApplyOptions{AllowRestore: true}); err != nil {
 		t.Errorf("restore with --allow-restore: %v", err)
+	}
+}
+
+func TestTasksBlockers(t *testing.T) {
+	chain := applied(task("a"), task("b", onMilestone("a", "ready")), task("c", onMilestone("b", "ready"), onDone("a")))
+	s, _ := replay(t, chain, started("a", 1), reached("a", "ready"), started("b", 1), reached("b", "ready"))
+	got := s.Tasks.Blockers(cfg(1), s.Tasks.Get("c"))
+	want := []Wait{
+		{Kind: WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
+		{Kind: WaitDone, TaskID: "a"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("Blockers = %v, want %v", got, want)
 	}
 }

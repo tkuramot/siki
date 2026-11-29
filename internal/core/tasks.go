@@ -1,0 +1,191 @@
+package core
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/tkuramot/siki/internal/config"
+	"github.com/tkuramot/siki/internal/plan"
+)
+
+// Tasks is the project's tasks in priority order, the plan's then history,
+// and the dependency graph between them. It holds the rules that span tasks:
+// whether a dependency is satisfied, speculation depth, and checking a new
+// plan against the tasks as they are.
+type Tasks struct {
+	list []*Task
+	byID map[string]*Task
+}
+
+// All returns the tasks in priority order. The caller must not modify the slice.
+func (ts *Tasks) All() []*Task { return ts.list }
+
+// Get returns the task with the given ID, or nil.
+func (ts *Tasks) Get(id string) *Task { return ts.byID[id] }
+
+// Lookup returns the task with the given ID, or an error wrapping ErrNotFound.
+func (ts *Tasks) Lookup(id string) (*Task, error) {
+	if t := ts.byID[id]; t != nil {
+		return t, nil
+	}
+	return nil, fmt.Errorf("task %s: %w", id, ErrNotFound)
+}
+
+// Holders returns the holdings of the resource, in priority order.
+func (ts *Tasks) Holders(resource string) []Holding {
+	var hs []Holding
+	for _, t := range ts.list {
+		for _, h := range t.Holdings {
+			if h.Resource == resource {
+				hs = append(hs, h)
+			}
+		}
+	}
+	return hs
+}
+
+// Blockers returns the dependencies of t that are not satisfied (§4.3).
+func (ts *Tasks) Blockers(cfg *config.Config, t *Task) []Wait {
+	var waits []Wait
+	for _, d := range t.Deps {
+		if w, ok := ts.DepWait(cfg, d); ok {
+			waits = append(waits, w)
+		}
+	}
+	return waits
+}
+
+// DepWait returns why the dependency is not satisfied, and false if it is (§4.3).
+func (ts *Tasks) DepWait(cfg *config.Config, d plan.Dep) (Wait, bool) {
+	dep := ts.Get(d.TaskID)
+	switch {
+	case dep != nil && dep.State == Done:
+		return Wait{}, false
+	case dep == nil || d.Milestone == "":
+		return Wait{Kind: WaitDone, TaskID: d.TaskID}, true
+	case dep.State != Active || !slices.Contains(dep.Milestones, d.Milestone):
+		return Wait{Kind: WaitMilestone, TaskID: d.TaskID, Milestone: d.Milestone}, true
+	}
+	if n := ts.speculationDepth(d.TaskID, map[string]int{}); n > cfg.MaxSpeculationDepth {
+		return Wait{Kind: WaitDepth, TaskID: d.TaskID, Milestone: d.Milestone, Depth: n}, true
+	}
+	return Wait{}, false
+}
+
+// speculationDepth is the length of the longest chain of not-done tasks that
+// starts at id and follows milestone edges, id included (§4.3). Plans are
+// acyclic, so the recursion ends; memo keeps it linear.
+func (ts *Tasks) speculationDepth(id string, memo map[string]int) int {
+	t := ts.Get(id)
+	if t == nil || t.State == Done {
+		return 0
+	}
+	if n, ok := memo[id]; ok {
+		return n
+	}
+	longest := 0
+	for _, d := range t.Deps {
+		if d.Milestone != "" {
+			longest = max(longest, ts.speculationDepth(d.TaskID, memo))
+		}
+	}
+	memo[id] = longest + 1
+	return longest + 1
+}
+
+// Changes checks p against the tasks as they are and returns what applying
+// it changes (§4.6). p must already satisfy plan.Validate.
+func (ts *Tasks) Changes(p plan.Plan, opts ApplyOptions) ([]Change, error) {
+	inPlan := make(map[string]bool, len(p.Tasks))
+	for _, pt := range p.Tasks {
+		inPlan[pt.ID] = true
+	}
+
+	var changes []Change
+	for _, pt := range p.Tasks {
+		t := ts.Get(pt.ID)
+		switch {
+		case t == nil:
+			changes = append(changes, Change{TaskID: pt.ID, Kind: Added})
+		case !t.InPlan:
+			if !opts.AllowRestore {
+				return nil, fmt.Errorf("task %s is history (%s); bringing it back needs --allow-restore", t.ID, t.State)
+			}
+			changes = append(changes, Change{TaskID: pt.ID, Kind: Restored, Fields: t.changedFields(pt)})
+		default:
+			if f := t.changedFields(pt); len(f) > 0 {
+				changes = append(changes, Change{TaskID: pt.ID, Kind: Modified, Fields: f})
+			}
+		}
+		for _, d := range pt.Deps {
+			if err := ts.checkDep(inPlan, pt.ID, d); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	for _, t := range ts.list {
+		if !t.InPlan || inPlan[t.ID] {
+			continue
+		}
+		switch {
+		case t.State == Active:
+			return nil, fmt.Errorf("task %s (attempt %d) is active; stop it before removing it from the plan", t.ID, t.Attempt)
+		case t.State != Done && !opts.AllowRemove:
+			return nil, fmt.Errorf("task %s is %s; removing it from the plan needs --allow-remove", t.ID, t.State)
+		case t.Attempt == 0:
+			changes = append(changes, Change{TaskID: t.ID, Kind: Deleted})
+		default:
+			changes = append(changes, Change{TaskID: t.ID, Kind: ToHistory})
+		}
+	}
+	return changes, nil
+}
+
+// checkDep accepts a dependency on a task in the new plan or on a done task
+// that will be history; nothing else could ever be satisfied (§4.6).
+func (ts *Tasks) checkDep(inPlan map[string]bool, taskID string, d plan.Dep) error {
+	if inPlan[d.TaskID] {
+		return nil
+	}
+	dep := ts.Get(d.TaskID)
+	switch {
+	case dep == nil:
+		return fmt.Errorf("task %s: dependency %s is neither in the plan nor done in history", taskID, d.TaskID)
+	case dep.State != Done:
+		return fmt.Errorf("task %s: dependency %s is %s and not in the plan; add it back or drop the dependency", taskID, d.TaskID, dep.State)
+	}
+	return nil
+}
+
+// replace makes p the plan, as Reduce applies plan.applied. Tasks missing
+// from p are deleted if they never started and kept as history otherwise (§4.6).
+func (ts *Tasks) replace(p plan.Plan) {
+	if ts.byID == nil {
+		ts.byID = map[string]*Task{}
+	}
+	list := make([]*Task, 0, len(p.Tasks))
+	inPlan := make(map[string]bool, len(p.Tasks))
+	for _, pt := range p.Tasks {
+		t := ts.byID[pt.ID]
+		if t == nil {
+			t = &Task{ID: pt.ID, State: Pending, Outputs: map[string]string{}}
+			ts.byID[pt.ID] = t
+		}
+		t.Title, t.Deps, t.Vars, t.InPlan = pt.Title, pt.Deps, pt.Vars, true
+		list = append(list, t)
+		inPlan[pt.ID] = true
+	}
+	for _, t := range ts.list {
+		if inPlan[t.ID] {
+			continue
+		}
+		if t.Attempt == 0 {
+			delete(ts.byID, t.ID)
+			continue
+		}
+		t.InPlan = false
+		list = append(list, t)
+	}
+	ts.list = list
+}

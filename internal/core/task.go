@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -216,4 +217,31 @@ func (t *Task) grant(resources []string, since time.Time) {
 
 func (t *Task) release(resources []string) {
 	t.Holdings = slices.DeleteFunc(t.Holdings, func(h Holding) bool { return slices.Contains(resources, h.Resource) })
+}
+
+func (t *Task) setOutputs(outputs map[string]string) {
+	for k, v := range outputs {
+		t.Outputs[k] = v
+	}
+}
+
+func (t *Task) reach(milestone string) {
+	if !slices.Contains(t.Milestones, milestone) {
+		t.Milestones = append(t.Milestones, milestone)
+	}
+}
+
+// changedFields returns which of title, deps, and vars pt changes.
+func (t *Task) changedFields(pt plan.Task) []string {
+	var fields []string
+	if t.Title != pt.Title {
+		fields = append(fields, "title")
+	}
+	if !slices.Equal(t.Deps, pt.Deps) {
+		fields = append(fields, "deps")
+	}
+	if !maps.Equal(t.Vars, pt.Vars) {
+		fields = append(fields, "vars")
+	}
+	return fields
 }

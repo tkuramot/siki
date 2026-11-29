@@ -93,7 +93,7 @@ func (r *runner) relaunch(ctx context.Context) error {
 		return err
 	}
 	for _, e := range relaunched {
-		t := s.Task(e.TaskID)
+		t := s.Tasks.Get(e.TaskID)
 		r.logf("relaunch %s (attempt %d)", t.ID, t.Attempt)
 		if err := r.start(ctx, t.ID, t.Attempt, t.Token); err != nil {
 			return err
@@ -150,7 +150,7 @@ func (r *runner) start(ctx context.Context, taskID string, attempt int, token st
 // recordExit appends the decision for a pipeline's exit.
 func (r *runner) recordExit(ctx context.Context, ex exit) error {
 	decisions, err := r.store.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		if t := s.Task(ex.taskID); t != nil {
+		if t := s.Tasks.Get(ex.taskID); t != nil {
 			return t.Exited(ex.attempt, ex.exitCode), nil
 		}
 		return nil, nil

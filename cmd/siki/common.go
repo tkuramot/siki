@@ -84,7 +84,7 @@ func (a *app) task(s *core.State, id string) (*core.Task, error) {
 			return nil, errors.New("task .: SIKI_TASK is not set")
 		}
 	}
-	return s.Lookup(id)
+	return s.Tasks.Lookup(id)
 }
 
 // writer returns the task a pipeline writes for and its attempt token, from
@@ -94,6 +94,6 @@ func (a *app) writer(s *core.State) (*core.Task, string, error) {
 	if id == "" {
 		return nil, "", errors.New("SIKI_TASK is not set; only a pipeline writes for its task")
 	}
-	t, err := s.Lookup(id)
+	t, err := s.Tasks.Lookup(id)
 	return t, a.getenv("SIKI_ATTEMPT_TOKEN"), err
 }

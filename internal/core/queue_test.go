@@ -64,7 +64,7 @@ func TestQueueGrants(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, _ := replay(t, tt.events...)
-			got := decided(s.Queue.grants(c, s.Tasks))
+			got := decided(s.Queue.grants(c, &s.Tasks))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("grants = %v, want %v", got, tt.want)
 			}
@@ -111,7 +111,7 @@ func TestQueueInGrantOrder(t *testing.T) {
 	s, _ := replay(t, applied(task("a"), task("b")), started("a", 1), started("b", 1),
 		requested("b", "agents"), requested("a", "agents"), requested("b", "staging"))
 	var got []int64
-	for _, r := range s.Queue.InGrantOrder(s.Tasks) {
+	for _, r := range s.Queue.InGrantOrder(&s.Tasks) {
 		got = append(got, r.Seq)
 	}
 	if want := []int64{5, 4, 6}; !slices.Equal(got, want) {

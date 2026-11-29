@@ -101,7 +101,7 @@ func waitFor(t *testing.T, st *store.Store, what string, cond func(*core.State) 
 }
 
 func stateIs(id string, want core.TaskState) func(*core.State) bool {
-	return func(s *core.State) bool { return s.Task(id).State == want }
+	return func(s *core.State) bool { return s.Tasks.Get(id).State == want }
 }
 
 func pid(t *testing.T, p *project.Project, taskID string) (int, bool) {
@@ -121,7 +121,7 @@ func TestRunRecordsExits(t *testing.T) {
 	waitFor(t, st, "bad failed", stateIs("bad", core.Failed))
 	stop()
 
-	if code := read(t, st).Task("bad").ExitCode; code == nil || *code != 3 {
+	if code := read(t, st).Tasks.Get("bad").ExitCode; code == nil || *code != 3 {
 		t.Errorf("exit code = %v, want 3", code)
 	}
 }
@@ -132,16 +132,16 @@ func TestRunStopAndRelaunch(t *testing.T) {
 	p, st := newProject(t, "slow")
 	stop := background(t, p, st)
 	waitFor(t, st, "slow active", stateIs("slow", core.Active))
-	before := *read(t, st).Task("slow")
+	before := *read(t, st).Tasks.Get("slow")
 	stop()
 
-	if got := read(t, st).Task("slow").State; got != core.Active {
+	if got := read(t, st).Tasks.Get("slow").State; got != core.Active {
 		t.Fatalf("after stop: %s, want active", got)
 	}
 	stop = background(t, p, st)
 	waitFor(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
 	stop()
-	after := read(t, st).Task("slow")
+	after := read(t, st).Tasks.Get("slow")
 	if after.Attempt != before.Attempt || after.Token != before.Token {
 		t.Errorf("relaunch changed the attempt: %d %q, want %d %q", after.Attempt, after.Token, before.Attempt, before.Token)
 	}
@@ -158,7 +158,7 @@ func TestRunKilledPipelineFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, st, "slow failed", stateIs("slow", core.Failed))
-	if code := read(t, st).Task("slow").ExitCode; code != nil {
+	if code := read(t, st).Tasks.Get("slow").ExitCode; code != nil {
 		t.Errorf("killed pipeline has exit code %d", *code)
 	}
 }
@@ -207,7 +207,7 @@ func TestRunRandomStops(t *testing.T) {
 		stop()
 		var failed []string
 		for _, id := range ids {
-			if read(t, st).Task(id).State == core.Failed {
+			if read(t, st).Tasks.Get(id).State == core.Failed {
 				failed = append(failed, id)
 			}
 		}
@@ -224,7 +224,7 @@ func TestRunRandomStops(t *testing.T) {
 
 func allDone(s *core.State, ids []string) bool {
 	for _, id := range ids {
-		if s.Task(id).State != core.Done {
+		if s.Tasks.Get(id).State != core.Done {
 			return false
 		}
 	}

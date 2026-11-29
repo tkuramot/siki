@@ -85,7 +85,7 @@ func (a *app) taskStatus(args []string) error {
 			label += " (" + d.Milestone + ")"
 		}
 		status := "satisfied"
-		if wait, ok := s.DepWait(p.Config, d); ok {
+		if wait, ok := s.Tasks.DepWait(p.Config, d); ok {
 			status = wait.String()
 		}
 		fmt.Fprintf(w, "  %s: %s\n", label, status)
@@ -95,7 +95,7 @@ func (a *app) taskStatus(args []string) error {
 	for _, h := range t.Holdings {
 		fmt.Fprintf(w, "  held       %s since %s\n", h.Resource, h.Since.Format(timeLayout))
 	}
-	for _, r := range s.RequestsOf(t.ID) {
+	for _, r := range s.Queue.Of(t.ID) {
 		fmt.Fprintf(w, "  requested  %s since %s\n", strings.Join(r.Resources, ", "), r.Since.Format(timeLayout))
 	}
 	printMap(w, "vars", t.Vars)

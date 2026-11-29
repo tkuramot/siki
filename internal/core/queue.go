@@ -43,11 +43,34 @@ func (q *Queue) Withdraw(seq int64) []event.Event {
 	return []event.Event{e}
 }
 
+// Of returns the task's waiting requests, in arrival order. A task has at
+// most one (§4.4).
+func (q *Queue) Of(taskID string) []Request {
+	var reqs []Request
+	for _, r := range q.waiting {
+		if r.TaskID == taskID {
+			reqs = append(reqs, r)
+		}
+	}
+	return reqs
+}
+
+// For returns the waiting requests that include the resource, in grant order.
+func (q *Queue) For(resource string, ts *Tasks) []Request {
+	var reqs []Request
+	for _, r := range q.InGrantOrder(ts) {
+		if slices.Contains(r.Resources, resource) {
+			reqs = append(reqs, r)
+		}
+	}
+	return reqs
+}
+
 // InGrantOrder returns the waiting requests in the order they are granted:
-// tasks earlier in tasks first, then by arrival.
-func (q *Queue) InGrantOrder(tasks []*Task) []Request {
-	rank := make(map[string]int, len(tasks))
-	for i, t := range tasks {
+// tasks earlier in priority order first, then by arrival.
+func (q *Queue) InGrantOrder(ts *Tasks) []Request {
+	rank := make(map[string]int, len(ts.All()))
+	for i, t := range ts.All() {
 		rank[t.ID] = i
 	}
 	reqs := slices.Clone(q.waiting)
@@ -58,12 +81,10 @@ func (q *Queue) InGrantOrder(tasks []*Task) []Request {
 // grants returns a grant for each waiting request that can be granted in
 // full, in grant order. A request that cannot be granted yet does not block
 // later ones; a resource the task already holds takes no further unit.
-func (q *Queue) grants(cfg *config.Config, tasks []*Task) []event.Event {
-	byID := make(map[string]*Task, len(tasks))
+func (q *Queue) grants(cfg *config.Config, ts *Tasks) []event.Event {
 	holders := map[string]int{}
 	held := map[string]map[string]bool{}
-	for _, t := range tasks {
-		byID[t.ID] = t
+	for _, t := range ts.All() {
 		held[t.ID] = map[string]bool{}
 		for _, h := range t.Holdings {
 			holders[h.Resource]++
@@ -72,8 +93,8 @@ func (q *Queue) grants(cfg *config.Config, tasks []*Task) []event.Event {
 	}
 
 	var decisions []event.Event
-	for _, r := range q.InGrantOrder(tasks) {
-		t := byID[r.TaskID]
+	for _, r := range q.InGrantOrder(ts) {
+		t := ts.Get(r.TaskID)
 		if t == nil || t.State != Active {
 			continue
 		}

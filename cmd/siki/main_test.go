@@ -65,7 +65,7 @@ func startTask(t *testing.T, dir, id, token string) {
 		t.Fatal(err)
 	}
 	_, err = store.Open(p.State, time.Now).Update(context.Background(), func(s *core.State) ([]event.Event, error) {
-		return []event.Event{event.New(event.TaskStarted, id, event.StartedData{Attempt: s.Task(id).Attempt + 1, Token: token})}, nil
+		return []event.Event{event.New(event.TaskStarted, id, event.StartedData{Attempt: s.Tasks.Get(id).Attempt + 1, Token: token})}, nil
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -40,14 +40,14 @@ func appendEvent(s *Store, e event.Event) error {
 func TestUpdateValidatesAgainstState(t *testing.T) {
 	s, _ := newStore(t)
 	_, err := s.Update(context.Background(), func(st *core.State) ([]event.Event, error) {
-		return st.Task("a").SetOutputs("wrong", map[string]string{"ref": "x"})
+		return st.Tasks.Get("a").SetOutputs("wrong", map[string]string{"ref": "x"})
 	})
 	if err == nil {
 		t.Fatal("write with a wrong token accepted")
 	}
 	st, err := s.Read()
-	if err != nil || len(st.Task("a").Outputs) != 0 {
-		t.Errorf("rejected write changed the state: %v, %v", st.Task("a").Outputs, err)
+	if err != nil || len(st.Tasks.Get("a").Outputs) != 0 {
+		t.Errorf("rejected write changed the state: %v, %v", st.Tasks.Get("a").Outputs, err)
 	}
 }
 

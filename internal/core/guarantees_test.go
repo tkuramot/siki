@@ -84,7 +84,7 @@ func (sim *simulation) newToken() string {
 
 func (sim *simulation) pick(state TaskState) *Task {
 	var ts []*Task
-	for _, t := range sim.state.Tasks {
+	for _, t := range sim.state.Tasks.All() {
 		if t.State == state {
 			ts = append(ts, t)
 		}
@@ -129,14 +129,14 @@ func (sim *simulation) decide() {
 	s := sim.state
 	decisions := s.Decide(sim.cfg, sim.newToken)
 	for _, e := range decisions {
-		t := s.Task(e.TaskID)
+		t := s.Tasks.Get(e.TaskID)
 		switch e.Type {
 		case event.TaskStarted:
 			if t.State != Pending || s.Paused {
 				sim.t.Fatalf("started %s while %s (paused %v)", t.ID, t.State, s.Paused)
 			}
 			for _, d := range t.Deps {
-				dep := s.Task(d.TaskID)
+				dep := s.Tasks.Get(d.TaskID)
 				ok := dep.State == Done || (d.Milestone != "" && dep.State == Active && slices.Contains(dep.Milestones, d.Milestone))
 				if !ok {
 					sim.t.Fatalf("started %s before its dependency %+v was satisfied", t.ID, d)
@@ -172,7 +172,7 @@ func (sim *simulation) pipelineStep() {
 	case 1:
 		evs, err = t.SetOutputs(tok, map[string]string{"ref": sim.newToken()})
 	case 2:
-		evs, _ = t.Request(sim.cfg, tok, resources, sim.state.RequestsOf(t.ID)) // out of order, or while waiting: rightly rejected
+		evs, _ = t.Request(sim.cfg, tok, resources, sim.state.Queue.Of(t.ID)) // out of order, or while waiting: rightly rejected
 	case 3:
 		evs, err = t.Release(sim.cfg, tok, resources)
 	default:
@@ -188,7 +188,7 @@ func (sim *simulation) pipelineStep() {
 // staleWrite checks that no token but the active attempt's can write:
 // neither an earlier attempt's, nor a failed attempt's, nor none (guarantee 5).
 func (sim *simulation) staleWrite() {
-	for _, t := range sim.state.Tasks {
+	for _, t := range sim.state.Tasks.All() {
 		for _, tok := range append([]string{""}, sim.tokens[t.ID]...) {
 			if t.State == Active && tok == t.Token {
 				continue
@@ -205,11 +205,11 @@ func (sim *simulation) check() {
 	s := sim.state
 	// Guarantee 3: a resource never has more holders than its capacity.
 	for _, r := range sim.cfg.Resources {
-		if n := len(s.Holders(r.Name)); n > r.Capacity {
+		if n := len(s.Tasks.Holders(r.Name)); n > r.Capacity {
 			sim.t.Fatalf("%s has %d holders, capacity %d", r.Name, n, r.Capacity)
 		}
 	}
-	for _, t := range s.Tasks {
+	for _, t := range s.Tasks.All() {
 		// Holdings and requests belong to active tasks only (§4.4).
 		if t.State != Active && len(t.Holdings) > 0 {
 			sim.t.Fatalf("%s is %s and holds %v", t.ID, t.State, t.Holdings)
@@ -224,14 +224,14 @@ func (sim *simulation) check() {
 		}
 	}
 	waiting := map[string]bool{}
-	for _, r := range s.Queue.InGrantOrder(s.Tasks) {
+	for _, r := range s.Queue.InGrantOrder(&s.Tasks) {
 		// One waiting request per task, with declaration order, rules out a cycle of waits (§4.4).
 		if waiting[r.TaskID] {
 			sim.t.Fatalf("%s has two waiting requests", r.TaskID)
 		}
 		waiting[r.TaskID] = true
-		if s.Task(r.TaskID).State != Active {
-			sim.t.Fatalf("request %d of %s waits while the task is %s", r.Seq, r.TaskID, s.Task(r.TaskID).State)
+		if s.Tasks.Get(r.TaskID).State != Active {
+			sim.t.Fatalf("request %d of %s waits while the task is %s", r.Seq, r.TaskID, s.Tasks.Get(r.TaskID).State)
 		}
 	}
 }

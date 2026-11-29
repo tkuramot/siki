@@ -1,8 +1,9 @@
 // Package core holds siki's scheduling rules, free of I/O, clocks, and
-// randomness. Reduce replays the event log into a State. State makes the
-// decisions that need the whole project (Decide, Relaunches, Apply), Task
-// validates the writes for one task, and Queue grants resource requests.
-// Each returns the events to append.
+// randomness. Reduce replays the event log into a State, made of Tasks and a
+// Queue. Each rule lives with what it is about: a Task validates the writes
+// for itself, Tasks checks dependencies and new plans, the Queue grants
+// resource requests, and State combines them into run's decisions. Each
+// returns the events to append.
 package core
 
 import (
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
 )
@@ -17,56 +19,74 @@ import (
 // State is the replay of a project's event log.
 type State struct {
 	Paused  bool
-	PlanSeq int64   // seq of the last plan.applied (§4.6)
-	Tasks   []*Task // plan order, then history
+	PlanSeq int64 // seq of the last plan.applied (§4.6)
+	Tasks   Tasks
 	Queue   Queue
-	byID    map[string]*Task
 }
 
-// Task returns the task with the given ID, or nil.
-func (s *State) Task(id string) *Task { return s.byID[id] }
-
-// Lookup returns the task with the given ID, or an error wrapping ErrNotFound.
-func (s *State) Lookup(id string) (*Task, error) {
-	if t := s.byID[id]; t != nil {
-		return t, nil
-	}
-	return nil, fmt.Errorf("task %s: %w", id, ErrNotFound)
-}
-
-// Holders returns the holdings of the resource, in plan order.
-func (s *State) Holders(resource string) []Holding {
-	var hs []Holding
-	for _, t := range s.Tasks {
-		for _, h := range t.Holdings {
-			if h.Resource == resource {
-				hs = append(hs, h)
-			}
+// Decide returns the decisions run appends for the current state: a start
+// for every pending task in the plan with nothing to wait for, then every
+// grantable resource request. newToken supplies each new attempt's token.
+func (s *State) Decide(cfg *config.Config, newToken func() string) []event.Event {
+	var decisions []event.Event
+	for _, t := range s.Tasks.All() {
+		if t.State == Pending && t.InPlan && len(s.Blockers(cfg, t)) == 0 {
+			e := event.New(event.TaskStarted, t.ID, event.StartedData{Attempt: t.Attempt + 1, Token: newToken()})
+			decisions = append(decisions, e)
 		}
 	}
-	return hs
+	return append(decisions, s.Queue.grants(cfg, &s.Tasks)...)
 }
 
-// RequestsFor returns the waiting requests that include the resource, in grant order.
-func (s *State) RequestsFor(resource string) []Request {
-	var reqs []Request
-	for _, r := range s.Queue.InGrantOrder(s.Tasks) {
-		if slices.Contains(r.Resources, resource) {
-			reqs = append(reqs, r)
-		}
+// Blockers returns why a pending task cannot start yet; none means it can (§9.4).
+func (s *State) Blockers(cfg *config.Config, t *Task) []Wait {
+	var waits []Wait
+	if s.Paused {
+		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return reqs
+	return append(waits, s.Tasks.Blockers(cfg, t)...)
 }
 
-// RequestsOf returns the task's waiting requests, in arrival order.
-func (s *State) RequestsOf(taskID string) []Request {
-	var reqs []Request
-	for _, r := range s.Queue.InGrantOrder(s.Tasks) {
-		if r.TaskID == taskID {
-			reqs = append(reqs, r)
+// WaitingFor returns what a task waits for: its blockers while pending in
+// the plan, its resource requests while active.
+func (s *State) WaitingFor(cfg *config.Config, t *Task) []Wait {
+	switch {
+	case t.State == Pending && t.InPlan:
+		return s.Blockers(cfg, t)
+	case t.State == Active:
+		var waits []Wait
+		for _, r := range s.Queue.Of(t.ID) {
+			waits = append(waits, Wait{Kind: WaitResource, Resources: r.Resources})
+		}
+		return waits
+	}
+	return nil
+}
+
+// Relaunches returns a task.relaunched for every active task. run appends
+// them on start, before any grant, so that no request of a killed pipeline
+// is granted (§6.2).
+func (s *State) Relaunches() []event.Event {
+	var decisions []event.Event
+	for _, t := range s.Tasks.All() {
+		if t.State == Active {
+			decisions = append(decisions, event.New(event.TaskRelaunched, t.ID, event.RelaunchedData{Attempt: t.Attempt}))
 		}
 	}
-	return reqs
+	return decisions
+}
+
+// Apply validates siki project apply and returns the diff and the
+// plan.applied to append. p must already satisfy plan.Validate.
+func (s *State) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, error) {
+	if opts.Base != nil && *opts.Base != s.PlanSeq {
+		return nil, nil, fmt.Errorf("the plan changed since --base %d (now %d); re-read it and apply again", *opts.Base, s.PlanSeq)
+	}
+	changes, err := s.Tasks.Changes(p, opts)
+	if err != nil {
+		return nil, nil, err
+	}
+	return changes, []event.Event{event.New(event.PlanApplied, "", event.PlanData{Plan: p})}, nil
 }
 
 // Retry validates siki task retry: every named task must be failed and in the plan.
@@ -76,7 +96,7 @@ func (s *State) Retry(ids []string) ([]event.Event, error) {
 	}
 	var events []event.Event
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
-		t, err := s.Lookup(id)
+		t, err := s.Tasks.Lookup(id)
 		if err != nil {
 			return nil, err
 		}
@@ -92,7 +112,7 @@ func (s *State) Retry(ids []string) ([]event.Event, error) {
 // Reduce replays events into a State. Event types it does not know are
 // skipped, so logs written by later versions stay readable (§11.1).
 func Reduce(events []event.Event) (*State, error) {
-	s := &State{byID: map[string]*Task{}}
+	s := &State{}
 	for _, e := range events {
 		if err := s.apply(e); err != nil {
 			return nil, err
@@ -108,7 +128,8 @@ func (s *State) apply(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		s.applyPlan(e.Seq, d.Plan)
+		s.Tasks.replace(d.Plan)
+		s.PlanSeq = e.Seq
 		return nil
 	case event.ProjectPaused:
 		s.Paused = true
@@ -118,7 +139,7 @@ func (s *State) apply(e event.Event) error {
 		return nil
 	}
 
-	t := s.byID[e.TaskID]
+	t := s.Tasks.Get(e.TaskID)
 	if t == nil {
 		// Only tasks that never started are deleted, and no task event names them.
 		return nil
@@ -151,17 +172,13 @@ func (s *State) apply(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		for k, v := range d.Outputs {
-			t.Outputs[k] = v
-		}
+		t.setOutputs(d.Outputs)
 	case event.MilestoneReached:
 		var d event.MilestoneData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		if !slices.Contains(t.Milestones, d.Milestone) {
-			t.Milestones = append(t.Milestones, d.Milestone)
-		}
+		t.reach(d.Milestone)
 	case event.ResourceRequested:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {
@@ -189,34 +206,4 @@ func (s *State) apply(e event.Event) error {
 		t.release(d.Resources)
 	}
 	return nil
-}
-
-// applyPlan makes p the plan. Tasks missing from p are deleted if they never
-// started and kept as history otherwise (§4.6).
-func (s *State) applyPlan(seq int64, p plan.Plan) {
-	tasks := make([]*Task, 0, len(p.Tasks))
-	inPlan := make(map[string]bool, len(p.Tasks))
-	for _, pt := range p.Tasks {
-		t := s.byID[pt.ID]
-		if t == nil {
-			t = &Task{ID: pt.ID, State: Pending, Outputs: map[string]string{}}
-			s.byID[pt.ID] = t
-		}
-		t.Title, t.Deps, t.Vars, t.InPlan = pt.Title, pt.Deps, pt.Vars, true
-		tasks = append(tasks, t)
-		inPlan[pt.ID] = true
-	}
-	for _, t := range s.Tasks {
-		if inPlan[t.ID] {
-			continue
-		}
-		if t.Attempt == 0 {
-			delete(s.byID, t.ID)
-			continue
-		}
-		t.InPlan = false
-		tasks = append(tasks, t)
-	}
-	s.Tasks = tasks
-	s.PlanSeq = seq
 }
