@@ -1,57 +1,37 @@
 package main
 
-import (
-	"errors"
-	"slices"
-	"testing"
-)
+import "testing"
 
-func TestCommandParse(t *testing.T) {
+func TestFlagPositions(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml")
 	tests := []struct {
-		name      string
-		args      []string
-		maxArgs   int
-		want      []string
-		wantDef   string
-		wantError bool
+		name    string
+		args    []string
+		want    string
+		wantErr bool
 	}{
-		{name: "flags after positionals", args: []string{".", "outputs.ref", "--default", "main"}, want: []string{".", "outputs.ref"}, wantDef: "main"},
-		{name: "flags before positionals", args: []string{"--default", "main", ".", "x"}, want: []string{".", "x"}, wantDef: "main"},
-		{name: "everything after -- is positional", args: []string{"--", "a", "--default", "b"}, want: []string{"a", "--default", "b"}},
-		{name: "too many", args: []string{"a", "b", "c"}, maxArgs: 2, wantError: true},
-		{name: "too few", args: nil, wantError: true},
-		{name: "unknown flag", args: []string{"a", "--nope"}, wantError: true},
+		{name: "flags after positionals", args: []string{"task", "get", "a", "outputs.ref", "--default", "main"}, want: "main\n"},
+		{name: "flags before positionals", args: []string{"task", "get", "--default", "main", "a", "outputs.ref"}, want: "main\n"},
+		{name: "--project before the noun", args: []string{"--project", "e2e", "task", "get", "a", "state"}, want: "pending\n"},
+		{name: "everything after -- is positional", args: []string{"task", "get", "--", "a", "--default"}, wantErr: true}, // --default is a missing path
+		{name: "too many", args: []string{"task", "get", "a", "b", "c"}, wantErr: true},
+		{name: "too few", args: []string{"task", "get"}, wantErr: true},
+		{name: "unknown flag", args: []string{"task", "get", "a", "--nope"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := newCommand("test")
-			def := c.fs.String("default", "", "")
-			maxArgs := tt.maxArgs
-			if maxArgs == 0 {
-				maxArgs = -1
-			}
-			got, err := c.parse(tt.args, 1, maxArgs)
-			if tt.wantError {
-				if !errors.Is(err, errUsage) {
-					t.Errorf("err = %v, want a usage error", err)
+			got, err := sikiErr(dir, tt.args...)
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("siki %v succeeded", tt.args)
 				}
 				return
 			}
-			if err != nil || !slices.Equal(got, tt.want) || *def != tt.wantDef {
-				t.Errorf("parse = %v, %v, --default %q; want %v, %q", got, err, *def, tt.want, tt.wantDef)
+			if err != nil || got != tt.want {
+				t.Errorf("siki %v = %q, %v; want %q", tt.args, got, err, tt.want)
 			}
 		})
-	}
-}
-
-func TestCommandIsSet(t *testing.T) {
-	c := newCommand("test")
-	c.fs.String("default", "", "")
-	if _, err := c.parse([]string{"x", "--default", ""}, 1, 1); err != nil {
-		t.Fatal(err)
-	}
-	if !c.isSet("default") || c.isSet("project") {
-		t.Error("isSet does not reflect the command line")
 	}
 }
 

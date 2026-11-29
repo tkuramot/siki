@@ -33,7 +33,7 @@ Layout follows §13. The rules that span packages:
 
 Write the simplest code that satisfies the design. Specifically:
 
-- **Dependencies:** stdlib and a YAML parser (D15); file locks use `flock(2)` from `syscall`. Ask before adding anything else, including test helpers.
+- **Dependencies:** stdlib, a YAML parser, and `urfave/cli/v3` (D15); file locks use `flock(2)` from `syscall`. Ask before adding anything else, including test helpers.
 - **Packages** are named for what they provide (`event`, `plan`), never `util`, `common`, or `types`. Keep everything under `internal/`.
 - **Interfaces** are declared by the consumer and only when there are two implementations or a test needs a fake. Return concrete types.
 - **Errors:** wrap with `fmt.Errorf("...: %w", err)` adding context the caller lacks; compare with `errors.Is` / `errors.As`. No panics for expected failures. A rejected write names the task and its current attempt (§6.1).

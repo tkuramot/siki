@@ -9,20 +9,20 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/urfave/cli/v3"
+
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/event"
 )
 
 const timeLayout = "2006-01-02 15:04:05"
 
-func (a *app) taskGet(args []string) error {
-	c := newCommand("task get")
-	def := c.fs.String("default", "", "value printed for a missing path")
-	pos, err := c.parse(args, 1, 2)
+func (a *app) taskGet(_ context.Context, cmd *cli.Command) error {
+	pos, err := positional(cmd, 1, 2)
 	if err != nil {
 		return err
 	}
-	_, st, err := a.open(c)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -34,20 +34,16 @@ func (a *app) taskGet(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !c.isSet("default") {
-		def = nil
-	}
-	return printGet(a.stdout, taskView(t), at(pos, 1), def)
+	return printGet(a.stdout, taskView(t), at(pos, 1), defaultValue(cmd))
 }
 
 // taskStatus prints one task in detail, for the human.
-func (a *app) taskStatus(args []string) error {
-	c := newCommand("task status")
-	pos, err := c.parse(args, 1, 1)
+func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
+	pos, err := positional(cmd, 1, 1)
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -110,9 +106,8 @@ func printMap(w io.Writer, label string, m map[string]string) {
 	}
 }
 
-func (a *app) taskSet(ctx context.Context, args []string) error {
-	c := newCommand("task set")
-	pos, err := c.parse(args, 1, -1)
+func (a *app) taskSet(ctx context.Context, cmd *cli.Command) error {
+	pos, err := positional(cmd, 1, -1)
 	if err != nil {
 		return err
 	}
@@ -120,11 +115,11 @@ func (a *app) taskSet(ctx context.Context, args []string) error {
 	for _, kv := range pos {
 		k, v, ok := strings.Cut(kv, "=")
 		if !ok {
-			return fmt.Errorf("%w: task set: %q is not key=value", errUsage, kv)
+			return usageError(cmd, "%q is not key=value", kv)
 		}
 		outputs[k] = v
 	}
-	_, st, err := a.open(c)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -138,13 +133,12 @@ func (a *app) taskSet(ctx context.Context, args []string) error {
 	return err
 }
 
-func (a *app) taskMilestone(ctx context.Context, args []string) error {
-	c := newCommand("task milestone")
-	pos, err := c.parse(args, 1, 1)
+func (a *app) taskMilestone(ctx context.Context, cmd *cli.Command) error {
+	pos, err := positional(cmd, 1, 1)
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -158,13 +152,12 @@ func (a *app) taskMilestone(ctx context.Context, args []string) error {
 	return err
 }
 
-func (a *app) taskRetry(ctx context.Context, args []string) error {
-	c := newCommand("task retry")
-	ids, err := c.parse(args, 1, -1)
+func (a *app) taskRetry(ctx context.Context, cmd *cli.Command) error {
+	ids, err := positional(cmd, 1, -1)
 	if err != nil {
 		return err
 	}
-	_, st, err := a.open(c)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}

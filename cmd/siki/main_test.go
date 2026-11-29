@@ -109,20 +109,27 @@ func writeFile(t *testing.T, path, content string, perm os.FileMode) {
 func TestMainExitCodes(t *testing.T) {
 	tests := []struct {
 		args []string
-		want int
+		ok   bool
 	}{
-		{args: []string{"--help"}, want: 0},
-		{args: nil, want: 2},
-		{args: []string{"task"}, want: 2},
-		{args: []string{"project", "explode"}, want: 2},
-		{args: []string{"project", "status", "--no-such-flag"}, want: 2},
-		{args: []string{"project", "status", "--project", "not-initialized"}, want: 1},
+		{args: []string{"--help"}, ok: true},
+		{args: []string{"task", "get", "--help"}, ok: true},
+		{args: nil},
+		{args: []string{"task"}},
+		{args: []string{"project", "explode"}},
+		{args: []string{"project", "status", "--no-such-flag"}},
+		{args: []string{"project", "status", "--project", "not-initialized"}},
 	}
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
-			if got := newApp(t.TempDir(), io.Discard, io.Discard).main(context.Background(), tt.args); got != tt.want {
-				t.Errorf("exit code = %d, want %d", got, tt.want)
+			var stdout, stderr bytes.Buffer
+			code := newApp(t.TempDir(), &stdout, &stderr).main(context.Background(), tt.args)
+			if (code == 0) != tt.ok {
+				t.Errorf("exit code = %d, want success %v", code, tt.ok)
+			}
+			// A failure reports on stderr only, so a captured stdout stays clean (§7).
+			if !tt.ok && (stdout.Len() > 0 || stderr.Len() == 0) {
+				t.Errorf("stdout = %q, stderr = %q; want only stderr", stdout.String(), stderr.String())
 			}
 		})
 	}

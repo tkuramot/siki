@@ -5,9 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"text/tabwriter"
+
+	"github.com/urfave/cli/v3"
 
 	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
@@ -17,17 +18,15 @@ import (
 	"github.com/tkuramot/siki/internal/runloop"
 )
 
-func (a *app) projectInit(args []string) error {
-	c := newCommand("project init")
-	force := c.fs.Bool("force", false, "re-point the state directory at this siki.yaml")
-	if _, err := c.parse(args, 0, 0); err != nil {
+func (a *app) projectInit(_ context.Context, cmd *cli.Command) error {
+	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
 	stateHome, err := project.StateHome(a.getenv)
 	if err != nil {
 		return err
 	}
-	p, err := project.Init(a.cwd, stateHome, *force)
+	p, err := project.Init(a.cwd, stateHome, cmd.Bool("force"))
 	if err != nil {
 		return err
 	}
@@ -36,25 +35,17 @@ func (a *app) projectInit(args []string) error {
 }
 
 // projectApply makes a plan file the plan and prints the diff (§4.6).
-func (a *app) projectApply(ctx context.Context, args []string) error {
-	c := newCommand("project apply")
-	dryRun := c.fs.Bool("dry-run", false, "print the diff without applying it")
-	base := c.fs.String("base", "", "reject unless plan_seq is still this")
-	var opts core.ApplyOptions
-	c.fs.BoolVar(&opts.AllowRemove, "allow-remove", false, "allow dropping tasks that are not done")
-	c.fs.BoolVar(&opts.AllowRestore, "allow-restore", false, "allow bringing history tasks back")
-	pos, err := c.parse(args, 1, 1)
+func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
+	pos, err := positional(cmd, 1, 1)
 	if err != nil {
 		return err
 	}
-	if *base != "" {
-		seq, err := strconv.ParseInt(*base, 10, 64)
-		if err != nil {
-			return fmt.Errorf("%w: --base must be a seq", errUsage)
-		}
+	opts := core.ApplyOptions{AllowRemove: cmd.Bool("allow-remove"), AllowRestore: cmd.Bool("allow-restore")}
+	if cmd.IsSet("base") {
+		seq := cmd.Int64("base")
 		opts.Base = &seq
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -64,7 +55,7 @@ func (a *app) projectApply(ctx context.Context, args []string) error {
 	}
 
 	var changes []core.Change
-	if *dryRun {
+	if cmd.Bool("dry-run") {
 		s, err := st.Read()
 		if err != nil {
 			return err
@@ -106,32 +97,30 @@ func (a *app) readPlan(path string, cfg *config.Config) (plan.Plan, error) {
 	return pl, nil
 }
 
-func (a *app) projectRun(ctx context.Context, args []string) error {
-	c := newCommand("project run")
-	if _, err := c.parse(args, 0, 0); err != nil {
+func (a *app) projectRun(ctx context.Context, cmd *cli.Command) error {
+	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
 	return runloop.Run(ctx, p, st, runloop.Options{PollInterval: a.poll, Output: a.stderr})
 }
 
-func (a *app) projectPause(ctx context.Context, args []string) error {
-	return a.appendProjectEvent(ctx, "project pause", args, event.ProjectPaused)
+func (a *app) projectPause(ctx context.Context, cmd *cli.Command) error {
+	return a.appendProjectEvent(ctx, cmd, event.ProjectPaused)
 }
 
-func (a *app) projectResume(ctx context.Context, args []string) error {
-	return a.appendProjectEvent(ctx, "project resume", args, event.ProjectResumed)
+func (a *app) projectResume(ctx context.Context, cmd *cli.Command) error {
+	return a.appendProjectEvent(ctx, cmd, event.ProjectResumed)
 }
 
-func (a *app) appendProjectEvent(ctx context.Context, name string, args []string, typ event.Type) error {
-	c := newCommand(name)
-	if _, err := c.parse(args, 0, 0); err != nil {
+func (a *app) appendProjectEvent(ctx context.Context, cmd *cli.Command, typ event.Type) error {
+	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
-	_, st, err := a.open(c)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -141,14 +130,12 @@ func (a *app) appendProjectEvent(ctx context.Context, name string, args []string
 	return err
 }
 
-func (a *app) projectGet(args []string) error {
-	c := newCommand("project get")
-	def := c.fs.String("default", "", "value printed for a missing path")
-	pos, err := c.parse(args, 0, 1)
+func (a *app) projectGet(_ context.Context, cmd *cli.Command) error {
+	pos, err := positional(cmd, 0, 1)
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -156,19 +143,15 @@ func (a *app) projectGet(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !c.isSet("default") {
-		def = nil
-	}
-	return printGet(a.stdout, projectView(p.Config, s), at(pos, 0), def)
+	return printGet(a.stdout, projectView(p.Config, s), at(pos, 0), defaultValue(cmd))
 }
 
 // projectStatus prints one line per task: state, reached milestones, and what it waits for.
-func (a *app) projectStatus(args []string) error {
-	c := newCommand("project status")
-	if _, err := c.parse(args, 0, 0); err != nil {
+func (a *app) projectStatus(_ context.Context, cmd *cli.Command) error {
+	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}

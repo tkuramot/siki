@@ -5,36 +5,17 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/urfave/cli/v3"
 )
 
-const usage = `usage: siki <project|task|resource> <command> [args]
-
-  siki project init [--force]
-  siki project apply <file> [--dry-run] [--base <seq>] [--allow-remove] [--allow-restore]
-  siki project run
-  siki project status
-  siki project get [path] [--default <value>]
-  siki project pause | resume
-  siki task status <task>
-  siki task get <task> [path] [--default <value>]
-  siki task set <key=value>...
-  siki task milestone <name>
-  siki task retry <task>...
-  siki resource acquire | release <name>...
-  siki resource list
-
-Every command takes --project <name>; it defaults to $SIKI_PROJECT, then the
-nearest siki.yaml.
-`
-
-// errUsage reports a malformed command line; main prints the usage for it.
+// errUsage reports a malformed command line; main exits 2 for it.
 var errUsage = errors.New("invalid arguments")
 
 func main() {
@@ -65,11 +46,8 @@ func (a *app) main(ctx context.Context, args []string) int {
 	switch {
 	case err == nil:
 		return 0
-	case errors.Is(err, flag.ErrHelp):
-		fmt.Fprint(a.stdout, usage)
-		return 0
 	case errors.Is(err, errUsage):
-		fmt.Fprintf(a.stderr, "siki: %v\n\n%s", err, usage)
+		fmt.Fprintln(a.stderr, "siki:", err)
 		return 2
 	default:
 		fmt.Fprintln(a.stderr, "siki:", err)
@@ -78,44 +56,119 @@ func (a *app) main(ctx context.Context, args []string) int {
 }
 
 func (a *app) dispatch(ctx context.Context, args []string) error {
-	if len(args) < 2 {
-		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
-			return flag.ErrHelp
-		}
-		return fmt.Errorf("%w: missing command", errUsage)
+	return a.command().Run(ctx, append([]string{"siki"}, args...))
+}
+
+// command builds the command tree of §7: nouns, each with its verbs (D16).
+func (a *app) command() *cli.Command {
+	root := &cli.Command{
+		Name:  "siki",
+		Usage: "run a project's interdependent tasks",
+		Description: "Every command takes --project <name>; it defaults to $SIKI_PROJECT,\n" +
+			"then the nearest siki.yaml.",
+		Flags:           []cli.Flag{&cli.StringFlag{Name: "project", Usage: "project `name`"}},
+		HideHelpCommand: true,
+		Writer:          a.stdout,
+		ErrWriter:       a.stderr,
+		// main reports errors and picks the exit code; cli must not exit.
+		ExitErrHandler: func(context.Context, *cli.Command, error) {},
+		Action:         noVerb,
+		Commands: []*cli.Command{
+			{
+				Name:   "project",
+				Usage:  "act on the project",
+				Action: noVerb,
+				Commands: []*cli.Command{
+					{
+						Name:      "init",
+						Usage:     "write a template siki.yaml here and create the state directory",
+						ArgsUsage: " ",
+						Flags:     []cli.Flag{&cli.BoolFlag{Name: "force", Usage: "re-point the state directory at this siki.yaml"}},
+						Action:    a.projectInit,
+					},
+					{
+						Name:      "apply",
+						Usage:     "set the plan",
+						ArgsUsage: "<file>",
+						Flags: []cli.Flag{
+							&cli.BoolFlag{Name: "dry-run", Usage: "print the diff without applying it"},
+							&cli.Int64Flag{Name: "base", Usage: "reject unless plan_seq is still `seq`"},
+							&cli.BoolFlag{Name: "allow-remove", Usage: "allow dropping tasks that are not done"},
+							&cli.BoolFlag{Name: "allow-restore", Usage: "allow bringing history tasks back"},
+						},
+						Action: a.projectApply,
+					},
+					{Name: "run", Usage: "run the runloop in the foreground", ArgsUsage: " ", Action: a.projectRun},
+					{Name: "status", Usage: "show one line per task", ArgsUsage: " ", Action: a.projectStatus},
+					{
+						Name:      "get",
+						Usage:     "read the project as JSON or a single value",
+						ArgsUsage: "[path]",
+						Flags:     []cli.Flag{defaultFlag()},
+						Action:    a.projectGet,
+					},
+					{Name: "pause", Usage: "stop starting tasks", ArgsUsage: " ", Action: a.projectPause},
+					{Name: "resume", Usage: "resume starting tasks", ArgsUsage: " ", Action: a.projectResume},
+				},
+			},
+			{
+				Name:   "task",
+				Usage:  "act on one task",
+				Action: noVerb,
+				Commands: []*cli.Command{
+					{Name: "status", Usage: "show one task in detail", ArgsUsage: "<task>", Action: a.taskStatus},
+					{
+						Name:      "get",
+						Usage:     "read a task as JSON or a single value",
+						ArgsUsage: "<task> [path]",
+						Flags:     []cli.Flag{defaultFlag()},
+						Action:    a.taskGet,
+					},
+					{Name: "set", Usage: "write its own task's outputs", ArgsUsage: "<key=value>...", Action: a.taskSet},
+					{Name: "milestone", Usage: "record that its own task reached a milestone", ArgsUsage: "<name>", Action: a.taskMilestone},
+					{Name: "retry", Usage: "return failed tasks to pending", ArgsUsage: "<task>...", Action: a.taskRetry},
+				},
+			},
+			{
+				Name:   "resource",
+				Usage:  "act on resources",
+				Action: noVerb,
+				Commands: []*cli.Command{
+					{Name: "acquire", Usage: "acquire resources for its own task, all at once", ArgsUsage: "<name>...", Action: a.resourceAcquire},
+					{Name: "release", Usage: "release resources of its own task", ArgsUsage: "<name>...", Action: a.resourceRelease},
+					{Name: "list", Usage: "show each resource's holders and waiters", ArgsUsage: " ", Action: a.resourceList},
+				},
+			},
+		},
 	}
-	noun, verb, rest := args[0], args[1], args[2:]
-	switch noun + " " + verb {
-	case "project init":
-		return a.projectInit(rest)
-	case "project apply":
-		return a.projectApply(ctx, rest)
-	case "project run":
-		return a.projectRun(ctx, rest)
-	case "project status":
-		return a.projectStatus(rest)
-	case "project get":
-		return a.projectGet(rest)
-	case "project pause":
-		return a.projectPause(ctx, rest)
-	case "project resume":
-		return a.projectResume(ctx, rest)
-	case "task status":
-		return a.taskStatus(rest)
-	case "task get":
-		return a.taskGet(rest)
-	case "task set":
-		return a.taskSet(ctx, rest)
-	case "task milestone":
-		return a.taskMilestone(ctx, rest)
-	case "task retry":
-		return a.taskRetry(ctx, rest)
-	case "resource acquire":
-		return a.resourceAcquire(ctx, rest)
-	case "resource release":
-		return a.resourceRelease(ctx, rest)
-	case "resource list":
-		return a.resourceList(rest)
+	setUsageError(root)
+	return root
+}
+
+func defaultFlag() cli.Flag {
+	return &cli.StringFlag{Name: "default", Usage: "`value` printed for a missing path"}
+}
+
+// noVerb is the action of the root and of each noun: reaching it means the
+// verb is missing or unknown.
+func noVerb(_ context.Context, cmd *cli.Command) error {
+	if cmd.Args().Present() {
+		return usageError(cmd, "unknown command %q", cmd.Args().First())
 	}
-	return fmt.Errorf("%w: unknown command %q", errUsage, noun+" "+verb)
+	return usageError(cmd, "missing command")
+}
+
+// setUsageError makes every command return flag errors as usage errors
+// instead of printing its help, which would pollute a captured stdout.
+func setUsageError(cmd *cli.Command) {
+	cmd.OnUsageError = func(_ context.Context, cmd *cli.Command, err error, _ bool) error {
+		return usageError(cmd, "%v", err)
+	}
+	for _, sub := range cmd.Commands {
+		setUsageError(sub)
+	}
+}
+
+func usageError(cmd *cli.Command, format string, args ...any) error {
+	return fmt.Errorf("%w: %s: %s (see '%s --help')", errUsage, cmd.FullName(), fmt.Sprintf(format, args...), cmd.FullName())
 }

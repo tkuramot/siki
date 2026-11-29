@@ -390,6 +390,10 @@ Every command sits under the noun it acts on — `project`, `task`, or `resource
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
+**Arguments:** flags may come before or after positional arguments, and `--` ends the flags. Every command takes `--help`.
+
+**Exit status:** a command exits 0 on success and non-zero on failure, with the reason on stderr and nothing on stdout. Callers rely only on zero versus non-zero; the non-zero values are not part of the contract.
+
 Commands a pipeline uses to write its own task (`task set`, `task milestone`, `resource acquire` / `release`) take no task argument; they act on `$SIKI_TASK` only, and require `$SIKI_ATTEMPT_TOKEN` (§6.1).
 
 ## 8. Files
@@ -536,7 +540,8 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Human and machine views are separate:** `status` and `resource list` are for people and may change; `get` is the stable contract.
 
 ### D15. Go, single binary
-- A long-running runloop, process management, and file locking, distributed as one binary. External dependencies limited to a YAML parser. File locks use `flock(2)` directly, since siki is Unix only (§1.2).
+- A long-running runloop, process management, and file locking, distributed as one binary. External dependencies limited to a YAML parser and a CLI parser (`urfave/cli/v3`). File locks use `flock(2)` directly, since siki is Unix only (§1.2).
+- **CLI parser:** it gives every command its own `--help` and leaves room for shell completion; it has no dependencies of its own at run time. The stdlib `flag` alone needed a hand-written parser to accept flags after positional arguments, and offered neither.
 
 ### D16. CLI grouped by noun, with nothing at the top level
 - **Context:** A flat command set mixed targets: `siki pause [task]` and `siki status [task]` switched between the project and one task on an optional argument, and project, task, and resource commands sat side by side.

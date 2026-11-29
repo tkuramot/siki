@@ -6,19 +6,20 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/urfave/cli/v3"
+
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/event"
 )
 
 // resourceAcquire requests the resources and blocks until run grants them
 // all. It fails if the request is dropped, and withdraws it if interrupted (§4.4).
-func (a *app) resourceAcquire(ctx context.Context, args []string) error {
-	c := newCommand("resource acquire")
-	names, err := c.parse(args, 1, -1)
+func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
+	names, err := positional(cmd, 1, -1)
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -47,13 +48,12 @@ func (a *app) resourceAcquire(ctx context.Context, args []string) error {
 	return nil
 }
 
-func (a *app) resourceRelease(ctx context.Context, args []string) error {
-	c := newCommand("resource release")
-	names, err := c.parse(args, 1, -1)
+func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
+	names, err := positional(cmd, 1, -1)
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -68,12 +68,11 @@ func (a *app) resourceRelease(ctx context.Context, args []string) error {
 }
 
 // resourceList prints each resource's capacity, holders, and waiters, for the human.
-func (a *app) resourceList(args []string) error {
-	c := newCommand("resource list")
-	if _, err := c.parse(args, 0, 0); err != nil {
+func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
+	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
-	p, st, err := a.open(c)
+	p, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
