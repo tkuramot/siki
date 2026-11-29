@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+
+	"github.com/tkuramot/siki/internal/project"
 )
 
 // pipeline is one running pipeline process.
@@ -26,9 +28,9 @@ type exit struct {
 
 // checkPipeline refuses to run when pipeline[0] is not an executable, so a
 // typo does not fail every startable task (§6.2).
-func (r *runner) checkPipeline() error {
-	if _, err := exec.LookPath(r.p.PipelineCommand()[0]); err != nil {
-		return fmt.Errorf("pipeline %s: %w", r.p.Config.Pipeline[0], err)
+func checkPipeline(p *project.Project) error {
+	if _, err := exec.LookPath(p.PipelineCommand()[0]); err != nil {
+		return fmt.Errorf("pipeline %s: %w", p.Config.Pipeline[0], err)
 	}
 	return nil
 }
@@ -36,8 +38,8 @@ func (r *runner) checkPipeline() error {
 // spawn starts the pipeline of a task's attempt as §6.1 describes: in the
 // directory of siki.yaml, stdin from /dev/null, output appended to the
 // attempt's log, and the three SIKI_ variables added to the environment.
-func (r *runner) spawn(taskID string, attempt int, token string) (*pipeline, error) {
-	dir := r.p.StateDir
+func spawn(p *project.Project, taskID string, attempt int, token string) (*pipeline, error) {
+	dir := p.StateDir
 	if err := os.MkdirAll(dir.TaskDir(taskID), 0o755); err != nil {
 		return nil, fmt.Errorf("task %s: %w", taskID, err)
 	}
@@ -47,10 +49,10 @@ func (r *runner) spawn(taskID string, attempt int, token string) (*pipeline, err
 	}
 	defer out.Close()
 
-	cfg := r.p.Config
-	argv := r.p.PipelineCommand()
+	cfg := p.Config
+	argv := p.PipelineCommand()
 	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Dir = r.p.Dir()
+	cmd.Dir = p.Dir()
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Env = append(os.Environ(),
 		"SIKI_PROJECT="+cfg.Name,
@@ -62,14 +64,7 @@ func (r *runner) spawn(taskID string, attempt int, token string) (*pipeline, err
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("task %s: start pipeline: %w", taskID, err)
 	}
-	_ = dir.WritePID(taskID, cmd.Process.Pid)
 	return &pipeline{taskID: taskID, attempt: attempt, cmd: cmd}, nil
-}
-
-// forget drops a pipeline that has exited.
-func (r *runner) forget(taskID string) {
-	delete(r.pipelines, taskID)
-	_ = r.p.StateDir.RemovePID(taskID)
 }
 
 // wait blocks until the pipeline exits.

@@ -110,6 +110,10 @@ func TestRunRecordsExits(t *testing.T) {
 	p, st := newProject(t, "ok", "bad")
 	stop := background(t, p, st)
 	awaitBoard(t, st, "ok done", stateIs("ok", core.Done))
+	// run forgets a pipeline before it records the exit.
+	if pid, ok := p.StateDir.ReadPID("ok"); ok {
+		t.Errorf("PID %d still recorded after the pipeline exited", pid)
+	}
 	awaitBoard(t, st, "bad failed", stateIs("bad", core.Failed))
 	stop()
 

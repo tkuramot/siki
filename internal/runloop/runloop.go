@@ -51,7 +51,7 @@ func Run(ctx context.Context, p *project.Project, st *store.Store, opts Options)
 	defer runLock.Release()
 
 	r := &runner{p: p, store: st, opts: opts, pipelines: map[string]*pipeline{}, exits: make(chan exit), stopping: make(chan struct{})}
-	if err := r.checkPipeline(); err != nil {
+	if err := checkPipeline(p); err != nil {
 		return err
 	}
 	defer r.stop()
@@ -140,12 +140,13 @@ func (r *runner) decide(ctx context.Context) error {
 // start spawns a pipeline and watches it. A spawn failure is recorded as the
 // task failing.
 func (r *runner) start(ctx context.Context, taskID string, attempt int, token string) error {
-	pl, err := r.spawn(taskID, attempt, token)
+	pl, err := spawn(r.p, taskID, attempt, token)
 	if err != nil {
 		r.logf("%v", err)
 		return r.recordExit(ctx, exit{taskID: taskID, attempt: attempt})
 	}
 	r.pipelines[taskID] = pl
+	_ = r.p.StateDir.WritePID(taskID, pl.cmd.Process.Pid)
 	r.watchers.Add(1)
 	go func() {
 		defer r.watchers.Done()
@@ -181,6 +182,12 @@ func (r *runner) stop() {
 		r.forget(id)
 	}
 	r.watchers.Wait()
+}
+
+// forget drops a pipeline that has exited.
+func (r *runner) forget(taskID string) {
+	delete(r.pipelines, taskID)
+	_ = r.p.StateDir.RemovePID(taskID)
 }
 
 func (r *runner) logf(format string, args ...any) {

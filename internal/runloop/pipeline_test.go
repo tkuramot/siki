@@ -20,10 +20,9 @@ func TestCheckPipeline(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p, st := newProject(t)
+			p, _ := newProject(t)
 			p.Config.Pipeline = tt.pipeline
-			r := &runner{p: p, store: st}
-			if err := r.checkPipeline(); (err != nil) != tt.wantErr {
+			if err := checkPipeline(p); (err != nil) != tt.wantErr {
 				t.Errorf("checkPipeline err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -33,9 +32,8 @@ func TestCheckPipeline(t *testing.T) {
 // spawn runs the pipeline per §6.1: in the directory of siki.yaml, with the
 // three variables, writing to the attempt's log.
 func TestSpawn(t *testing.T) {
-	p, st := newProject(t, "ok")
-	r := &runner{p: p, store: st, pipelines: map[string]*pipeline{}}
-	pl, err := r.spawn("ok", 2, "tok")
+	p, _ := newProject(t, "ok")
+	pl, err := spawn(p, "ok", 2, "tok")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,12 +49,5 @@ func TestSpawn(t *testing.T) {
 	want := "project=test task=ok token=tok dir=" + dir
 	if !strings.Contains(string(out), want) {
 		t.Errorf("pipeline output = %q, want %q", out, want)
-	}
-	if _, ok := p.StateDir.ReadPID("ok"); !ok {
-		t.Error("no PID recorded for the running pipeline")
-	}
-	r.forget("ok")
-	if pid, ok := p.StateDir.ReadPID("ok"); ok {
-		t.Errorf("PID %d still recorded after forget", pid)
 	}
 }
