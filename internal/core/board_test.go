@@ -40,6 +40,7 @@ func TestReduceAttempt(t *testing.T) {
 		wantState      core.TaskState
 		wantMilestones []string
 		wantHoldings   int
+		wantWaiting    bool
 		wantRef        string
 	}{
 		{
@@ -48,6 +49,19 @@ func TestReduceAttempt(t *testing.T) {
 			wantState:      core.Active,
 			wantMilestones: []string{"ready"},
 			wantHoldings:   1,
+		},
+		{
+			name:         "a second request waits beside the holdings",
+			events:       []event.Event{coretest.Started("a", 1), coretest.Requested("a", "agents"), coretest.Granted("a", 3, "agents"), coretest.Requested("a", "staging")},
+			wantState:    core.Active,
+			wantHoldings: 1,
+			wantWaiting:  true,
+		},
+		{
+			name:         "relaunch drops the waiting request but keeps holdings",
+			events:       []event.Event{coretest.Started("a", 1), coretest.Requested("a", "agents"), coretest.Granted("a", 3, "agents"), coretest.Requested("a", "staging"), coretest.Relaunched("a", 1)},
+			wantState:    core.Active,
+			wantHoldings: 1,
 		},
 		{
 			name:           "finish releases holdings",
@@ -69,6 +83,9 @@ func TestReduceAttempt(t *testing.T) {
 			if a.State != tt.wantState || !slices.Equal(a.Milestones, tt.wantMilestones) || len(a.Holdings) != tt.wantHoldings {
 				t.Errorf("task = %s %v %v; want %s %v with %d holdings",
 					a.State, a.Milestones, a.Holdings, tt.wantState, tt.wantMilestones, tt.wantHoldings)
+			}
+			if (a.WaitingRequest != nil) != tt.wantWaiting {
+				t.Errorf("waiting request = %+v, want waiting %v", a.WaitingRequest, tt.wantWaiting)
 			}
 			if a.Outputs["ref"] != tt.wantRef {
 				t.Errorf("outputs.ref = %q, want %q", a.Outputs["ref"], tt.wantRef)
