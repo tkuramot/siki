@@ -49,7 +49,7 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 | Term | Meaning |
 |---|---|
 | project | A `siki.yaml` plus its event log. The unit of configuration, the board, and `siki project run` |
-| board | Everything the event log says about a project now: its tasks with their states, holdings, and waiting requests, and whether it is paused. A replay of the log; never stored |
+| board | Everything the event log says about a project now, such as its tasks (history included) with their states, holdings, and waiting requests, whether it is paused, and the seq of the last plan. A replay of the log; never stored |
 | task | The unit of work. Has an ID, dependencies, vars, outputs, reached milestones, and the resources it currently holds |
 | state | Where a task is in its lifecycle: `pending`, `active`, `done`, or `failed`. Decided by the core |
 | finished | A task that is `done` or `failed` |

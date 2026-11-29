@@ -44,6 +44,7 @@ func (ts *Tasks) decideGrants(cfg *config.Config) []event.Event {
 		if r == nil {
 			continue
 		}
+		// One waiting request per task, so no grant in this loop changes what t holds.
 		need := t.unheld(r.Resources)
 		if slices.ContainsFunc(need, full) {
 			continue

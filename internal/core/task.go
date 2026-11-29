@@ -41,7 +41,7 @@ type Task struct {
 	Outputs        map[string]string
 	Milestones     []string  // reached in the current attempt
 	Holdings       []Holding // resources held, in grant order
-	WaitingRequest *Request  // the request of the current pipeline not granted yet; one at most (§4.4)
+	WaitingRequest *Request  // the current pipeline's request not granted yet; only while active, one at most (§4.4)
 	ExitCode       *int      // of the last failed attempt, if it had one
 }
 

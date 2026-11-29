@@ -10,8 +10,8 @@ import (
 
 // Tasks is the project's tasks in priority order, the plan's then history,
 // and the dependency graph between them. It holds the rules that span tasks:
-// whether a dependency is satisfied, speculation depth, and checking a new
-// plan against the tasks as they are.
+// whether a dependency is satisfied, speculation depth, checking a new plan
+// against the tasks as they are, and which waiting requests to grant (§4.4).
 type Tasks struct {
 	list []*Task
 	byID map[string]*Task
