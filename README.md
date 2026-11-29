@@ -1,5 +1,5 @@
 # siki
 
-A scheduler CLI that runs interdependent tasks in parallel while respecting their dependency and resource constraints.
+A scheduler CLI that runs tasks in parallel within their dependencies and resource limits.
 
 Design: [docs/design.md](docs/design.md)

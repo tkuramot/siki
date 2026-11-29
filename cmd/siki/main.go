@@ -1,5 +1,5 @@
-// Command siki is a scheduler that runs a project's interdependent tasks as
-// parallel as their dependencies and resources allow. See docs/design.md.
+// Command siki is a scheduler that runs tasks in parallel within their
+// dependencies and resource limits. See docs/design.md.
 package main
 
 import (
