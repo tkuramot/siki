@@ -65,7 +65,7 @@ func (d StateDir) join(elem ...string) string {
 // readConfigPath reads which siki.yaml the directory belongs to from its
 // config-path file, or returns "" if none is recorded.
 func (d StateDir) readConfigPath() (string, error) {
-	data, err := os.ReadFile(d.join("config-path"))
+	data, err := os.ReadFile(d.configPathFile())
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
 	}
@@ -75,13 +75,16 @@ func (d StateDir) readConfigPath() (string, error) {
 	return strings.TrimSpace(string(data)), nil
 }
 
-// create makes the directory and records the siki.yaml it belongs to.
-func (d StateDir) create(configPath string) error {
+// writeConfigPath records in the config-path file which siki.yaml the
+// directory belongs to, creating the directory if it does not exist (§8).
+func (d StateDir) writeConfigPath(configPath string) error {
 	if err := os.MkdirAll(string(d), 0o755); err != nil {
 		return fmt.Errorf("create state directory: %w", err)
 	}
-	if err := os.WriteFile(d.join("config-path"), []byte(configPath+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(d.configPathFile(), []byte(configPath+"\n"), 0o644); err != nil {
 		return fmt.Errorf("write config-path: %w", err)
 	}
 	return nil
 }
+
+func (d StateDir) configPathFile() string { return d.join("config-path") }

@@ -13,6 +13,7 @@ func TestStateDirLayout(t *testing.T) {
 		{d.RunLockFile(), "/state/checkout/run.lock"},
 		{d.AttemptLogFile("orders-page", 2), "/state/checkout/tasks/orders-page/attempt-2.log"},
 		{d.pidFile("orders-page"), "/state/checkout/tasks/orders-page/pid"},
+		{d.configPathFile(), "/state/checkout/config-path"},
 	}
 	for _, tt := range tests {
 		if tt.got != filepath.FromSlash(tt.want) {
@@ -24,12 +25,12 @@ func TestStateDirLayout(t *testing.T) {
 func TestStateDirConfigPath(t *testing.T) {
 	d := StateDir(filepath.Join(t.TempDir(), "p"))
 	if got, err := d.readConfigPath(); err != nil || got != "" {
-		t.Fatalf("before create: %q, %v", got, err)
+		t.Fatalf("before writeConfigPath: %q, %v", got, err)
 	}
-	if err := d.create("/work/siki.yaml"); err != nil {
+	if err := d.writeConfigPath("/work/siki.yaml"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := d.readConfigPath(); err != nil || got != "/work/siki.yaml" {
-		t.Errorf("after create: %q, %v", got, err)
+		t.Errorf("after writeConfigPath: %q, %v", got, err)
 	}
 }

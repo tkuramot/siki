@@ -117,7 +117,7 @@ func Init(dir, stateHome string, force bool) (*Project, error) {
 	if recorded != "" && recorded != p.ConfigPath && !force {
 		return nil, p.errBelongsElsewhere(recorded)
 	}
-	if err := p.StateDir.create(p.ConfigPath); err != nil {
+	if err := p.StateDir.writeConfigPath(p.ConfigPath); err != nil {
 		return nil, fmt.Errorf("project %s: %w", p.Config.Name, err)
 	}
 	return p, nil
