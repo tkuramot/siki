@@ -1,0 +1,48 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Status
+
+siki is a Go CLI scheduler, specified in `docs/design.md` and not yet implemented. The design is the source of truth: read the relevant sections before writing code, cite them (`§4.4`, `D20`) when a reason lives there, and update the design in the same change if the code must diverge. A change must keep the guarantees in §9 or say which one it gives up.
+
+## Commands
+
+```sh
+go build ./...
+go test ./...
+go test -race ./...                          # required for runloop, lock, and event appends
+go test ./internal/core -run TestName -v     # single test
+go vet ./...
+gofmt -l .                                   # must print nothing
+```
+
+## Architecture
+
+Layout follows §13. The rules that span packages:
+
+- **State is a replay of `events.jsonl`.** `internal/core` holds two pure functions: Reduce (events → state) and Decide (state → decision events). Keep them free of I/O, clocks, randomness, and goroutines; inject time and the attempt token from `internal/runloop`. Most logic and most tests belong here.
+- **Facts vs. decisions.** Any command may append facts; only `siki project run` appends decisions (§5.3). Write commands validate against the replayed state *while holding the append lock*, then append (§5.2). Never validate outside the lock.
+- **Attempt token** fences stale writers (§6.1, D20). `task get` / `project get` must never print it.
+- **OS-specific code** (file locks, process group at spawn) stays in `internal/lock` and the spawn site, behind build tags. Depend only on what D18 allows: spawn in a new group, wait, kill, file locks.
+- **Public contracts** (§11.1): `task get` / `project get` JSON, the event envelope, and `siki.yaml`. Fields are only added; readers tolerate unknown states and event types. JSON keys are snake_case; references to a task are `task_id` (D14).
+- **Strict input.** `siki.yaml` rejects unknown keys; names and keys are validated against the patterns in §4 and §8.
+
+## Go conventions
+
+Write the simplest code that satisfies the design. Specifically:
+
+- **Dependencies:** stdlib, a YAML parser, and a file-lock package (D15). Ask before adding anything else, including test helpers.
+- **Packages** are named for what they provide (`event`, `plan`), never `util`, `common`, or `types`. Keep everything under `internal/`.
+- **Interfaces** are declared by the consumer and only when there are two implementations or a test needs a fake. Return concrete types.
+- **Errors:** wrap with `fmt.Errorf("...: %w", err)` adding context the caller lacks; compare with `errors.Is` / `errors.As`. No panics for expected failures. A rejected write names the task and its current attempt (§6.1).
+- **Concurrency:** blocking operations (`acquire`, the runloop, waiting on children) take a `context.Context` as the first parameter. Every goroutine has an owner that waits for it to exit.
+- **No package-level mutable state.** Pass the project, paths, and clock explicitly.
+- **Vocabulary:** use the terms in §2 exactly (task, attempt, milestone, resource, pipeline, run, history) in identifiers, messages, and comments. Don't introduce synonyms such as job, step, or lock for resource.
+- **Tests:** table-driven, stdlib `testing` only, `t.TempDir()` for state directories. Guarantee tests (§9) drive the core with event sequences; process tests use a dummy pipeline script, never tmux, git, or gh.
+
+## Comments
+
+- Doc comments on exported identifiers and on each package, starting with the identifier's name.
+- Inside functions, comment only *why*: an invariant, a race being avoided, or a design reference. Don't restate what the code says, narrate changes, or leave commented-out code.
+- One line is usually enough. If an explanation needs a paragraph, it likely belongs in `docs/design.md`.
