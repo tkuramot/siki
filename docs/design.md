@@ -534,7 +534,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Human and machine views are separate:** `status` and `resource list` are for people and may change; `get` is the stable contract.
 
 ### D15. Go, single binary
-- A long-running runloop, process management, and file locking, distributed as one binary. External dependencies limited to roughly a YAML parser and a portable file-lock package.
+- A long-running runloop, process management, and file locking, distributed as one binary. External dependencies limited to a YAML parser. File locks use `flock(2)` directly, since siki is Unix only (§1.2).
 
 ### D16. CLI grouped by noun, with nothing at the top level
 - **Context:** A flat command set mixed targets: `siki pause [task]` and `siki status [task]` switched between the project and one task on an optional argument, and project, task, and resource commands sat side by side.
