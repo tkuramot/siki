@@ -53,6 +53,16 @@ type Holding struct {
 	Since    time.Time
 }
 
+// Request is a waiting resource request, identified by the seq of its
+// resource.requested event.
+type Request struct {
+	Seq       int64
+	TaskID    string
+	Attempt   int
+	Resources []string
+	Since     time.Time
+}
+
 // Holds reports whether the task holds the resource.
 func (t *Task) Holds(resource string) bool {
 	return slices.ContainsFunc(t.Holdings, func(h Holding) bool { return h.Resource == resource })

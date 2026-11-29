@@ -107,6 +107,22 @@ func (b *Board) Retry(ids []string) ([]event.Event, error) {
 	return events, nil
 }
 
+// Outcome reports whether the request appended at seq is still waiting and,
+// if not, whether it was granted rather than dropped.
+func (b *Board) Outcome(seq int64) (waiting, granted bool) {
+	return b.Tasks.waitingRequester(seq) != nil, b.granted[seq]
+}
+
+// Withdraw records that an interrupted acquire gave up the request appended
+// at seq. A request no longer waiting needs nothing.
+func (b *Board) Withdraw(seq int64) []event.Event {
+	t := b.Tasks.waitingRequester(seq)
+	if t == nil {
+		return nil
+	}
+	return t.fact(event.ResourceWithdrawn, event.ResourcesData{Resources: t.WaitingRequest.Resources, RequestSeq: seq})
+}
+
 // Reduce replays events into a Board. Event types it does not know are
 // skipped, so logs written by later versions stay readable (§11.1).
 func Reduce(events []event.Event) (*Board, error) {
