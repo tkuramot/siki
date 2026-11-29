@@ -610,7 +610,7 @@ v1 commits to these rules so that later versions can add features without breaki
 
 | Phase | Scope | Done when |
 |---|---|---|
-| M1 | Core: event log, Reduce / Decide, milestones and speculation depth, resources, pipeline processes and attempt tokens, `project` / `task` / `resource` commands | The guarantees in §9 hold in scenario tests and in a randomized test that kills run and pipelines at arbitrary points, using a dummy pipeline that sleeps and calls `siki task set` / `milestone` and `siki resource acquire` / `release` |
+| M1 | Core: event log, Reduce / Decide, milestones and speculation depth, resources, pipeline processes and attempt tokens, `project` / `task` / `resource` commands | The guarantees in §9 hold in scenario tests, including one for each point at which run stops or crashes (§6.2), using a dummy pipeline that sleeps and calls `siki task set` / `milestone` and `siki resource acquire` / `release`. Explicit scenarios rather than random ones, so that every failure reproduces; stopping at random points is for checking a project's own pipelines, whose stop points siki cannot list (§12) |
 | M2 | `contrib/`: git worktree + tmux + claude adapters | One task is implemented in a worktree, and the human can attach and intervene |
 | M3 | `contrib/`: check, independent review session, gh | One task goes from implementation to PR to merge detection |
 | M4 | Planner and replanning in the pipeline | A plan is generated from tickets and revised before dependents of each merged task start |

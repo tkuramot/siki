@@ -2,7 +2,6 @@ package runloop
 
 import (
 	"context"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -35,7 +34,7 @@ esac
 func newProject(t *testing.T, taskIDs ...string) (*project.Project, *store.Store) {
 	t.Helper()
 	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "siki.yaml"), "name: test\npipeline: [./pipeline]\n", 0o644)
+	writeFile(t, filepath.Join(dir, "siki.yaml"), "name: test\npipeline: [./pipeline]\nresources: {agents: 1}\n", 0o644)
 	writeFile(t, filepath.Join(dir, "pipeline"), dummyPipeline, 0o755)
 	p, err := project.Init(dir, t.TempDir(), false)
 	if err != nil {
@@ -57,11 +56,14 @@ func writeFile(t *testing.T, path, content string, perm os.FileMode) {
 	}
 }
 
-func appendEvents(t *testing.T, st *store.Store, events ...event.Event) {
+// appendEvents appends the events and returns them with seq assigned.
+func appendEvents(t *testing.T, st *store.Store, events ...event.Event) []event.Event {
 	t.Helper()
-	if _, err := st.Update(context.Background(), func(*core.State) ([]event.Event, error) { return events, nil }); err != nil {
+	added, err := st.Update(context.Background(), func(*core.State) ([]event.Event, error) { return events, nil })
+	if err != nil {
 		t.Fatal(err)
 	}
+	return added
 }
 
 // background runs the runloop and returns a function that stops it and
@@ -185,78 +187,38 @@ func TestRunRefuses(t *testing.T) {
 	})
 }
 
-// TestRunRandomStops stops run and kills pipelines at random points, retrying
-// what fails, until every task is done. The log must show one pipeline per
-// task at a time (§9.2) and every task must end done (§6.2: nothing is lost).
-func TestRunRandomStops(t *testing.T) {
-	ids := []string{"quick-a", "quick-b", "quick-c", "quick-d"}
-	p, st := newProject(t, ids...)
-	rng := rand.New(rand.NewPCG(1, 2))
+// A task can be active with no pipeline: run crashed between appending
+// task.started and spawning, or crashed while the pipeline ran and it then
+// finished unwatched. The next run relaunches it in the same attempt, and the
+// relaunched pipeline's exit is recorded (§6.2).
+func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
+	p, st := newProject(t, "quick-a")
+	appendEvents(t, st, coretest.Started("quick-a", 1))
+	stop := background(t, p, st)
+	waitFor(t, st, "quick-a done", stateIs("quick-a", core.Done))
+	stop()
 
-	deadline := time.Now().Add(30 * time.Second)
-	for !allDone(read(t, st), ids) {
-		if time.Now().After(deadline) {
-			t.Fatal("tasks did not all finish")
-		}
-		stop := background(t, p, st)
-		time.Sleep(time.Duration(rng.IntN(80)) * time.Millisecond)
-		if id := ids[rng.IntN(len(ids))]; rng.IntN(2) == 0 {
-			if n, ok := pid(t, p, id); ok {
-				_ = syscall.Kill(n, syscall.SIGKILL)
-			}
-		}
-		stop()
-		var failed []string
-		for _, id := range ids {
-			if read(t, st).Tasks.Get(id).State == core.Failed {
-				failed = append(failed, id)
-			}
-		}
-		if len(failed) > 0 {
-			retry, err := read(t, st).Retry(failed)
-			if err != nil {
-				t.Fatal(err)
-			}
-			appendEvents(t, st, retry...)
-		}
+	a := read(t, st).Tasks.Get("quick-a")
+	if a.Attempt != 1 {
+		t.Errorf("attempt = %d, want 1: a relaunch continues the attempt", a.Attempt)
 	}
-	checkOnePipelineAtATime(t, p)
+	out, err := os.ReadFile(p.State.Log("quick-a", 1))
+	if err != nil || !strings.Contains(string(out), "token="+coretest.Token("quick-a", 1)) {
+		t.Errorf("relaunched pipeline did not get the attempt's token: %q, %v", out, err)
+	}
 }
 
-func allDone(s *core.State, ids []string) bool {
-	for _, id := range ids {
-		if s.Tasks.Get(id).State != core.Done {
-			return false
-		}
-	}
-	return true
-}
+// A request left waiting when run stopped belongs to the killed pipeline:
+// the next run records the relaunch before any grant, so it is never granted (§4.4).
+func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
+	p, st := newProject(t, "slow")
+	requestSeq := appendEvents(t, st, coretest.Started("slow", 1), coretest.Requested("slow", "agents"))[1].Seq
+	stop := background(t, p, st)
+	waitFor(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	stop()
 
-// checkOnePipelineAtATime replays the log per task: a task is started only
-// when not running, and finishes only while running.
-func checkOnePipelineAtATime(t *testing.T, p *project.Project) {
-	t.Helper()
-	events, err := event.NewLog(p.State.Events(), p.State.EventsLock(), time.Now).Read()
-	if err != nil {
-		t.Fatal(err)
-	}
-	running := map[string]bool{}
-	for _, e := range events {
-		switch e.Type {
-		case event.TaskStarted:
-			if running[e.TaskID] {
-				t.Fatalf("event %d: %s started while running", e.Seq, e.TaskID)
-			}
-			running[e.TaskID] = true
-		case event.TaskRelaunched:
-			if !running[e.TaskID] {
-				t.Fatalf("event %d: %s relaunched while not running", e.Seq, e.TaskID)
-			}
-		case event.TaskDone, event.TaskFailed:
-			if !running[e.TaskID] {
-				t.Fatalf("event %d: %s finished while not running", e.Seq, e.TaskID)
-			}
-			running[e.TaskID] = false
-		}
+	s := read(t, st)
+	if waiting, granted := s.Queue.Outcome(requestSeq); waiting || granted {
+		t.Errorf("request after restart: waiting %v, granted %v; want dropped", waiting, granted)
 	}
 }

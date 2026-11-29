@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 	"time"
 
 	"github.com/tkuramot/siki/internal/core"
@@ -32,6 +33,8 @@ type runner struct {
 	opts      Options
 	pipelines map[string]*pipeline // running, by task ID
 	exits     chan exit
+	stopping  chan struct{}  // closed when run stops; watchers then drop exits
+	watchers  sync.WaitGroup // one per pipeline, until its exit is delivered or dropped
 }
 
 // Run runs the runloop until ctx is done, then kills its pipelines without
@@ -47,7 +50,7 @@ func Run(ctx context.Context, p *project.Project, st *store.Store, opts Options)
 	}
 	defer runLock.Release()
 
-	r := &runner{p: p, store: st, opts: opts, pipelines: map[string]*pipeline{}, exits: make(chan exit)}
+	r := &runner{p: p, store: st, opts: opts, pipelines: map[string]*pipeline{}, exits: make(chan exit), stopping: make(chan struct{})}
 	if err := r.checkPipeline(); err != nil {
 		return err
 	}
@@ -143,7 +146,15 @@ func (r *runner) start(ctx context.Context, taskID string, attempt int, token st
 		return r.recordExit(ctx, exit{taskID: taskID, attempt: attempt})
 	}
 	r.pipelines[taskID] = pl
-	go func() { r.exits <- pl.wait() }()
+	r.watchers.Add(1)
+	go func() {
+		defer r.watchers.Done()
+		ex := pl.wait()
+		select {
+		case r.exits <- ex:
+		case <-r.stopping:
+		}
+	}()
 	return nil
 }
 
@@ -162,14 +173,14 @@ func (r *runner) recordExit(ctx context.Context, ex exit) error {
 }
 
 // stop kills every pipeline and waits for each to exit, without recording
-// the exits. Every goroutine started by start has ended when it returns.
+// the exits. Every watcher started by start has ended when it returns.
 func (r *runner) stop() {
-	for _, pl := range r.pipelines {
+	close(r.stopping)
+	for id, pl := range r.pipelines {
 		pl.kill()
+		r.forget(id)
 	}
-	for len(r.pipelines) > 0 {
-		r.forget((<-r.exits).taskID)
-	}
+	r.watchers.Wait()
 }
 
 func (r *runner) logf(format string, args ...any) {
