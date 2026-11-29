@@ -31,6 +31,7 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 - Distributed execution. One machine; projects are independent of each other.
 - Implementing agents, review, or VCS operations. Reference adapters live in `contrib/`.
 - A web UI.
+- Windows. siki targets Unix (macOS, Linux).
 - Protection from the pipelines it runs. They run as the same user and can append to the event log directly, so no check could stop a misbehaving agent. The attempt token (§6.1) prevents mistakes, such as a leftover process writing to the next attempt, not misuse.
 - Tracking a pipeline's descendants. siki stops only the pipeline process itself; what the pipeline starts is the pipeline's to clean up (D18).
 - Preventing processes of an earlier attempt from running. They may keep running; their writes are rejected (D20), and their side effects are covered by the pipeline's idempotency.
@@ -315,7 +316,7 @@ siki observes only its own children: a pipeline is alive while run is waiting fo
 
 **Starting.** To start an attempt, run generates its token, records `task.started` (or `task.relaunched` with the existing token), and only then spawns the pipeline. If the spawn fails, it records `task.failed`. A crash of run between the append and the spawn leaves an `active` task with no pipeline, which the next run relaunches. Before its first start, run checks that `pipeline[0]` exists and is executable (looked up in `PATH` if it contains no `/`) and refuses to start otherwise, so a typo does not fail every startable task.
 
-**Process group.** Each pipeline runs in its own process group (`Setpgid`; `CREATE_NEW_PROCESS_GROUP` on Windows). This only shields pipelines from signals meant for run: Ctrl-C, or closing the terminal run is in, signals the terminal's foreground process group. Without the shield, pipelines would die from the same signal and their exits could be recorded as `failed` before run notices it is stopping. run still kills only the pipeline process, never the group.
+**Process group.** Each pipeline runs in its own process group (`Setpgid`). This only shields pipelines from signals meant for run: Ctrl-C, or closing the terminal run is in, signals the terminal's foreground process group. Without the shield, pipelines would die from the same signal and their exits could be recorded as `failed` before run notices it is stopping. run still kills only the pipeline process, never the group.
 
 **Stopping run.** On Ctrl-C or a termination signal, run marks itself stopping and kills its pipelines; their exits are not recorded and their tasks stay `active`. The agents doing the work usually run in tmux windows, outside the pipeline's processes, so they keep running, and the relaunched pipeline reattaches to them. Descendants of a killed pipeline, such as a `sleep` or a blocked `siki resource acquire`, may keep running; they do no harm, and the relaunch drops the latter's request (§4.4).
 
@@ -548,7 +549,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 ### D18. Minimal dependence on OS process semantics
 - **Context:** Process groups, signals, process-ID reuse rules, and Linux-only facilities (subreaper, cgroups, parent-death signals) differ between systems, are hard to test, and still miss the processes that matter most: agents under tmux belong to the tmux server, outside any group siki could signal.
 - **Decision:** siki relies on four things only: starting a child process in a new process group and collecting its exit code, killing it, and file locks held by siki's own processes (`run.lock`, the append lock). Liveness is run waiting for its own child; commands are argument lists, not shell strings.
-- **The new process group** is used only to keep terminal signals (Ctrl-C, hang-up) away from pipelines, so that stopping run never races their exits (§6.2). It is one flag at spawn on every OS. siki never signals the group.
+- **The new process group** is used only to keep terminal signals (Ctrl-C, hang-up) away from pipelines, so that stopping run never races their exits (§6.2). It is one flag at spawn. siki never signals the group.
 - **Rejected:** Killing process groups, SIGTERM-based shutdown, identifying orphans by process ID, start time, and boot time, and inherited locks as a liveness signal (D20).
 - **Consequence:** siki does not track or stop a pipeline's descendants (non-goal), and cannot see an orphan after a crash of run (§6.2, §12).
 
