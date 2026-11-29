@@ -180,11 +180,11 @@ func (t *Task) Retry() ([]event.Event, error) {
 	return []event.Event{event.New(event.TaskRetried, t.ID, nil)}, nil
 }
 
-// Exited returns run's decision for the exit of the task's pipeline: done on
+// DecideExit returns run's decision for the exit of the task's pipeline: done on
 // exit code 0, failed otherwise. exitCode is nil when the pipeline was killed
 // or could not be started. An exit of an attempt that is not the active one
 // changes nothing, so a done task stays done (§9.6).
-func (t *Task) Exited(attempt int, exitCode *int) []event.Event {
+func (t *Task) DecideExit(attempt int, exitCode *int) []event.Event {
 	if t.State != Active || t.Attempt != attempt {
 		return nil
 	}
@@ -214,7 +214,7 @@ func (t *Task) reset() {
 	t.State, t.Token, t.Milestones = Pending, "", nil
 }
 
-func (t *Task) grant(resources []string, since time.Time) {
+func (t *Task) addHoldings(resources []string, since time.Time) {
 	for _, r := range resources {
 		if !t.Holds(r) {
 			t.Holdings = append(t.Holdings, Holding{TaskID: t.ID, Resource: r, Attempt: t.Attempt, Since: since})
@@ -222,11 +222,11 @@ func (t *Task) grant(resources []string, since time.Time) {
 	}
 }
 
-func (t *Task) release(resources []string) {
+func (t *Task) dropHoldings(resources []string) {
 	t.Holdings = slices.DeleteFunc(t.Holdings, func(h Holding) bool { return slices.Contains(resources, h.Resource) })
 }
 
-func (t *Task) setOutputs(outputs map[string]string) {
+func (t *Task) mergeOutputs(outputs map[string]string) {
 	for k, v := range outputs {
 		t.Outputs[k] = v
 	}

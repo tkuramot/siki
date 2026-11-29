@@ -67,7 +67,7 @@ func TestTaskReachMilestone(t *testing.T) {
 }
 
 // Guarantee 3: acquisition in declaration order prevents deadlock (§4.4).
-func TestTaskRequest(t *testing.T) {
+func TestAcquire(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "open-prs", Capacity: 2}, config.Resource{Name: "staging", Capacity: 1})
 	tests := []struct {
 		name    string
@@ -160,7 +160,7 @@ func TestTaskRetry(t *testing.T) {
 }
 
 // Guarantee 6: a done task never changes state.
-func TestTaskExited(t *testing.T) {
+func TestTaskDecideExit(t *testing.T) {
 	zero, one := 0, 1
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 2), coretest.Done("c"))
 	tests := []struct {
@@ -178,9 +178,9 @@ func TestTaskExited(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := coretest.Decided(s.Tasks.Get(tt.taskID).Exited(tt.attempt, tt.exitCode))
+			got := coretest.Decided(s.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode))
 			if !slices.Equal(got, tt.want) {
-				t.Errorf("Exited = %v, want %v", got, tt.want)
+				t.Errorf("DecideExit = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -189,7 +189,7 @@ func TestTaskExited(t *testing.T) {
 // A task holding A that requests C and B concurrently could, once C is
 // granted, wait for B while another task holds B and waits for C. Allowing
 // one waiting request per task rules this out (§4.4, §9.3).
-func TestTaskRequestPreventsConcurrentWaitCycle(t *testing.T) {
+func TestAcquirePreventsConcurrentWaitCycle(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
 	if _, err := s.Acquire(c, s.Tasks.Get("t"), coretest.Token("t", 1), []string{"b"}); err == nil {

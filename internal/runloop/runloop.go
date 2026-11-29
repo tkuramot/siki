@@ -90,7 +90,7 @@ func (r *runner) relaunch(ctx context.Context) error {
 	var s *core.State
 	relaunched, err := r.store.Update(ctx, func(st *core.State) ([]event.Event, error) {
 		s = st
-		return st.Relaunches(), nil
+		return st.DecideRelaunches(), nil
 	})
 	if err != nil {
 		return err
@@ -162,7 +162,7 @@ func (r *runner) start(ctx context.Context, taskID string, attempt int, token st
 func (r *runner) recordExit(ctx context.Context, ex exit) error {
 	decisions, err := r.store.Update(ctx, func(s *core.State) ([]event.Event, error) {
 		if t := s.Tasks.Get(ex.taskID); t != nil {
-			return t.Exited(ex.attempt, ex.exitCode), nil
+			return t.DecideExit(ex.attempt, ex.exitCode), nil
 		}
 		return nil, nil
 	})

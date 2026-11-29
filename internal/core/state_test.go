@@ -253,10 +253,10 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 
 // Guarantee 2: on start, run relaunches every active task and starts nothing
 // beside it.
-func TestRelaunches(t *testing.T) {
+func TestDecideRelaunches(t *testing.T) {
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Done("b"))
-	if got := coretest.Decided(s.Relaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
-		t.Errorf("Relaunches = %v", got)
+	if got := coretest.Decided(s.DecideRelaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
+		t.Errorf("DecideRelaunches = %v", got)
 	}
 }
 
@@ -275,13 +275,13 @@ func TestBlockers(t *testing.T) {
 	}
 }
 
-func TestStateWaitingFor(t *testing.T) {
+func TestStateWaits(t *testing.T) {
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Requested("a", "agents"))
-	if got := s.WaitingFor(coretest.Config(1), s.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
-		t.Errorf("WaitingFor(active a) = %v", got)
+	if got := s.Waits(coretest.Config(1), s.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
+		t.Errorf("Waits(active a) = %v", got)
 	}
-	if got := s.WaitingFor(coretest.Config(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDone, TaskID: "a"}}) {
-		t.Errorf("WaitingFor(pending b) = %v", got)
+	if got := s.Waits(coretest.Config(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDone, TaskID: "a"}}) {
+		t.Errorf("Waits(pending b) = %v", got)
 	}
 }
 

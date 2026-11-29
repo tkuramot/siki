@@ -44,8 +44,8 @@ func (ts *Tasks) Holders(resource string) []Holding {
 	return hs
 }
 
-// Blockers returns the dependencies of t that are not satisfied (§4.3).
-func (ts *Tasks) Blockers(cfg *config.Config, t *Task) []Wait {
+// UnmetDeps returns the dependencies of t that are not satisfied (§4.3).
+func (ts *Tasks) UnmetDeps(cfg *config.Config, t *Task) []Wait {
 	var waits []Wait
 	for _, d := range t.Deps {
 		if w, ok := ts.DepWait(cfg, d); ok {
@@ -93,9 +93,9 @@ func (ts *Tasks) speculationDepth(id string, memo map[string]int) int {
 	return longest + 1
 }
 
-// Changes checks p against the tasks as they are and returns what applying
+// Diff checks p against the tasks as they are and returns what applying
 // it changes (§4.6). p must already satisfy plan.Validate.
-func (ts *Tasks) Changes(p plan.Plan, opts ApplyOptions) ([]Change, error) {
+func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 	inPlan := make(map[string]bool, len(p.Tasks))
 	for _, pt := range p.Tasks {
 		inPlan[pt.ID] = true

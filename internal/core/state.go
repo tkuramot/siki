@@ -45,12 +45,12 @@ func (s *State) Blockers(cfg *config.Config, t *Task) []Wait {
 	if s.Paused {
 		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return append(waits, s.Tasks.Blockers(cfg, t)...)
+	return append(waits, s.Tasks.UnmetDeps(cfg, t)...)
 }
 
-// WaitingFor returns what a task waits for: its blockers while pending in
+// Waits returns what a task waits for: its blockers while pending in
 // the plan, its resource requests while active.
-func (s *State) WaitingFor(cfg *config.Config, t *Task) []Wait {
+func (s *State) Waits(cfg *config.Config, t *Task) []Wait {
 	switch {
 	case t.State == Pending && t.InPlan:
 		return s.Blockers(cfg, t)
@@ -62,10 +62,10 @@ func (s *State) WaitingFor(cfg *config.Config, t *Task) []Wait {
 	return nil
 }
 
-// Relaunches returns a task.relaunched for every active task. run appends
+// DecideRelaunches returns a task.relaunched for every active task. run appends
 // them on start, before any grant, so that no request of a killed pipeline
 // is granted (§6.2).
-func (s *State) Relaunches() []event.Event {
+func (s *State) DecideRelaunches() []event.Event {
 	var decisions []event.Event
 	for _, t := range s.Tasks.All() {
 		if t.State == Active {
@@ -81,7 +81,7 @@ func (s *State) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, 
 	if opts.Base != nil && *opts.Base != s.PlanSeq {
 		return nil, nil, fmt.Errorf("the plan changed since --base %d (now %d); re-read it and apply again", *opts.Base, s.PlanSeq)
 	}
-	changes, err := s.Tasks.Changes(p, opts)
+	changes, err := s.Tasks.Diff(p, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -113,14 +113,14 @@ func (s *State) Retry(ids []string) ([]event.Event, error) {
 func Reduce(events []event.Event) (*State, error) {
 	s := &State{}
 	for _, e := range events {
-		if err := s.apply(e); err != nil {
+		if err := s.reduce(e); err != nil {
 			return nil, err
 		}
 	}
 	return s, nil
 }
 
-func (s *State) apply(e event.Event) error {
+func (s *State) reduce(e event.Event) error {
 	switch e.Type {
 	case event.PlanApplied:
 		var d event.PlanData
@@ -171,7 +171,7 @@ func (s *State) apply(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		t.setOutputs(d.Outputs)
+		t.mergeOutputs(d.Outputs)
 	case event.MilestoneReached:
 		var d event.MilestoneData
 		if err := e.Decode(&d); err != nil {
@@ -196,13 +196,13 @@ func (s *State) apply(e event.Event) error {
 			return err
 		}
 		s.Queue.settle(d.RequestSeq, true)
-		t.grant(d.Resources, e.Time)
+		t.addHoldings(d.Resources, e.Time)
 	case event.ResourceReleased:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		t.release(d.Resources)
+		t.dropHoldings(d.Resources)
 	}
 	return nil
 }

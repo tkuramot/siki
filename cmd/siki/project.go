@@ -169,7 +169,7 @@ func (a *app) projectStatus(_ context.Context, cmd *cli.Command) error {
 		if !t.InPlan {
 			state += " (history)"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, state, orDash(t.Milestones), joinWaits(s.WaitingFor(p.Config, t)))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, state, orDash(t.Milestones), joinWaits(s.Waits(p.Config, t)))
 	}
 	return w.Flush()
 }
