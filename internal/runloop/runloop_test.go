@@ -218,7 +218,7 @@ func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
 	stop()
 
 	s := read(t, st)
-	if waiting, granted := s.Queue.Outcome(requestSeq); waiting || granted {
+	if waiting, granted := s.Outcome(requestSeq); waiting || granted {
 		t.Errorf("request after restart: waiting %v, granted %v; want dropped", waiting, granted)
 	}
 }

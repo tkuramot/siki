@@ -32,12 +32,12 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 	for range 500 {
 		var done bool
 		_, err := st.Update(context.Background(), func(s *core.State) ([]event.Event, error) {
-			reqs := s.Queue.All()
-			if len(reqs) == 0 {
+			r := firstWaiting(s)
+			if r == nil {
 				return nil, nil
 			}
 			done = true
-			return []event.Event{settle(reqs[0])}, nil
+			return []event.Event{settle(*r)}, nil
 		})
 		if err != nil {
 			t.Error(err)
@@ -49,6 +49,16 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Error("no request appeared")
+}
+
+// firstWaiting returns the waiting request of the first task that has one, or nil.
+func firstWaiting(s *core.State) *core.Request {
+	for _, t := range s.Tasks.All() {
+		if t.Waiting != nil {
+			return t.Waiting
+		}
+	}
+	return nil
 }
 
 func grant(r core.Request) event.Event { return coretest.Granted(r.TaskID, r.Seq, r.Resources...) }
@@ -113,7 +123,7 @@ func TestResourceAcquireInterrupted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reqs := s.Queue.All(); len(reqs) != 0 {
-		t.Errorf("requests still waiting after an interrupt: %v", reqs)
+	if r := firstWaiting(s); r != nil {
+		t.Errorf("request still waiting after an interrupt: %+v", *r)
 	}
 }

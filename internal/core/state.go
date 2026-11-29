@@ -1,10 +1,9 @@
 // Package core holds siki's scheduling rules, free of I/O, clocks, and
-// randomness. Reduce replays the event log into a State, made of Tasks and a
-// Queue. Each rule lives with what it is about: a Task validates the writes
-// for itself, Tasks checks dependencies and new plans, the Queue tracks
-// resource requests, and State holds the rules that span them, such as which
-// requests to grant, and combines them into run's decisions. Each returns the
-// events to append.
+// randomness. Reduce replays the event log into a State, made of Tasks. Each
+// rule lives with what it is about: a Task validates the writes for itself,
+// including its resource requests; Tasks checks dependencies and new plans and
+// grants requests in priority order; and State adds the project-wide parts and
+// combines them into run's decisions. Each returns the events to append.
 package core
 
 import (
@@ -22,7 +21,7 @@ type State struct {
 	Paused  bool
 	PlanSeq int64 // seq of the last plan.applied (§4.6)
 	Tasks   Tasks
-	Queue   Queue
+	granted map[int64]bool // seqs of the resource requests that were granted
 }
 
 // Decide returns the decisions run appends for the current state: a start
@@ -36,7 +35,7 @@ func (s *State) Decide(cfg *config.Config, newToken func() string) []event.Event
 			decisions = append(decisions, e)
 		}
 	}
-	return append(decisions, s.decideGrants(cfg)...)
+	return append(decisions, s.Tasks.decideGrants(cfg)...)
 }
 
 // Blockers returns why a pending task cannot start yet; none means it can (§9.4).
@@ -55,8 +54,8 @@ func (s *State) Waits(cfg *config.Config, t *Task) []Wait {
 	case t.State == Pending && t.InPlan:
 		return s.Blockers(cfg, t)
 	case t.State == Active:
-		if r, ok := s.Queue.TaskRequest(t.ID); ok {
-			return []Wait{{Kind: WaitResource, Resources: r.Resources}}
+		if t.Waiting != nil {
+			return []Wait{{Kind: WaitResource, Resources: t.Waiting.Resources}}
 		}
 	}
 	return nil
@@ -151,10 +150,9 @@ func (s *State) reduce(e event.Event) error {
 		}
 		t.begin(d.Attempt, d.Token)
 	case event.TaskRelaunched:
-		s.Queue.dropTask(t.ID)
+		t.relaunch()
 	case event.TaskDone:
 		t.finish(Done, nil)
-		s.Queue.dropTask(t.ID)
 	case event.TaskFailed:
 		var d event.FailedData
 		if len(e.Data) > 0 {
@@ -163,7 +161,6 @@ func (s *State) reduce(e event.Event) error {
 			}
 		}
 		t.finish(Failed, d.ExitCode)
-		s.Queue.dropTask(t.ID)
 	case event.TaskRetried:
 		t.reset()
 	case event.OutputsSet:
@@ -183,20 +180,24 @@ func (s *State) reduce(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		s.Queue.add(Request{Seq: e.Seq, TaskID: t.ID, Attempt: t.Attempt, Resources: d.Resources, Since: e.Time})
+		t.Waiting = &Request{Seq: e.Seq, TaskID: t.ID, Attempt: t.Attempt, Resources: d.Resources, Since: e.Time}
 	case event.ResourceWithdrawn:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		s.Queue.settle(d.RequestSeq, false)
+		t.settle(d.RequestSeq)
 	case event.ResourceGranted:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		s.Queue.settle(d.RequestSeq, true)
+		t.settle(d.RequestSeq)
 		t.addHoldings(d.Resources, e.Time)
+		if s.granted == nil {
+			s.granted = map[int64]bool{}
+		}
+		s.granted[d.RequestSeq] = true
 	case event.ResourceReleased:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {

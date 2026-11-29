@@ -28,8 +28,7 @@ const (
 // Task is one task as replayed from the log. Its methods hold the rules
 // decided by this task alone: validating the writes of its pipeline, a
 // retry, and run's decision on its pipeline's exit. Each returns the events
-// to append. Acquiring a resource also depends on the Queue, so State.Acquire
-// is its entry point.
+// to append.
 type Task struct {
 	ID         string
 	Title      string
@@ -42,6 +41,7 @@ type Task struct {
 	Outputs    map[string]string
 	Milestones []string  // reached in the current attempt
 	Holdings   []Holding // resources held, in grant order
+	Waiting    *Request  // the request of the current pipeline not granted yet; one at most (§4.4)
 	ExitCode   *int      // of the last failed attempt, if it had one
 }
 
@@ -117,12 +117,11 @@ func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]ev
 	return t.fact(event.MilestoneReached, event.MilestoneData{Milestone: milestone}), nil
 }
 
-// acquire validates siki resource acquire; waiting is the task's request
-// still waiting, if any. Resources the task already holds are left out; when
-// that leaves nothing, it appends nothing. New resources must all be declared
-// after every held one, and only one request may wait at a time, which
-// together rule out deadlock (§4.4).
-func (t *Task) acquire(cfg *config.Config, token string, resources []string, waiting *Request) ([]event.Event, error) {
+// Acquire validates siki resource acquire. Resources the task already holds
+// are left out; when that leaves nothing, it appends nothing. New resources
+// must all be declared after every held one, and only one request may wait at
+// a time, which together rule out deadlock (§4.4).
+func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
@@ -133,9 +132,9 @@ func (t *Task) acquire(cfg *config.Config, token string, resources []string, wai
 	if len(need) == 0 {
 		return nil, nil
 	}
-	if waiting != nil {
+	if t.Waiting != nil {
 		return nil, fmt.Errorf("task %s (attempt %d) already waits for %s; acquire one request at a time (§4.4)",
-			t.ID, t.Attempt, strings.Join(waiting.Resources, ", "))
+			t.ID, t.Attempt, strings.Join(t.Waiting.Resources, ", "))
 	}
 	for _, h := range t.Holdings {
 		for _, r := range need {
@@ -201,12 +200,23 @@ var ErrNotFound = errors.New("no such task")
 
 func (t *Task) begin(attempt int, token string) {
 	t.State, t.Attempt, t.Token = Active, attempt, token
-	t.Milestones, t.Holdings, t.ExitCode = nil, nil, nil
+	t.Milestones, t.Holdings, t.Waiting, t.ExitCode = nil, nil, nil, nil
 }
+
+// relaunch drops the waiting request, which belonged to the killed
+// pipeline; holdings belong to the task and stay (§4.4).
+func (t *Task) relaunch() { t.Waiting = nil }
 
 func (t *Task) finish(state TaskState, exitCode *int) {
 	t.State, t.ExitCode = state, exitCode
-	t.Holdings = nil
+	t.Holdings, t.Waiting = nil, nil
+}
+
+// settle drops the waiting request appended at seq, once granted or withdrawn.
+func (t *Task) settle(seq int64) {
+	if t.Waiting != nil && t.Waiting.Seq == seq {
+		t.Waiting = nil
+	}
 }
 
 // reset returns the task to pending. Outputs persist; milestones belong to the attempt (§4.3).

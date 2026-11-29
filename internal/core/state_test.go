@@ -110,24 +110,24 @@ func TestStateRetry(t *testing.T) {
 	}
 }
 
-func TestStateHoldersAndRequests(t *testing.T) {
+func TestTasksHoldersAndWaiters(t *testing.T) {
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 1),
 		coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("c", "agents"), coretest.Requested("b", "agents"))
 	if got := s.Tasks.Holders("agents"); len(got) != 1 || got[0].TaskID != "a" || got[0].Attempt != 1 {
 		t.Errorf("Holders = %+v", got)
 	}
 	var waiters []string
-	for _, r := range s.Waiters("agents") {
+	for _, r := range s.Tasks.Waiters("agents") {
 		waiters = append(waiters, r.TaskID)
 	}
 	if !slices.Equal(waiters, []string{"b", "c"}) {
 		t.Errorf("Waiters = %v, want plan order", waiters)
 	}
-	if got, ok := s.Queue.TaskRequest("c"); !ok || got.Seq != 7 {
-		t.Errorf("TaskRequest(c) = %+v, %v", got, ok)
+	if got := s.Tasks.Get("c").Waiting; got == nil || got.Seq != 7 {
+		t.Errorf("c.Waiting = %+v", got)
 	}
-	if got, ok := s.Queue.TaskRequest("a"); ok {
-		t.Errorf("TaskRequest(a) = %+v, want none", got)
+	if got := s.Tasks.Get("a").Waiting; got != nil {
+		t.Errorf("a.Waiting = %+v, want none", got)
 	}
 }
 

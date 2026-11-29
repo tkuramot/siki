@@ -96,7 +96,7 @@ func TestAwaitGrantInterruptedWithdraws(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if waiting, _ := st.Queue.Outcome(seq); waiting {
+	if waiting, _ := st.Outcome(seq); waiting {
 		t.Error("request still waiting after an interrupted AwaitGrant")
 	}
 }

@@ -67,7 +67,7 @@ func TestTaskReachMilestone(t *testing.T) {
 }
 
 // Guarantee 3: acquisition in declaration order prevents deadlock (§4.4).
-func TestAcquire(t *testing.T) {
+func TestTaskAcquire(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "open-prs", Capacity: 2}, config.Resource{Name: "staging", Capacity: 1})
 	tests := []struct {
 		name    string
@@ -95,7 +95,7 @@ func TestAcquire(t *testing.T) {
 				events = append(events, coretest.Requested("a", tt.waiting...))
 			}
 			s, _ := coretest.Replay(t, events...)
-			got, err := s.Acquire(c, s.Tasks.Get("a"), coretest.Token("a", 1), tt.request)
+			got, err := s.Tasks.Get("a").Acquire(c, coretest.Token("a", 1), tt.request)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -189,10 +189,10 @@ func TestTaskDecideExit(t *testing.T) {
 // A task holding A that requests C and B concurrently could, once C is
 // granted, wait for B while another task holds B and waits for C. Allowing
 // one waiting request per task rules this out (§4.4, §9.3).
-func TestAcquirePreventsConcurrentWaitCycle(t *testing.T) {
+func TestTaskAcquirePreventsConcurrentWaitCycle(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
 	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
-	if _, err := s.Acquire(c, s.Tasks.Get("t"), coretest.Token("t", 1), []string{"b"}); err == nil {
+	if _, err := s.Tasks.Get("t").Acquire(c, coretest.Token("t", 1), []string{"b"}); err == nil {
 		t.Error("second concurrent request accepted")
 	}
 }

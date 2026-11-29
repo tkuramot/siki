@@ -58,7 +58,7 @@ func (s *Store) AwaitGrant(ctx context.Context, seq int64, poll time.Duration) (
 		if err != nil {
 			return false, err
 		}
-		if waiting, granted := st.Queue.Outcome(seq); !waiting {
+		if waiting, granted := st.Outcome(seq); !waiting {
 			return granted, nil
 		}
 		select {
@@ -76,8 +76,8 @@ func (s *Store) withdraw(seq int64, cause error) (granted bool, err error) {
 	defer cancel()
 	var outcome bool
 	_, err = s.Update(ctx, func(st *core.State) ([]event.Event, error) {
-		_, outcome = st.Queue.Outcome(seq)
-		return st.Queue.Withdraw(seq), nil
+		_, outcome = st.Outcome(seq)
+		return st.Withdraw(seq), nil
 	})
 	if err != nil {
 		return false, fmt.Errorf("withdraw request %d: %w", seq, err)
