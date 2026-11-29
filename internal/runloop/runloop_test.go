@@ -40,7 +40,7 @@ func newProject(t *testing.T, taskIDs ...string) (*project.Project, *store.Store
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := store.Open(p.State, time.Now)
+	st := store.Open(p.StateDir, time.Now)
 	var tasks []plan.Task
 	for _, id := range taskIDs {
 		tasks = append(tasks, coretest.Task(id))
@@ -109,7 +109,7 @@ func stateIs(id string, want core.TaskState) func(*core.State) bool {
 
 func pid(t *testing.T, p *project.Project, taskID string) (int, bool) {
 	t.Helper()
-	data, err := os.ReadFile(p.State.PID(taskID))
+	data, err := os.ReadFile(p.StateDir.PIDFile(taskID))
 	if err != nil {
 		return 0, false
 	}
@@ -171,7 +171,7 @@ func TestRunRefuses(t *testing.T) {
 		p, st := newProject(t)
 		stop := background(t, p, st)
 		defer stop()
-		waitFor(t, st, "run.lock", func(*core.State) bool { _, err := os.Stat(p.State.RunLock()); return err == nil })
+		waitFor(t, st, "run.lock", func(*core.State) bool { _, err := os.Stat(p.StateDir.RunLockFile()); return err == nil })
 		if err := Run(context.Background(), p, st, Options{PollInterval: time.Second}); err == nil {
 			t.Error("second Run succeeded")
 		}
@@ -202,7 +202,7 @@ func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
 	if a.Attempt != 1 {
 		t.Errorf("attempt = %d, want 1: a relaunch continues the attempt", a.Attempt)
 	}
-	out, err := os.ReadFile(p.State.AttemptLog("quick-a", 1))
+	out, err := os.ReadFile(p.StateDir.AttemptLogFile("quick-a", 1))
 	if err != nil || !strings.Contains(string(out), "token="+coretest.Token("quick-a", 1)) {
 		t.Errorf("relaunched pipeline did not get the attempt's token: %q, %v", out, err)
 	}

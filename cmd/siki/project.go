@@ -30,7 +30,7 @@ func (a *app) projectInit(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.stdout, "project %s: %s (state in %s)\n", p.Config.Name, p.ConfigPath, p.State)
+	fmt.Fprintf(a.stdout, "project %s: %s (state in %s)\n", p.Config.Name, p.ConfigPath, p.StateDir)
 	return nil
 }
 

@@ -43,7 +43,7 @@ func TestSpawn(t *testing.T) {
 	if ex.exitCode == nil || *ex.exitCode != 0 {
 		t.Errorf("exit = %v, want 0", ex.exitCode)
 	}
-	out, err := os.ReadFile(p.State.AttemptLog("ok", 2))
+	out, err := os.ReadFile(p.StateDir.AttemptLogFile("ok", 2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,11 +52,11 @@ func TestSpawn(t *testing.T) {
 	if !strings.Contains(string(out), want) {
 		t.Errorf("pipeline output = %q, want %q", out, want)
 	}
-	if _, err := os.Stat(p.State.PID("ok")); err != nil {
+	if _, err := os.Stat(p.StateDir.PIDFile("ok")); err != nil {
 		t.Errorf("pid file: %v", err)
 	}
 	r.forget("ok")
-	if _, err := os.Stat(p.State.PID("ok")); !os.IsNotExist(err) {
+	if _, err := os.Stat(p.StateDir.PIDFile("ok")); !os.IsNotExist(err) {
 		t.Errorf("pid file after forget: %v", err)
 	}
 }

@@ -67,12 +67,12 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintf(w, "exit code:  %d\n", *t.ExitCode)
 	}
 	if t.State == core.Active {
-		if pid, err := os.ReadFile(p.State.PID(t.ID)); err == nil {
+		if pid, err := os.ReadFile(p.StateDir.PIDFile(t.ID)); err == nil {
 			fmt.Fprintf(w, "pid:        %s\n", strings.TrimSpace(string(pid)))
 		}
 	}
 	if t.Attempt > 0 {
-		fmt.Fprintf(w, "log:        %s\n", p.State.AttemptLog(t.ID, t.Attempt))
+		fmt.Fprintf(w, "log:        %s\n", p.StateDir.AttemptLogFile(t.ID, t.Attempt))
 	}
 	fmt.Fprintln(w, "deps:")
 	for _, d := range t.Deps {

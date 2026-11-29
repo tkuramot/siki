@@ -24,7 +24,7 @@ type Store struct {
 
 // Open returns the store in dir. now stamps appended events.
 func Open(dir project.StateDir, now func() time.Time) *Store {
-	return &Store{log: event.NewLog(dir.Events(), dir.EventsLock(), now)}
+	return &Store{log: event.NewLog(dir.EventsFile(), dir.EventsLockFile(), now)}
 }
 
 // Read replays the log without taking the append lock, for reads.

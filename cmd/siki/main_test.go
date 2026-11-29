@@ -66,7 +66,7 @@ func startTask(t *testing.T, dir, id string) {
 		t.Fatal(err)
 	}
 	var token string
-	_, err = store.Open(p.State, time.Now).Update(context.Background(), func(s *core.State) ([]event.Event, error) {
+	_, err = store.Open(p.StateDir, time.Now).Update(context.Background(), func(s *core.State) ([]event.Event, error) {
 		attempt := s.Tasks.Get(id).Attempt + 1
 		token = coretest.Token(id, attempt)
 		return []event.Event{coretest.Started(id, attempt)}, nil

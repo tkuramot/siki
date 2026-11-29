@@ -22,7 +22,7 @@ func openStore(t *testing.T, dir string) (*project.Project, *store.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return p, store.Open(p.State, time.Now)
+	return p, store.Open(p.StateDir, time.Now)
 }
 
 // settleOnce plays run's part for the first waiting request: it appends the

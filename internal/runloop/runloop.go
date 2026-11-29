@@ -41,7 +41,7 @@ type runner struct {
 // recording their exits, so their tasks stay active and are relaunched by the
 // next run (§6.2).
 func Run(ctx context.Context, p *project.Project, st *store.Store, opts Options) error {
-	runLock, err := lock.TryAcquire(p.State.RunLock())
+	runLock, err := lock.TryAcquire(p.StateDir.RunLockFile())
 	if err != nil {
 		return err
 	}

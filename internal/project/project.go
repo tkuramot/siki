@@ -21,7 +21,7 @@ const ConfigFile = "siki.yaml"
 type Project struct {
 	Config     *config.Config
 	ConfigPath string // absolute path of siki.yaml
-	State      StateDir
+	StateDir   StateDir
 }
 
 // Dir is the directory of siki.yaml, where pipelines run.
@@ -52,7 +52,7 @@ func Resolve(projectName, cwd, stateHome string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	recorded, err := p.State.configPath()
+	recorded, err := p.StateDir.recordedConfig()
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func locate(projectName, cwd, stateHome string) (string, error) {
 	if !name.Valid(projectName) {
 		return "", fmt.Errorf("project name %q must match [a-z0-9-]+", projectName)
 	}
-	path, err := StateDir(filepath.Join(stateHome, projectName)).configPath()
+	path, err := StateDir(filepath.Join(stateHome, projectName)).recordedConfig()
 	if err != nil {
 		return "", err
 	}
@@ -98,14 +98,14 @@ func Init(dir, stateHome string, force bool) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	recorded, err := p.State.configPath()
+	recorded, err := p.StateDir.recordedConfig()
 	if err != nil {
 		return nil, err
 	}
 	if recorded != "" && recorded != p.ConfigPath && !force {
 		return nil, p.errBelongsElsewhere(recorded)
 	}
-	if err := p.State.create(p.ConfigPath); err != nil {
+	if err := p.StateDir.create(p.ConfigPath); err != nil {
 		return nil, fmt.Errorf("project %s: %w", p.Config.Name, err)
 	}
 	return p, nil
@@ -123,7 +123,7 @@ func load(configPath, stateHome string) (*Project, error) {
 	return &Project{
 		Config:     cfg,
 		ConfigPath: configPath,
-		State:      StateDir(filepath.Join(stateHome, cfg.Name)),
+		StateDir:   StateDir(filepath.Join(stateHome, cfg.Name)),
 	}, nil
 }
 

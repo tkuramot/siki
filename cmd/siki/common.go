@@ -34,7 +34,7 @@ func (a *app) open(cmd *cli.Command) (*project.Project, *store.Store, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return p, store.Open(p.State, a.now), nil
+	return p, store.Open(p.StateDir, a.now), nil
 }
 
 // resolveTask resolves a task argument; "." means $SIKI_TASK (§6.3).
