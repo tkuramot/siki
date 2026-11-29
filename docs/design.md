@@ -118,6 +118,8 @@ Keys of `vars` and `outputs` match `[a-z0-9_][a-z0-9_-]*`; values are strings. S
 
 No name or key starts with `-`, so that the CLI never reads one as a flag (§7).
 
+YAML is a superset of JSON, so a planner may write the plan as JSON instead: `{"tasks": [{"id": "a", "deps": ["b"]}]}`.
+
 The plan does not mention resources. To keep two tasks from running at the same time, make one depend on the other (D5).
 
 ### 4.2 States

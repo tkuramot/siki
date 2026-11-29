@@ -24,6 +24,7 @@ tasks:
       - {task_id: b, milestone: ready}
 `},
 		{name: "dependency outside the plan", yaml: "tasks: [{id: a, deps: [done-elsewhere]}]"},
+		{name: "JSON", yaml: `{"tasks": [{"id": "a"}, {"id": "b", "deps": ["a", {"task_id": "a", "milestone": "ready"}], "vars": {"repo": "backend"}}]}`},
 		{name: "second document", yaml: "tasks: [{id: a}]\n---\ntasks: [{id: b}]", wantErr: true},
 		{name: "unknown task key", yaml: "tasks: [{id: a, holds: [x]}]", wantErr: true},
 		{name: "unknown dependency key", yaml: "tasks: [{id: a}, {id: b, deps: [{task: a}]}]", wantErr: true},
