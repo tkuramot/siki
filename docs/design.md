@@ -619,10 +619,13 @@ v1 commits to these rules so that later versions can add features without breaki
 ```
 cmd/siki/            # CLI entry point
 internal/event/      # event types, jsonl read/write
-internal/core/       # Reduce / Decide (pure)
-internal/plan/       # plan parsing, diff, validation, cycle detection
+internal/core/       # Reduce / Decide, write validation, plan diff against state (pure)
+internal/store/      # state as the replayed log; validate-then-append under the append lock
+internal/plan/       # plan parsing, validation, cycle detection
+internal/config/     # siki.yaml parsing and validation (no I/O)
+internal/name/       # name and key patterns (§4, §8)
 internal/runloop/    # appending decisions, pipeline processes, relaunching
 internal/lock/       # file locks for run.lock and appends (the OS-specific piece)
-internal/project/    # siki.yaml, project resolution, state directory
+internal/project/    # project resolution, state directory
 contrib/             # reference adapters (shell scripts)
 ```
