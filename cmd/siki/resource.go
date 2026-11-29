@@ -23,8 +23,8 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	requested, err := st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.pipelineTask(s)
+	requested, err := st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		t, token, err := a.pipelineTask(b)
 		if err != nil {
 			return nil, err
 		}
@@ -57,8 +57,8 @@ func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.pipelineTask(s)
+	_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		t, token, err := a.pipelineTask(b)
 		if err != nil {
 			return nil, err
 		}
@@ -76,16 +76,16 @@ func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		return err
 	}
 	for _, r := range p.Config.Resources {
 		fmt.Fprintf(a.stdout, "%s (capacity %d)\n", r.Name, r.Capacity)
-		for _, h := range s.Tasks.Holders(r.Name) {
+		for _, h := range b.Tasks.Holders(r.Name) {
 			fmt.Fprintf(a.stdout, "  held by    %s (attempt %d) since %s\n", h.TaskID, h.Attempt, h.Since.Format(timeLayout))
 		}
-		for _, req := range s.Tasks.Waiters(r.Name) {
+		for _, req := range b.Tasks.Waiters(r.Name) {
 			fmt.Fprintf(a.stdout, "  waited by  %s since %s\n", req.TaskID, req.Since.Format(timeLayout))
 		}
 	}

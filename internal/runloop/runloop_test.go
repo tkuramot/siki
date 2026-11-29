@@ -59,7 +59,7 @@ func writeFile(t *testing.T, path, content string, perm os.FileMode) {
 // appendEvents appends the events and returns them with seq assigned.
 func appendEvents(t *testing.T, st *store.Store, events ...event.Event) []event.Event {
 	t.Helper()
-	added, err := st.Update(context.Background(), func(*core.State) ([]event.Event, error) { return events, nil })
+	added, err := st.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return events, nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,17 +81,17 @@ func background(t *testing.T, p *project.Project, st *store.Store) (stop func())
 	}
 }
 
-func read(t *testing.T, st *store.Store) *core.State {
+func read(t *testing.T, st *store.Store) *core.Board {
 	t.Helper()
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s
+	return b
 }
 
-// awaitState polls the state until cond holds.
-func awaitState(t *testing.T, st *store.Store, what string, cond func(*core.State) bool) {
+// awaitBoard polls the board until cond holds.
+func awaitBoard(t *testing.T, st *store.Store, what string, cond func(*core.Board) bool) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
@@ -103,8 +103,8 @@ func awaitState(t *testing.T, st *store.Store, what string, cond func(*core.Stat
 	t.Fatalf("timed out waiting for %s", what)
 }
 
-func stateIs(id string, want core.TaskState) func(*core.State) bool {
-	return func(s *core.State) bool { return s.Tasks.Get(id).State == want }
+func stateIs(id string, want core.TaskState) func(*core.Board) bool {
+	return func(b *core.Board) bool { return b.Tasks.Get(id).State == want }
 }
 
 func pid(t *testing.T, p *project.Project, taskID string) (int, bool) {
@@ -120,8 +120,8 @@ func pid(t *testing.T, p *project.Project, taskID string) (int, bool) {
 func TestRunRecordsExits(t *testing.T) {
 	p, st := newProject(t, "ok", "bad")
 	stop := background(t, p, st)
-	awaitState(t, st, "ok done", stateIs("ok", core.Done))
-	awaitState(t, st, "bad failed", stateIs("bad", core.Failed))
+	awaitBoard(t, st, "ok done", stateIs("ok", core.Done))
+	awaitBoard(t, st, "bad failed", stateIs("bad", core.Failed))
 	stop()
 
 	if code := read(t, st).Tasks.Get("bad").ExitCode; code == nil || *code != 3 {
@@ -134,7 +134,7 @@ func TestRunRecordsExits(t *testing.T) {
 func TestRunStopAndRelaunch(t *testing.T) {
 	p, st := newProject(t, "slow")
 	stop := background(t, p, st)
-	awaitState(t, st, "slow active", stateIs("slow", core.Active))
+	awaitBoard(t, st, "slow active", stateIs("slow", core.Active))
 	before := *read(t, st).Tasks.Get("slow")
 	stop()
 
@@ -142,7 +142,7 @@ func TestRunStopAndRelaunch(t *testing.T) {
 		t.Fatalf("after stop: %s, want active", got)
 	}
 	stop = background(t, p, st)
-	awaitState(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := pid(t, p, "slow"); return ok })
 	stop()
 	after := read(t, st).Tasks.Get("slow")
 	if after.Attempt != before.Attempt || after.Token != before.Token {
@@ -155,12 +155,12 @@ func TestRunKilledPipelineFails(t *testing.T) {
 	p, st := newProject(t, "slow")
 	stop := background(t, p, st)
 	defer stop()
-	awaitState(t, st, "pid file", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitBoard(t, st, "pid file", func(*core.Board) bool { _, ok := pid(t, p, "slow"); return ok })
 	n, _ := pid(t, p, "slow")
 	if err := syscall.Kill(n, syscall.SIGKILL); err != nil {
 		t.Fatal(err)
 	}
-	awaitState(t, st, "slow failed", stateIs("slow", core.Failed))
+	awaitBoard(t, st, "slow failed", stateIs("slow", core.Failed))
 	if code := read(t, st).Tasks.Get("slow").ExitCode; code != nil {
 		t.Errorf("killed pipeline has exit code %d", *code)
 	}
@@ -171,7 +171,7 @@ func TestRunRefuses(t *testing.T) {
 		p, st := newProject(t)
 		stop := background(t, p, st)
 		defer stop()
-		awaitState(t, st, "run.lock", func(*core.State) bool { _, err := os.Stat(p.StateDir.RunLockFile()); return err == nil })
+		awaitBoard(t, st, "run.lock", func(*core.Board) bool { _, err := os.Stat(p.StateDir.RunLockFile()); return err == nil })
 		if err := Run(context.Background(), p, st, Options{PollInterval: time.Second}); err == nil {
 			t.Error("second Run succeeded")
 		}
@@ -195,7 +195,7 @@ func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
 	p, st := newProject(t, "quick-a")
 	appendEvents(t, st, coretest.Started("quick-a", 1))
 	stop := background(t, p, st)
-	awaitState(t, st, "quick-a done", stateIs("quick-a", core.Done))
+	awaitBoard(t, st, "quick-a done", stateIs("quick-a", core.Done))
 	stop()
 
 	a := read(t, st).Tasks.Get("quick-a")
@@ -214,11 +214,11 @@ func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
 	p, st := newProject(t, "slow")
 	requestSeq := appendEvents(t, st, coretest.Started("slow", 1), coretest.Requested("slow", "agents"))[1].Seq
 	stop := background(t, p, st)
-	awaitState(t, st, "pipeline relaunched", func(*core.State) bool { _, ok := pid(t, p, "slow"); return ok })
+	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := pid(t, p, "slow"); return ok })
 	stop()
 
-	s := read(t, st)
-	if waiting, granted := s.Outcome(requestSeq); waiting || granted {
+	b := read(t, st)
+	if waiting, granted := b.Outcome(requestSeq); waiting || granted {
 		t.Errorf("request after restart: waiting %v, granted %v; want dropped", waiting, granted)
 	}
 }

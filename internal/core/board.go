@@ -1,9 +1,9 @@
 // Package core holds siki's scheduling rules, free of I/O, clocks, and
-// randomness. Reduce replays the event log into a State, made of Tasks. Each
+// randomness. Reduce replays the event log into a Board, made of Tasks. Each
 // rule lives with what it is about: a Task validates the writes for itself,
 // including its resource requests; Tasks checks dependencies and new plans and
-// grants requests in priority order; and State adds the project-wide parts and
-// combines them into run's decisions. Each returns the events to append.
+// grants requests in priority order; and the Board adds the project-wide parts
+// and combines them into run's decisions. Each returns the events to append.
 package core
 
 import (
@@ -16,43 +16,43 @@ import (
 	"github.com/tkuramot/siki/internal/plan"
 )
 
-// State is the replay of a project's event log.
-type State struct {
+// Board is the replay of a project's event log.
+type Board struct {
 	Paused  bool
 	PlanSeq int64 // seq of the last plan.applied (§4.6)
 	Tasks   Tasks
 	granted map[int64]bool // seqs of the resource requests that were granted
 }
 
-// Decide returns the decisions run appends for the current state: a start
+// Decide returns the decisions run appends for the board as it is: a start
 // for every pending task in the plan with nothing to wait for, then every
 // grantable resource request. newToken supplies each new attempt's token.
-func (s *State) Decide(cfg *config.Config, newToken func() string) []event.Event {
+func (b *Board) Decide(cfg *config.Config, newToken func() string) []event.Event {
 	var decisions []event.Event
-	for _, t := range s.Tasks.All() {
-		if t.State == Pending && t.InPlan && len(s.Blockers(cfg, t)) == 0 {
+	for _, t := range b.Tasks.All() {
+		if t.State == Pending && t.InPlan && len(b.Blockers(cfg, t)) == 0 {
 			e := event.New(event.TaskStarted, t.ID, event.StartedData{Attempt: t.Attempt + 1, Token: newToken()})
 			decisions = append(decisions, e)
 		}
 	}
-	return append(decisions, s.Tasks.decideGrants(cfg)...)
+	return append(decisions, b.Tasks.decideGrants(cfg)...)
 }
 
 // Blockers returns why a pending task cannot start yet; none means it can (§9.4).
-func (s *State) Blockers(cfg *config.Config, t *Task) []Wait {
+func (b *Board) Blockers(cfg *config.Config, t *Task) []Wait {
 	var waits []Wait
-	if s.Paused {
+	if b.Paused {
 		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return append(waits, s.Tasks.DepWaits(cfg, t)...)
+	return append(waits, b.Tasks.DepWaits(cfg, t)...)
 }
 
 // Waits returns what a task waits for: its blockers while pending in
 // the plan, its resource requests while active.
-func (s *State) Waits(cfg *config.Config, t *Task) []Wait {
+func (b *Board) Waits(cfg *config.Config, t *Task) []Wait {
 	switch {
 	case t.State == Pending && t.InPlan:
-		return s.Blockers(cfg, t)
+		return b.Blockers(cfg, t)
 	case t.State == Active:
 		if t.Waiting != nil {
 			return []Wait{{Kind: WaitResource, Resources: t.Waiting.Resources}}
@@ -64,9 +64,9 @@ func (s *State) Waits(cfg *config.Config, t *Task) []Wait {
 // DecideRelaunches returns a task.relaunched for every active task. run appends
 // them on start, before any grant, so that no request of a killed pipeline
 // is granted (§6.2).
-func (s *State) DecideRelaunches() []event.Event {
+func (b *Board) DecideRelaunches() []event.Event {
 	var decisions []event.Event
-	for _, t := range s.Tasks.All() {
+	for _, t := range b.Tasks.All() {
 		if t.State == Active {
 			decisions = append(decisions, event.New(event.TaskRelaunched, t.ID, event.RelaunchedData{Attempt: t.Attempt}))
 		}
@@ -76,11 +76,11 @@ func (s *State) DecideRelaunches() []event.Event {
 
 // Apply validates siki project apply and returns the diff and the
 // plan.applied to append. p must already satisfy plan.Validate.
-func (s *State) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, error) {
-	if opts.Base != nil && *opts.Base != s.PlanSeq {
-		return nil, nil, fmt.Errorf("the plan changed since --base %d (now %d); re-read it and apply again", *opts.Base, s.PlanSeq)
+func (b *Board) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, error) {
+	if opts.Base != nil && *opts.Base != b.PlanSeq {
+		return nil, nil, fmt.Errorf("the plan changed since --base %d (now %d); re-read it and apply again", *opts.Base, b.PlanSeq)
 	}
-	changes, err := s.Tasks.Diff(p, opts)
+	changes, err := b.Tasks.Diff(p, opts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -88,13 +88,13 @@ func (s *State) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, 
 }
 
 // Retry validates siki task retry: every named task must be failed and in the plan.
-func (s *State) Retry(ids []string) ([]event.Event, error) {
+func (b *Board) Retry(ids []string) ([]event.Event, error) {
 	if len(ids) == 0 {
 		return nil, errors.New("no task named")
 	}
 	var events []event.Event
 	for _, id := range slices.Compact(slices.Sorted(slices.Values(ids))) {
-		t, err := s.Tasks.Lookup(id)
+		t, err := b.Tasks.Lookup(id)
 		if err != nil {
 			return nil, err
 		}
@@ -107,10 +107,10 @@ func (s *State) Retry(ids []string) ([]event.Event, error) {
 	return events, nil
 }
 
-// Reduce replays events into a State. Event types it does not know are
+// Reduce replays events into a Board. Event types it does not know are
 // skipped, so logs written by later versions stay readable (§11.1).
-func Reduce(events []event.Event) (*State, error) {
-	s := &State{}
+func Reduce(events []event.Event) (*Board, error) {
+	s := &Board{}
 	for _, e := range events {
 		if err := s.reduce(e); err != nil {
 			return nil, err
@@ -119,25 +119,25 @@ func Reduce(events []event.Event) (*State, error) {
 	return s, nil
 }
 
-func (s *State) reduce(e event.Event) error {
+func (b *Board) reduce(e event.Event) error {
 	switch e.Type {
 	case event.PlanApplied:
 		var d event.PlanData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		s.Tasks.replace(d.Plan)
-		s.PlanSeq = e.Seq
+		b.Tasks.replace(d.Plan)
+		b.PlanSeq = e.Seq
 		return nil
 	case event.ProjectPaused:
-		s.Paused = true
+		b.Paused = true
 		return nil
 	case event.ProjectResumed:
-		s.Paused = false
+		b.Paused = false
 		return nil
 	}
 
-	t := s.Tasks.Get(e.TaskID)
+	t := b.Tasks.Get(e.TaskID)
 	if t == nil {
 		// Only tasks that never started are deleted, and no task event names them.
 		return nil
@@ -194,10 +194,10 @@ func (s *State) reduce(e event.Event) error {
 		}
 		t.settle(d.RequestSeq)
 		t.addHoldings(d.Resources, e.Time)
-		if s.granted == nil {
-			s.granted = map[int64]bool{}
+		if b.granted == nil {
+			b.granted = map[int64]bool{}
 		}
-		s.granted[d.RequestSeq] = true
+		b.granted[d.RequestSeq] = true
 	case event.ResourceReleased:
 		var d event.ResourcesData
 		if err := e.Decode(&d); err != nil {

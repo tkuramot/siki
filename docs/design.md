@@ -39,7 +39,7 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 ### 1.3 Design principles
 
 1. **The core interprets no domain.** It reasons about tasks, dependencies, resources, and events. Everything domain-specific — what a task does, what a var, output, or milestone means — is opaque data or an external command. (D1, D4, D10)
-2. **One log, one decider.** Every fact is appended to a single event log, and all state is a replay of it. Anyone may record facts; only `siki project run` records decisions. (D6, D7)
+2. **One log, one decider.** Every fact is appended to a single event log, and the board is a replay of it. Anyone may record facts; only `siki project run` records decisions. (D6, D7)
 3. **Start as soon as allowed; express capacity as resources.** A task starts the moment its dependencies permit. Every capacity limit — review load, a shared environment, parallelism — is a resource rather than a special case. (D2, D5)
 4. **Assume interruption.** Every step must be safe to re-run, because restarts and crashes are normal operation. (D8)
 5. **Keep in the core only what glue cannot do reliably.** Pipelines and adapters are glue that a coding agent writes per project. The core holds what such glue tends to get wrong or cannot decide alone: serialized appends, all-or-nothing grants, crash recovery, and decisions that need the whole project's state. (D17)
@@ -48,7 +48,8 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 
 | Term | Meaning |
 |---|---|
-| project | A `siki.yaml` plus its event log. The unit of configuration, state, and `siki project run` |
+| project | A `siki.yaml` plus its event log. The unit of configuration, the board, and `siki project run` |
+| board | Everything the event log says about a project now: its tasks with their states, holdings, and waiting requests, and whether it is paused. A replay of the log; never stored |
 | task | The unit of work. Has an ID, dependencies, vars, outputs, reached milestones, and the resources it currently holds |
 | state | Where a task is in its lifecycle: `pending`, `active`, `done`, or `failed`. Decided by the core |
 | finished | A task that is `done` or `failed` |
@@ -247,12 +248,12 @@ One JSON object per line in `events.jsonl`. Envelope fields are fixed; the paylo
 ### 5.2 Write rules
 
 - Appends are serialized with a file lock; `seq` is assigned under the lock.
-- Commands that validate (`project apply`, `task set`, `task retry`, ...) validate against the replayed state while holding the lock, then append. For commands that take an attempt token, validation includes the token check (§6.1), so a retry cannot slip in between the check and the append.
+- Commands that validate (`project apply`, `task set`, `task retry`, ...) validate against the board while holding the lock, then append. For commands that take an attempt token, validation includes the token check (§6.1), so a retry cannot slip in between the check and the append.
 - Decision events are appended only by run.
 
 Because appends are ordered, outputs set before `siki task milestone` are readable by every dependent that starts on that milestone.
 
-Decisions may depend on things outside the log, such as an exit code, but the decisions themselves are recorded, so replaying the log reproduces the state without them.
+Decisions may depend on things outside the log, such as an exit code, but the decisions themselves are recorded, so replaying the log reproduces the board without them.
 
 ### 5.3 Events
 
@@ -438,7 +439,7 @@ The plan is not stored in `siki.yaml`: it lives in the event log, and `plan.yaml
 
 These are the properties siki v1 promises. The implementation is tested against them (M1), and a design change must keep them or say which one it gives up.
 
-1. **Replayable state.** The state of every task and resource is a replay of `events.jsonl`; every decision is recorded.
+1. **Replayable board.** The board, every task and resource included, is a replay of `events.jsonl`; every decision is recorded.
 2. **One pipeline per task under one run.** run never runs two pipelines of the same task at once. After a crash of run, an orphaned pipeline may run beside the relaunched one until it exits (§6.2).
 3. **Capacity is respected, without deadlock.** A resource never has more holders than its capacity, a multi-resource `acquire` is granted all at once or not at all, and acquisition in declaration order, one waiting request per task (§4.4), makes a cycle of waits impossible.
 4. **Starts follow the rules.** A task starts only when its dependencies are satisfied (with `max_speculation_depth` applied) and the project is not paused.
@@ -487,7 +488,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### D6. The event log is the single source of truth, plan included
 - **Context:** Several processes rewriting one state file corrupt it, and we need restart recovery and an audit trail.
-- **Decision:** An append-only `events.jsonl`; state is its replay. The plan is part of it (`plan.applied`), so a plan file and the log can never disagree.
+- **Decision:** An append-only `events.jsonl`; the board is its replay. The plan is part of it (`plan.applied`), so a plan file and the log can never disagree.
 - **Envelope:** fixed fields plus a `data` payload, following CloudEvents. A flat layout was rejected: payload fields could collide with envelope fields added later, Go decoding would need one all-optional struct or a double decode, and per-type unknown-field checks would be lost.
 - **One event per change:** vars changes live only in `plan.applied`. A `task.vars_set` beside it would record the same change twice, and splitting `plan.applied` into per-task events would let a reader observe half an apply.
 - **Only what replay needs:** facts outside the log, such as exit codes and lock states, are inputs to decisions and are not recorded themselves (§5.2). Events that change no state, such as "run stopped this pipeline", are not recorded either. `task.relaunched` stays because it drops the attempt's waiting requests, and it also serves audits.
@@ -626,8 +627,8 @@ v1 commits to these rules so that later versions can add features without breaki
 ```
 cmd/siki/            # CLI entry point
 internal/event/      # event types, jsonl read/write
-internal/core/       # Reduce / Decide, write validation, plan diff against state (pure)
-internal/store/      # state as the replayed log; validate-then-append under the append lock
+internal/core/       # Reduce / Decide, write validation, plan diff against the board (pure)
+internal/store/      # the board as the replayed log; validate-then-append under the append lock
 internal/plan/       # plan parsing, validation, cycle detection
 internal/config/     # siki.yaml parsing and validation (no I/O)
 internal/name/       # name and key patterns (§4, §8)

@@ -64,8 +64,8 @@ func TestDecideGrants(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := coretest.Replay(t, tt.events...)
-			got := coretest.TypesAndTaskIDs(s.Decide(c, coretest.FixedToken))
+			b, _ := coretest.Replay(t, tt.events...)
+			got := coretest.TypesAndTaskIDs(b.Decide(c, coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
 			}
@@ -73,7 +73,7 @@ func TestDecideGrants(t *testing.T) {
 	}
 }
 
-func TestStateOutcome(t *testing.T) {
+func TestBoardOutcome(t *testing.T) {
 	base := []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents")} // request seq 3
 	tests := []struct {
 		name                     string
@@ -88,8 +88,8 @@ func TestStateOutcome(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := coretest.Replay(t, append(slices.Clone(base), tt.more...)...)
-			waiting, granted := s.Outcome(3)
+			b, _ := coretest.Replay(t, append(slices.Clone(base), tt.more...)...)
+			waiting, granted := b.Outcome(3)
 			if waiting != tt.wantWaiting || granted != tt.wantGranted {
 				t.Errorf("Outcome = %v, %v; want %v, %v", waiting, granted, tt.wantWaiting, tt.wantGranted)
 			}
@@ -97,13 +97,13 @@ func TestStateOutcome(t *testing.T) {
 	}
 }
 
-func TestStateWithdraw(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"))
-	got := s.Withdraw(3)
+func TestBoardWithdraw(t *testing.T) {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"))
+	got := b.Withdraw(3)
 	if !slices.Equal(coretest.TypesAndTaskIDs(got), []string{"resource.withdrawn a"}) || got[0].Attempt != 1 {
 		t.Errorf("Withdraw of a waiting request = %v", got)
 	}
-	if got := s.Withdraw(99); got != nil {
+	if got := b.Withdraw(99); got != nil {
 		t.Errorf("Withdraw of no request = %v, want nothing", coretest.TypesAndTaskIDs(got))
 	}
 }

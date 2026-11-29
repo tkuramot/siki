@@ -26,8 +26,8 @@ func TestTaskAuthorize(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("a"))}, tt.events...)...)
-			if _, err := s.Tasks.Get("a").SetOutputs(tt.token, map[string]string{"ref": "x"}); (err != nil) != tt.wantErr {
+			b, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("a"))}, tt.events...)...)
+			if _, err := b.Tasks.Get("a").SetOutputs(tt.token, map[string]string{"ref": "x"}); (err != nil) != tt.wantErr {
 				t.Errorf("SetOutputs err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -35,14 +35,14 @@ func TestTaskAuthorize(t *testing.T) {
 }
 
 func TestTaskSetOutputsRejectsMalformedKey(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1))
-	if _, err := s.Tasks.Get("a").SetOutputs(coretest.Token("a", 1), map[string]string{"Ref": "x"}); err == nil {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1))
+	if _, err := b.Tasks.Get("a").SetOutputs(coretest.Token("a", 1), map[string]string{"Ref": "x"}); err == nil {
 		t.Error("malformed output key accepted")
 	}
 }
 
 func TestTaskReachMilestone(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Reached("a", "ready"))
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Reached("a", "ready"))
 	tests := []struct {
 		name      string
 		milestone string
@@ -55,7 +55,7 @@ func TestTaskReachMilestone(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Tasks.Get("a").ReachMilestone(coretest.Config(1), coretest.Token("a", 1), tt.milestone)
+			got, err := b.Tasks.Get("a").ReachMilestone(coretest.Config(1), coretest.Token("a", 1), tt.milestone)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
@@ -94,8 +94,8 @@ func TestTaskAcquire(t *testing.T) {
 			if tt.waiting != nil {
 				events = append(events, coretest.Requested("a", tt.waiting...))
 			}
-			s, _ := coretest.Replay(t, events...)
-			got, err := s.Tasks.Get("a").Acquire(c, coretest.Token("a", 1), tt.request)
+			b, _ := coretest.Replay(t, events...)
+			got, err := b.Tasks.Get("a").Acquire(c, coretest.Token("a", 1), tt.request)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -116,7 +116,7 @@ func TestTaskAcquire(t *testing.T) {
 
 func TestTaskRelease(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"), coretest.Granted("a", 3, "agents"))
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"), coretest.Granted("a", 3, "agents"))
 	tests := []struct {
 		name      string
 		resources []string
@@ -129,7 +129,7 @@ func TestTaskRelease(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Tasks.Get("a").Release(c, coretest.Token("a", 1), tt.resources)
+			got, err := b.Tasks.Get("a").Release(c, coretest.Token("a", 1), tt.resources)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Errorf("Release = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
@@ -138,7 +138,7 @@ func TestTaskRelease(t *testing.T) {
 }
 
 func TestTaskRetry(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("failed"), coretest.Task("active"), coretest.Task("pending"), coretest.Task("dropped")),
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("failed"), coretest.Task("active"), coretest.Task("pending"), coretest.Task("dropped")),
 		coretest.Started("failed", 1), coretest.Failed("failed"), coretest.Started("active", 1), coretest.Started("dropped", 1), coretest.Failed("dropped"),
 		coretest.Applied(coretest.Task("failed"), coretest.Task("active"), coretest.Task("pending")))
 	tests := []struct {
@@ -152,7 +152,7 @@ func TestTaskRetry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.id, func(t *testing.T) {
-			if _, err := s.Tasks.Get(tt.id).Retry(); (err != nil) != tt.wantErr {
+			if _, err := b.Tasks.Get(tt.id).Retry(); (err != nil) != tt.wantErr {
 				t.Errorf("Retry err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -162,7 +162,7 @@ func TestTaskRetry(t *testing.T) {
 // Guarantee 6: a done task never changes state.
 func TestTaskDecideExit(t *testing.T) {
 	zero, one := 0, 1
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 2), coretest.Done("c"))
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 2), coretest.Done("c"))
 	tests := []struct {
 		name     string
 		taskID   string
@@ -178,7 +178,7 @@ func TestTaskDecideExit(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := coretest.TypesAndTaskIDs(s.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode))
+			got := coretest.TypesAndTaskIDs(b.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("DecideExit = %v, want %v", got, tt.want)
 			}
@@ -191,8 +191,8 @@ func TestTaskDecideExit(t *testing.T) {
 // one waiting request per task rules this out (§4.4, §9.3).
 func TestTaskAcquirePreventsConcurrentWaitCycle(t *testing.T) {
 	c := coretest.Config(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
-	if _, err := s.Tasks.Get("t").Acquire(c, coretest.Token("t", 1), []string{"b"}); err == nil {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
+	if _, err := b.Tasks.Get("t").Acquire(c, coretest.Token("t", 1), []string{"b"}); err == nil {
 		t.Error("second concurrent request accepted")
 	}
 }

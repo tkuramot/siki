@@ -31,8 +31,8 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 	_, st := openStore(t, dir)
 	for range 500 {
 		var done bool
-		_, err := st.Update(context.Background(), func(s *core.State) ([]event.Event, error) {
-			r := firstWaiting(s)
+		_, err := st.Update(context.Background(), func(b *core.Board) ([]event.Event, error) {
+			r := firstWaiting(b)
 			if r == nil {
 				return nil, nil
 			}
@@ -52,8 +52,8 @@ func settleOnce(t *testing.T, dir string, settle func(core.Request) event.Event)
 }
 
 // firstWaiting returns the waiting request of the first task that has one, or nil.
-func firstWaiting(s *core.State) *core.Request {
-	for _, t := range s.Tasks.All() {
+func firstWaiting(b *core.Board) *core.Request {
+	for _, t := range b.Tasks.All() {
 		if t.Waiting != nil {
 			return t.Waiting
 		}
@@ -119,11 +119,11 @@ func TestResourceAcquireInterrupted(t *testing.T) {
 		t.Fatalf("interrupted acquire = %v", err)
 	}
 	_, st := openStore(t, dir)
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := firstWaiting(s); r != nil {
+	if r := firstWaiting(b); r != nil {
 		t.Errorf("request still waiting after an interrupt: %+v", *r)
 	}
 }

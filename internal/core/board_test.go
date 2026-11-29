@@ -14,17 +14,17 @@ import (
 // Guarantee 6: history keeps a finished task's state and outputs.
 func TestReduceHistory(t *testing.T) {
 	setRef := coretest.OutputsSet("a", map[string]string{"ref": "abc"})
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), setRef, coretest.Done("a"), coretest.Applied(coretest.Task("b")))
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), setRef, coretest.Done("a"), coretest.Applied(coretest.Task("b")))
 
-	a := s.Tasks.Get("a")
+	a := b.Tasks.Get("a")
 	if a == nil || a.InPlan || a.State != core.Done || a.Outputs["ref"] != "abc" {
 		t.Fatalf("history task = %+v, want done with outputs, out of the plan", a)
 	}
-	if s.Tasks.Get("c") != nil {
+	if b.Tasks.Get("c") != nil {
 		t.Error("a task that never started was kept after removal")
 	}
 	var order []string
-	for _, t := range s.Tasks.All() {
+	for _, t := range b.Tasks.All() {
 		order = append(order, t.ID)
 	}
 	if !slices.Equal(order, []string{"b", "a"}) {
@@ -64,8 +64,8 @@ func TestReduceAttempt(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("a"))}, tt.events...)...)
-			a := s.Tasks.Get("a")
+			b, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("a"))}, tt.events...)...)
+			a := b.Tasks.Get("a")
 			if a.State != tt.wantState || !slices.Equal(a.Milestones, tt.wantMilestones) || len(a.Holdings) != tt.wantHoldings {
 				t.Errorf("task = %s %v %v; want %s %v with %d holdings",
 					a.State, a.Milestones, a.Holdings, tt.wantState, tt.wantMilestones, tt.wantHoldings)
@@ -84,8 +84,8 @@ func TestReduceSkipsUnknownEventTypes(t *testing.T) {
 	}
 }
 
-func TestStateRetry(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Started("b", 1))
+func TestBoardRetry(t *testing.T) {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Started("b", 1))
 	tests := []struct {
 		name    string
 		ids     []string
@@ -99,7 +99,7 @@ func TestStateRetry(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := s.Retry(tt.ids)
+			got, err := b.Retry(tt.ids)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Retry err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -107,27 +107,6 @@ func TestStateRetry(t *testing.T) {
 				t.Errorf("Retry = %v, want one event", coretest.TypesAndTaskIDs(got))
 			}
 		})
-	}
-}
-
-func TestTasksHoldersAndWaiters(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 1),
-		coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("c", "agents"), coretest.Requested("b", "agents"))
-	if got := s.Tasks.Holders("agents"); len(got) != 1 || got[0].TaskID != "a" || got[0].Attempt != 1 {
-		t.Errorf("Holders = %+v", got)
-	}
-	var waiters []string
-	for _, r := range s.Tasks.Waiters("agents") {
-		waiters = append(waiters, r.TaskID)
-	}
-	if !slices.Equal(waiters, []string{"b", "c"}) {
-		t.Errorf("Waiters = %v, want plan order", waiters)
-	}
-	if got := s.Tasks.Get("c").Waiting; got == nil || got.Seq != 7 {
-		t.Errorf("c.Waiting = %+v", got)
-	}
-	if got := s.Tasks.Get("a").Waiting; got != nil {
-		t.Errorf("a.Waiting = %+v, want none", got)
 	}
 }
 
@@ -216,8 +195,8 @@ func TestDecideStarts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := coretest.Replay(t, tt.events...)
-			got := coretest.TypesAndTaskIDs(s.Decide(coretest.Config(tt.maxDepth), coretest.FixedToken))
+			b, _ := coretest.Replay(t, tt.events...)
+			got := coretest.TypesAndTaskIDs(b.Decide(coretest.Config(tt.maxDepth), coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
 			}
@@ -226,8 +205,8 @@ func TestDecideStarts(t *testing.T) {
 }
 
 func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Retried("a"))
-	got := s.Decide(coretest.Config(1), coretest.FixedToken)
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Retried("a"))
+	got := b.Decide(coretest.Config(1), coretest.FixedToken)
 	if len(got) != 1 {
 		t.Fatalf("Decide = %v, want one start", coretest.TypesAndTaskIDs(got))
 	}
@@ -243,17 +222,17 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 // Guarantee 2: on start, run relaunches every active task and starts nothing
 // beside it.
 func TestDecideRelaunches(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Done("b"))
-	if got := coretest.TypesAndTaskIDs(s.DecideRelaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Done("b"))
+	if got := coretest.TypesAndTaskIDs(b.DecideRelaunches()); !slices.Equal(got, []string{"task.relaunched a"}) {
 		t.Errorf("DecideRelaunches = %v", got)
 	}
 }
 
-func TestStateBlockers(t *testing.T) {
+func TestBoardBlockers(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
-	s, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"),
+	b, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"),
 		coretest.Paused())
-	got := s.Blockers(coretest.Config(1), s.Tasks.Get("c"))
+	got := b.Blockers(coretest.Config(1), b.Tasks.Get("c"))
 	want := []core.Wait{
 		{Kind: core.WaitPaused},
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
@@ -264,24 +243,24 @@ func TestStateBlockers(t *testing.T) {
 	}
 }
 
-func TestStateWaits(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Requested("a", "agents"))
-	if got := s.Waits(coretest.Config(1), s.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
+func TestBoardWaits(t *testing.T) {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Requested("a", "agents"))
+	if got := b.Waits(coretest.Config(1), b.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
 		t.Errorf("Waits(active a) = %v", got)
 	}
-	if got := s.Waits(coretest.Config(1), s.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDepDone, TaskID: "a"}}) {
+	if got := b.Waits(coretest.Config(1), b.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDepDone, TaskID: "a"}}) {
 		t.Errorf("Waits(pending b) = %v", got)
 	}
 }
 
-func TestStateApply(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
+func TestBoardApply(t *testing.T) {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
 	base, stale := int64(1), int64(0)
 	p := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
-	if _, _, err := s.Apply(p, core.ApplyOptions{Base: &stale}); err == nil {
+	if _, _, err := b.Apply(p, core.ApplyOptions{Base: &stale}); err == nil {
 		t.Error("apply with a stale --base accepted")
 	}
-	changes, events, err := s.Apply(p, core.ApplyOptions{Base: &base})
+	changes, events, err := b.Apply(p, core.ApplyOptions{Base: &base})
 	if err != nil || len(changes) != 1 || len(events) != 1 || events[0].Type != event.PlanApplied {
 		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, coretest.TypesAndTaskIDs(events), err)
 	}

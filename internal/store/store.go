@@ -1,5 +1,5 @@
-// Package store is a project's state as its event log replayed through
-// core.Reduce. Commands and run read state and append events only through
+// Package store is a project's board: its event log replayed through
+// core.Reduce. Commands and run read the board and append events only through
 // it, so every write is validated under the append lock (§5.2).
 package store
 
@@ -17,7 +17,7 @@ import (
 // lock to withdraw its request.
 const withdrawTimeout = 5 * time.Second
 
-// Store reads and updates one project's state.
+// Store reads and updates one project's board.
 type Store struct {
 	log *event.Log
 }
@@ -28,7 +28,7 @@ func Open(dir project.StateDir, now func() time.Time) *Store {
 }
 
 // Read replays the log without taking the append lock, for reads.
-func (s *Store) Read() (*core.State, error) {
+func (s *Store) Read() (*core.Board, error) {
 	events, err := s.log.Read()
 	if err != nil {
 		return nil, err
@@ -37,15 +37,15 @@ func (s *Store) Read() (*core.State, error) {
 }
 
 // Update replays the log under the append lock, lets write validate against
-// the state, and appends the events it returns. It returns them with seq
+// the board, and appends the events it returns. It returns them with seq
 // and time assigned.
-func (s *Store) Update(ctx context.Context, write func(*core.State) ([]event.Event, error)) ([]event.Event, error) {
+func (s *Store) Update(ctx context.Context, write func(*core.Board) ([]event.Event, error)) ([]event.Event, error) {
 	return s.log.Update(ctx, func(events []event.Event) ([]event.Event, error) {
-		st, err := core.Reduce(events)
+		b, err := core.Reduce(events)
 		if err != nil {
 			return nil, err
 		}
-		return write(st)
+		return write(b)
 	})
 }
 
@@ -54,11 +54,11 @@ func (s *Store) Update(ctx context.Context, write func(*core.State) ([]event.Eve
 // first, it withdraws the request; a grant that won the race still counts.
 func (s *Store) AwaitGrant(ctx context.Context, seq int64, poll time.Duration) (granted bool, err error) {
 	for {
-		st, err := s.Read()
+		b, err := s.Read()
 		if err != nil {
 			return false, err
 		}
-		if waiting, granted := st.Outcome(seq); !waiting {
+		if waiting, granted := b.Outcome(seq); !waiting {
 			return granted, nil
 		}
 		select {
@@ -75,9 +75,9 @@ func (s *Store) withdraw(seq int64, cause error) (granted bool, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), withdrawTimeout)
 	defer cancel()
 	var outcome bool
-	_, err = s.Update(ctx, func(st *core.State) ([]event.Event, error) {
-		_, outcome = st.Outcome(seq)
-		return st.Withdraw(seq), nil
+	_, err = s.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		_, outcome = b.Outcome(seq)
+		return b.Withdraw(seq), nil
 	})
 	if err != nil {
 		return false, fmt.Errorf("withdraw request %d: %w", seq, err)

@@ -70,23 +70,23 @@ func taskView(t *core.Task) taskJSON {
 	return v
 }
 
-func projectView(cfg *config.Config, s *core.State) projectJSON {
+func projectView(cfg *config.Config, b *core.Board) projectJSON {
 	v := projectJSON{
 		Name:      cfg.Name,
-		Paused:    s.Paused,
-		PlanSeq:   s.PlanSeq,
+		Paused:    b.Paused,
+		PlanSeq:   b.PlanSeq,
 		Tasks:     []taskJSON{},
 		Resources: []resourceJSON{},
 	}
-	for _, t := range s.Tasks.All() {
+	for _, t := range b.Tasks.All() {
 		v.Tasks = append(v.Tasks, taskView(t))
 	}
 	for _, r := range cfg.Resources {
 		v.Resources = append(v.Resources, resourceJSON{
 			Name:     r.Name,
 			Capacity: r.Capacity,
-			Holders:  holderIDs(s.Tasks.Holders(r.Name)),
-			Waiters:  waiterIDs(s.Tasks.Waiters(r.Name)),
+			Holders:  holderIDs(b.Tasks.Holders(r.Name)),
+			Waiters:  waiterIDs(b.Tasks.Waiters(r.Name)),
 		})
 	}
 	return v

@@ -21,8 +21,8 @@ gofmt -l .                                   # must print nothing
 
 Layout follows §13. The rules that span packages:
 
-- **State is a replay of `events.jsonl`.** `internal/core` holds two pure functions: Reduce (events → state) and Decide (state → decision events). Keep them free of I/O, clocks, randomness, and goroutines; inject time and the attempt token from `internal/runloop`. Most logic and most tests belong here.
-- **Facts vs. decisions.** Any command may append facts; only `siki project run` appends decisions (§5.3). Write commands validate against the replayed state *while holding the append lock*, then append (§5.2). Never validate outside the lock.
+- **The board is a replay of `events.jsonl`** (§2). `internal/core` holds two pure functions: Reduce (events → board) and Decide (board → decision events). Keep them free of I/O, clocks, randomness, and goroutines; inject time and the attempt token from `internal/runloop`. Most logic and most tests belong here.
+- **Facts vs. decisions.** Any command may append facts; only `siki project run` appends decisions (§5.3). Write commands validate against the board *while holding the append lock*, then append (§5.2). Never validate outside the lock.
 - **Attempt token** fences stale writers (§6.1, D20). `task get` / `project get` must never print it.
 - **Unix only** (macOS, Linux; §1.2). Windows is not supported, so don't add Windows code paths.
 - **OS-specific code** (file locks, process group at spawn) stays in `internal/lock` and the spawn site, behind `//go:build unix`. Depend only on what D18 allows: spawn in a new group, wait, kill, file locks.

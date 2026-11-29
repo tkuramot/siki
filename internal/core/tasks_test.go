@@ -50,8 +50,8 @@ func TestTasksDiff(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s, _ := coretest.Replay(t, slices.Clone(history)...)
-			changes, err := s.Tasks.Diff(plan.Plan{Tasks: tt.plan}, tt.opts)
+			b, _ := coretest.Replay(t, slices.Clone(history)...)
+			changes, err := b.Tasks.Diff(plan.Plan{Tasks: tt.plan}, tt.opts)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -70,20 +70,20 @@ func TestTasksDiff(t *testing.T) {
 }
 
 func TestTasksDiffRestore(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Done("a"), coretest.Applied(coretest.Task("b")))
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Done("a"), coretest.Applied(coretest.Task("b")))
 	both := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
-	if _, err := s.Tasks.Diff(both, core.ApplyOptions{}); err == nil {
+	if _, err := b.Tasks.Diff(both, core.ApplyOptions{}); err == nil {
 		t.Error("restoring history without --allow-restore accepted")
 	}
-	if _, err := s.Tasks.Diff(both, core.ApplyOptions{AllowRestore: true}); err != nil {
+	if _, err := b.Tasks.Diff(both, core.ApplyOptions{AllowRestore: true}); err != nil {
 		t.Errorf("restore with --allow-restore: %v", err)
 	}
 }
 
 func TestTasksDepWaits(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
-	s, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"))
-	got := s.Tasks.DepWaits(coretest.Config(1), s.Tasks.Get("c"))
+	b, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"))
+	got := b.Tasks.DepWaits(coretest.Config(1), b.Tasks.Get("c"))
 	want := []core.Wait{
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
 		{Kind: core.WaitDepDone, TaskID: "a"},
@@ -94,11 +94,32 @@ func TestTasksDepWaits(t *testing.T) {
 }
 
 func TestTasksLookup(t *testing.T) {
-	s, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
-	if _, err := s.Tasks.Lookup("a"); err != nil {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
+	if _, err := b.Tasks.Lookup("a"); err != nil {
 		t.Error(err)
 	}
-	if _, err := s.Tasks.Lookup("b"); !errors.Is(err, core.ErrNotFound) {
+	if _, err := b.Tasks.Lookup("b"); !errors.Is(err, core.ErrNotFound) {
 		t.Errorf("Lookup of an unknown task = %v, want ErrNotFound", err)
+	}
+}
+
+func TestTasksHoldersAndWaiters(t *testing.T) {
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 1),
+		coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("c", "agents"), coretest.Requested("b", "agents"))
+	if got := b.Tasks.Holders("agents"); len(got) != 1 || got[0].TaskID != "a" || got[0].Attempt != 1 {
+		t.Errorf("Holders = %+v", got)
+	}
+	var waiters []string
+	for _, r := range b.Tasks.Waiters("agents") {
+		waiters = append(waiters, r.TaskID)
+	}
+	if !slices.Equal(waiters, []string{"b", "c"}) {
+		t.Errorf("Waiters = %v, want plan order", waiters)
+	}
+	if got := b.Tasks.Get("c").Waiting; got == nil || got.Seq != 7 {
+		t.Errorf("c.Waiting = %+v", got)
+	}
+	if got := b.Tasks.Get("a").Waiting; got != nil {
+		t.Errorf("a.Waiting = %+v, want none", got)
 	}
 }

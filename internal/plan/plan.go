@@ -1,7 +1,7 @@
 // Package plan parses plan files and checks the rules a plan must satisfy on
 // its own: well-formed IDs and keys, unique IDs, declared milestones, and no
-// dependency cycles (§4.1, §4.6). Rules that depend on the project's state
-// are checked by core.State.Apply.
+// dependency cycles (§4.1, §4.6). Rules that depend on the tasks as
+// replayed from the log are checked by core.Board.Apply.
 package plan
 
 import (
@@ -107,7 +107,7 @@ func (p Plan) Validate(milestones []string) error {
 }
 
 // checkCycles rejects dependency cycles among the plan's tasks. Dependencies
-// outside the plan are done history tasks (checked by core.State.Apply), so they
+// outside the plan are done history tasks (checked by core.Board.Apply), so they
 // cannot be part of a cycle.
 func (p Plan) checkCycles() error {
 	deps := make(map[string][]Dep, len(p.Tasks))

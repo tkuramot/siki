@@ -87,16 +87,16 @@ func (r *runner) loop(ctx context.Context) error {
 // relaunch continues every active task's attempt with its existing token. All
 // relaunches are appended before any grant (§4.4).
 func (r *runner) relaunch(ctx context.Context) error {
-	var s *core.State
-	relaunched, err := r.store.Update(ctx, func(st *core.State) ([]event.Event, error) {
-		s = st
-		return st.DecideRelaunches(), nil
+	var board *core.Board
+	relaunched, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		board = b
+		return b.DecideRelaunches(), nil
 	})
 	if err != nil {
 		return err
 	}
 	for _, e := range relaunched {
-		t := s.Tasks.Get(e.TaskID)
+		t := board.Tasks.Get(e.TaskID)
 		r.logf("relaunch %s (attempt %d)", t.ID, t.Attempt)
 		if err := r.start(ctx, t.ID, t.Attempt, t.Token); err != nil {
 			return err
@@ -105,12 +105,12 @@ func (r *runner) relaunch(ctx context.Context) error {
 	return nil
 }
 
-// decide appends run's decisions for the current state and starts the
+// decide appends run's decisions for the board as it is and starts the
 // pipelines of the tasks it started. The pipeline is spawned only after
 // task.started is in the log (§6.2).
 func (r *runner) decide(ctx context.Context) error {
-	decisions, err := r.store.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		return s.Decide(r.p.Config, newToken), nil
+	decisions, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		return b.Decide(r.p.Config, newToken), nil
 	})
 	if err != nil {
 		return err
@@ -160,8 +160,8 @@ func (r *runner) start(ctx context.Context, taskID string, attempt int, token st
 
 // recordExit appends the decision for a pipeline's exit.
 func (r *runner) recordExit(ctx context.Context, ex exit) error {
-	decisions, err := r.store.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		if t := s.Tasks.Get(ex.taskID); t != nil {
+	decisions, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		if t := b.Tasks.Get(ex.taskID); t != nil {
 			return t.DecideExit(ex.attempt, ex.exitCode), nil
 		}
 		return nil, nil

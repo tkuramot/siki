@@ -26,11 +26,11 @@ func (a *app) taskGet(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		return err
 	}
-	t, err := a.resolveTask(s, pos[0])
+	t, err := a.resolveTask(b, pos[0])
 	if err != nil {
 		return err
 	}
@@ -47,11 +47,11 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		return err
 	}
-	t, err := a.resolveTask(s, pos[0])
+	t, err := a.resolveTask(b, pos[0])
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 			label += " (" + d.Milestone + ")"
 		}
 		status := "satisfied"
-		if wait, ok := s.Tasks.DepWait(p.Config, d); ok {
+		if wait, ok := b.Tasks.DepWait(p.Config, d); ok {
 			status = wait.String()
 		}
 		fmt.Fprintf(w, "  %s: %s\n", label, status)
@@ -123,8 +123,8 @@ func (a *app) taskSet(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.pipelineTask(s)
+	_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		t, token, err := a.pipelineTask(b)
 		if err != nil {
 			return nil, err
 		}
@@ -142,8 +142,8 @@ func (a *app) taskMilestone(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		t, token, err := a.pipelineTask(s)
+	_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		t, token, err := a.pipelineTask(b)
 		if err != nil {
 			return nil, err
 		}
@@ -161,8 +161,8 @@ func (a *app) taskRetry(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
-		return s.Retry(ids)
+	_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		return b.Retry(ids)
 	})
 	return err
 }

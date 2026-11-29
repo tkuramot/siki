@@ -59,14 +59,14 @@ func (ts *Tasks) decideGrants(cfg *config.Config) []event.Event {
 
 // Outcome reports whether the request appended at seq is still waiting and,
 // if not, whether it was granted rather than dropped.
-func (s *State) Outcome(seq int64) (waiting, granted bool) {
-	return s.Tasks.waitingAt(seq) != nil, s.granted[seq]
+func (b *Board) Outcome(seq int64) (waiting, granted bool) {
+	return b.Tasks.waitingAt(seq) != nil, b.granted[seq]
 }
 
 // Withdraw records that an interrupted acquire gave up the request appended
 // at seq. A request no longer waiting needs nothing.
-func (s *State) Withdraw(seq int64) []event.Event {
-	t := s.Tasks.waitingAt(seq)
+func (b *Board) Withdraw(seq int64) []event.Event {
+	t := b.Tasks.waitingAt(seq)
 	if t == nil {
 		return nil
 	}

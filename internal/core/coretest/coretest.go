@@ -85,16 +85,16 @@ func Released(id string, resources ...string) event.Event {
 }
 
 // Replay numbers the events as the log would and reduces them.
-func Replay(t testing.TB, events ...event.Event) (*core.State, []event.Event) {
+func Replay(t testing.TB, events ...event.Event) (*core.Board, []event.Event) {
 	t.Helper()
 	for i := range events {
 		events[i].Seq = int64(i + 1)
 	}
-	s, err := core.Reduce(events)
+	b, err := core.Reduce(events)
 	if err != nil {
 		t.Fatalf("Reduce: %v", err)
 	}
-	return s, events
+	return b, events
 }
 
 // Config is a siki.yaml declaring the milestones ready and merged and the resources.

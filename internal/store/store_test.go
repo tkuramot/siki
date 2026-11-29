@@ -18,7 +18,7 @@ const poll = 5 * time.Millisecond
 func newStore(t *testing.T) (*Store, int64) {
 	t.Helper()
 	s := Open(project.StateDir(t.TempDir()), time.Now)
-	evs, err := s.Update(context.Background(), func(*core.State) ([]event.Event, error) {
+	evs, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) {
 		return []event.Event{
 			coretest.Applied(coretest.Task("a")),
 			coretest.Started("a", 1),
@@ -32,21 +32,21 @@ func newStore(t *testing.T) (*Store, int64) {
 }
 
 func appendEvent(s *Store, e event.Event) error {
-	_, err := s.Update(context.Background(), func(*core.State) ([]event.Event, error) { return []event.Event{e}, nil })
+	_, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return []event.Event{e}, nil })
 	return err
 }
 
 func TestUpdateValidatesAgainstState(t *testing.T) {
 	s, _ := newStore(t)
-	_, err := s.Update(context.Background(), func(st *core.State) ([]event.Event, error) {
-		return st.Tasks.Get("a").SetOutputs("wrong", map[string]string{"ref": "x"})
+	_, err := s.Update(context.Background(), func(b *core.Board) ([]event.Event, error) {
+		return b.Tasks.Get("a").SetOutputs("wrong", map[string]string{"ref": "x"})
 	})
 	if err == nil {
 		t.Fatal("write with a wrong token accepted")
 	}
-	st, err := s.Read()
-	if err != nil || len(st.Tasks.Get("a").Outputs) != 0 {
-		t.Errorf("rejected write changed the state: %v, %v", st.Tasks.Get("a").Outputs, err)
+	b, err := s.Read()
+	if err != nil || len(b.Tasks.Get("a").Outputs) != 0 {
+		t.Errorf("rejected write changed the state: %v, %v", b.Tasks.Get("a").Outputs, err)
 	}
 }
 
@@ -92,11 +92,11 @@ func TestAwaitGrantInterruptedWithdraws(t *testing.T) {
 	if _, err := s.AwaitGrant(ctx, seq, poll); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("AwaitGrant = %v, want the context's error", err)
 	}
-	st, err := s.Read()
+	b, err := s.Read()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if waiting, _ := st.Outcome(seq); waiting {
+	if waiting, _ := b.Outcome(seq); waiting {
 		t.Error("request still waiting after an interrupted AwaitGrant")
 	}
 }

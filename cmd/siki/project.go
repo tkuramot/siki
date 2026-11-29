@@ -56,19 +56,19 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 
 	var changes []core.Change
 	if cmd.Bool("dry-run") {
-		s, err := st.Read()
+		b, err := st.Read()
 		if err != nil {
 			return err
 		}
-		changes, _, err = s.Apply(pl, opts)
+		changes, _, err = b.Apply(pl, opts)
 		if err != nil {
 			return err
 		}
 	} else {
-		_, err = st.Update(ctx, func(s *core.State) ([]event.Event, error) {
+		_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
 			var events []event.Event
 			var err error
-			changes, events, err = s.Apply(pl, opts)
+			changes, events, err = b.Apply(pl, opts)
 			return events, err
 		})
 		if err != nil {
@@ -124,7 +124,7 @@ func (a *app) appendProjectEvent(ctx context.Context, cmd *cli.Command, typ even
 	if err != nil {
 		return err
 	}
-	_, err = st.Update(ctx, func(*core.State) ([]event.Event, error) {
+	_, err = st.Update(ctx, func(*core.Board) ([]event.Event, error) {
 		return []event.Event{event.New(typ, "", nil)}, nil
 	})
 	return err
@@ -139,11 +139,11 @@ func (a *app) projectGet(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		return err
 	}
-	return printGet(a.stdout, projectView(p.Config, s), arg(pos, 0), defaultValue(cmd))
+	return printGet(a.stdout, projectView(p.Config, b), arg(pos, 0), defaultValue(cmd))
 }
 
 // projectStatus prints one line per task: state, reached milestones, and what it waits for.
@@ -155,21 +155,21 @@ func (a *app) projectStatus(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	s, err := st.Read()
+	b, err := st.Read()
 	if err != nil {
 		return err
 	}
-	if s.Paused {
+	if b.Paused {
 		fmt.Fprintln(a.stdout, "project paused")
 	}
 	w := tabwriter.NewWriter(a.stdout, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(w, "TASK\tSTATE\tMILESTONES\tWAITING FOR")
-	for _, t := range s.Tasks.All() {
+	for _, t := range b.Tasks.All() {
 		state := string(t.State)
 		if !t.InPlan {
 			state += " (history)"
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, state, orDash(t.Milestones), joinWaits(s.Waits(p.Config, t)))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, state, orDash(t.Milestones), joinWaits(b.Waits(p.Config, t)))
 	}
 	return w.Flush()
 }
