@@ -5,7 +5,7 @@
     {
       "name": "siki",
       "source": "./plugins/siki",
-      "description": "Skills for composing siki workflows, planning projects, writing pipelines, and troubleshooting a project that is stuck"
+      "description": "Skills for composing and maintaining siki workflows and their pipelines, planning projects, and troubleshooting a project that is stuck"
     }
   ]
 }
