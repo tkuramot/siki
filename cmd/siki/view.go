@@ -52,12 +52,19 @@ type waitJSON struct {
 }
 
 type projectJSON struct {
-	Name      string         `json:"name"`
-	Paused    bool           `json:"paused"`
-	PlanSeq   int64          `json:"plan_seq"`
-	LastSeq   int64          `json:"last_seq"`
-	Tasks     []taskJSON     `json:"tasks"`
-	Resources []resourceJSON `json:"resources"`
+	Name       string         `json:"name"`
+	Paused     bool           `json:"paused"`
+	PlanSeq    int64          `json:"plan_seq"`
+	LastSeq    int64          `json:"last_seq"`
+	Milestones []string       `json:"milestones"` // declared
+	Limits     limitsJSON     `json:"limits"`
+	Tasks      []taskJSON     `json:"tasks"`
+	Resources  []resourceJSON `json:"resources"` // declared
+}
+
+// limitsJSON is limits of siki.yaml, defaults applied.
+type limitsJSON struct {
+	SpeculationDepth int `json:"speculation_depth"`
 }
 
 type resourceJSON struct {
@@ -163,12 +170,14 @@ func waitKind(k core.WaitKind) string {
 
 func projectView(p *project.Project, b *core.Board) projectJSON {
 	v := projectJSON{
-		Name:      p.Config.Name,
-		Paused:    b.Paused,
-		PlanSeq:   b.PlanSeq,
-		LastSeq:   b.LastSeq,
-		Tasks:     []taskJSON{},
-		Resources: resourceViews(p, b),
+		Name:       p.Config.Name,
+		Paused:     b.Paused,
+		PlanSeq:    b.PlanSeq,
+		LastSeq:    b.LastSeq,
+		Milestones: nonNil(p.Config.Milestones),
+		Limits:     limitsJSON{SpeculationDepth: p.Config.MaxSpeculationDepth},
+		Tasks:      []taskJSON{},
+		Resources:  resourceViews(p, b),
 	}
 	for _, t := range b.Tasks.All() {
 		v.Tasks = append(v.Tasks, taskView(p, b, t))

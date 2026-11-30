@@ -146,3 +146,21 @@ func TestResourceViewContract(t *testing.T) {
 		t.Errorf("resource JSON = %s\nwant %s", data, want)
 	}
 }
+
+// The project JSON carries what siki.yaml declares beside the board (§6.3).
+func TestProjectViewContract(t *testing.T) {
+	p := &project.Project{
+		Config:   coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}),
+		StateDir: project.StateDir(t.TempDir()),
+	}
+	b, _ := coretest.Replay(t, coretest.Paused())
+	data, err := json.Marshal(projectView(p, b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"name":"test","paused":true,"plan_seq":0,"last_seq":1,"milestones":["ready","merged"],"limits":{"speculation_depth":1},"tasks":[],` +
+		`"resources":[{"name":"agents","capacity":1,"holders":[],"waiters":[]}]}`
+	if string(data) != want {
+		t.Errorf("project JSON = %s\nwant %s", data, want)
+	}
+}
