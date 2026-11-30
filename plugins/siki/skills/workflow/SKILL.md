@@ -98,7 +98,7 @@ The authority is §6 of the design. This section is that contract as a checklist
 | Exit 0 only when the work is final, such as merged | Dependents waiting for `done` start on unfinished work. There is no other way to report `done` |
 | Wait for detached work, such as an agent in tmux; don't exit and let it finish alone | The task is `done` or `failed` while the agent is still working |
 | Every step continues rather than redoes: reuse the worktree, window, and branch; look up an existing PR before opening one | A restart of run kills and relaunches every pipeline. Each relaunch opens another PR or resets the work |
-| Check external state, not only outputs, before a side effect | A crash between the side effect and `siki task set` repeats it. After a crash of run, an orphan may run the same step at the same moment (§6.2) |
+| Check external state, not only outputs, before a side effect | A stop between the side effect and `siki task set` repeats it. The window is short, but the check is cheap and also covers an orphan after a crash of run (§6.2) |
 | Acquire resources in declaration order, one `acquire` at a time | `acquire` rejects the request, which rules out deadlock |
 | Release a resource as soon as its step is done | A task waiting days for review holds a unit others need |
 | Start a shared tmux server with `env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux …` | The server copies this attempt's variables into every later window. Other tasks' agents then write as this task, and siki cannot detect it |

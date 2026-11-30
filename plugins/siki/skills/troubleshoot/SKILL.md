@@ -86,12 +86,14 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 
 ### Duplicate work, such as two PRs for one task
 
-This is most likely an orphan after run crashed (killed outright, not stopped with Ctrl-C). The orphaned pipeline kept running, and the next run relaunched the same attempt beside it (§6.2). Find processes of a task by their environment:
+This is most likely a step that is not idempotent: it repeats on every relaunch or retry, for example because it checks only an output, or no state at all, before opening a PR. Look for the repeated step in `pipeline.log` and in the pipeline, and fix it to look for the existing PR first; the `workflow` skill's relaunch test reproduces it.
+
+If the step already checks external state, and run crashed (killed outright, not stopped with Ctrl-C), an orphan may have run the step beside the relaunched pipeline (§6.2). Find processes of a task by their environment:
 
 - macOS: `ps eww -ax | grep 'SIKI_TASK=<task>'`
 - Linux: `grep -l 'SIKI_TASK=<task>' /proc/*/environ`
 
-The pid file of a crashed run may be stale. Then the fix is in the pipeline: its "does the PR exist?" check must be idempotent.
+The pid file of a crashed run may be stale. Stop the orphan, close the duplicate by hand, and leave the pipeline as it is: two checks landing within the same second are rare.
 
 ## 3. Read the history when the board is not enough
 
