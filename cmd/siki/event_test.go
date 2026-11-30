@@ -51,6 +51,12 @@ func TestEventList(t *testing.T) {
 		{name: "limit", args: []string{"--limit", "2"}, wantSeqs: []int64{1, 2}},
 		{name: "limit counts matches", args: []string{"--type", "milestone.reached", "--limit", "1"}, wantSeqs: []int64{4}},
 		{name: "follow returns at the limit", args: []string{"--follow", "--after-seq", "1", "--limit", "1"}, wantSeqs: []int64{2}},
+		{name: "match", args: []string{"--match", `"ref":"abc"`}, wantSeqs: []int64{3}},
+		{name: "match task", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`}, wantSeqs: []int64{2, 3, 4}},
+		{name: "matches all", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`, "--match", `milestone`}, wantSeqs: []int64{4}},
+		{name: "match and type", args: []string{"--type", "task.started", "--match", `"ref"`}},
+		{name: "limit counts match", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`, "--limit", "1"}, wantSeqs: []int64{2}},
+		{name: "bad match", args: []string{"--match", "("}, wantErr: true},
 		{name: "unknown type", args: []string{"--type", "task.faild"}, wantErr: true},
 		{name: "zero limit", args: []string{"--limit", "0"}, wantErr: true},
 		{name: "negative after-seq", args: []string{"--after-seq", "-1"}, wantErr: true},
@@ -73,6 +79,10 @@ func TestEventList(t *testing.T) {
 	out := siki(t, dir, "event", "list", "--after-seq", "3")
 	if !strings.HasPrefix(out, "4  ") || !strings.Contains(out, "milestone.reached  a  (attempt 1)  {\"milestone\":\"ready\"}") {
 		t.Errorf("event list for people = %q", out)
+	}
+	// --match reads the committed line, not the text printed for people.
+	if out := siki(t, dir, "event", "list", "--match", `"seq":2,`); !strings.HasPrefix(out, "2  ") || strings.Count(out, "\n") != 1 {
+		t.Errorf("event list --match for people = %q", out)
 	}
 	// plan.applied carries the whole plan; the text leaves it out.
 	if out := siki(t, dir, "event", "list", "--limit", "1"); !strings.HasSuffix(out, "  plan.applied\n") {

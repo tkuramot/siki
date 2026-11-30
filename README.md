@@ -224,7 +224,7 @@ Whoever writes the pipeline, these are the rules to check, because siki depends 
 |---|---|
 | See what is running and what each task waits for | `siki project show` |
 | See resource holders and waiters | `siki resource list` |
-| Read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after-seq <seq>] [--type <type>] [--limit <n>] [--follow] [--json]` |
+| Read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after-seq <seq>] [--type <type>] [--match <regexp>] [--limit <n>] [--follow] [--json]` |
 | Stop starting new tasks (running pipelines continue) | `siki project pause` / `siki project resume` |
 | Stop a running task | `siki task show <task>` to find the pipeline's PID, then `kill <pid>`; the task becomes `failed` |
 | Run a failed task again | `siki task retry <task>` |

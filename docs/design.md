@@ -290,6 +290,7 @@ The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`
 |---|---|
 | `--after-seq <seq>` | Only events after that `seq` |
 | `--type <type>` | Only events of that type; repeat for several. A type siki does not define is an error, since a typo would otherwise wait forever |
+| `--match <regexp>` | Only events whose committed line matches the regular expression (Go RE2, unanchored); repeat to require all. Flags combine with AND |
 | `--limit <n>` | Exit after printing `n` events |
 | `--follow` | After the existing events, keep printing new ones as they are appended. An interrupted follow exits non-zero |
 
@@ -305,6 +306,7 @@ done
 
 - **Committed events only.** A line is printed once it is complete. An append that crashed halfway leaves a partial last line, which the next append drops; a reader of the raw file, such as `tail -F`, can glue it onto the next line.
 - **The reader owns its cursor.** siki records nothing about who has read what. A reader that saves the last `seq` it handled, after handling it, sees every event at least once across its own restarts.
+- **`--type` filters on the contract, `--match` on bytes.** Event types are a public contract (§11.1), so a loop that waits on a type keeps working across versions. `--match` reads the line as committed, payload included, and covers what `--type` does not, such as a `task_id` or an output. The bytes of a line are not a contract: key order, spacing, and escaping may change for events appended by a later siki, and a pattern may also match inside a payload, such as a plan or vars. Whoever writes the pattern owns both.
 - **Each call reads the log from the start**, skipping to `--after-seq`; the log has no index from `seq` to position (§12).
 - The `--json` output is a public contract (§11.1); the output without it is for people and may change (D14). While following, the log is re-read every second (§12), whether or not run is running.
 
@@ -443,7 +445,7 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 | `siki task retry <task>...` | human | Return failed tasks to `pending` (§4.2) |
 | `siki resource acquire\|release <name>...` | pipeline | Acquire (all at once, blocking) or release resources for its own task |
 | `siki resource list [--json]` | human, scripts | Each resource's capacity, holders (task, attempt, held since), and waiters (in grant order: task, attempt, waiting since). With `--json`, one resource per line (§6.3) |
-| `siki event list [--after-seq <seq>] [--type <type>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
+| `siki event list [--after-seq <seq>] [--type <type>]... [--match <regexp>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
@@ -645,9 +647,10 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### D21. Events are read by subscribing, not delivered by hooks
 - **Context:** The human wants to hear when a task fails or finishes. A pipeline cannot report its own death (killed, out of memory, never started), so glue inside it cannot do this reliably. Hooks run by run, as earlier drafts had them, would also have to deliver facts appended while run is down, so run would keep a cursor, retry deliveries, and record `hook.failed`: a delivery service inside the one decider, which a slow hook could stall.
-- **Decision:** The log is already an ordered, append-only stream. `siki event list` exposes it, and readers keep their own cursor with `--after-seq` (§5.4). The core takes what glue gets wrong: printing committed lines only, and the plumbing a shell loop needs to act on one event at a time (`--type`, `--limit`, a non-zero exit when interrupted, `last_seq`). Filtering with `jq` behind `--follow` needs `--unbuffered` and still leaves a loop that ignores Ctrl-C.
+- **Decision:** The log is already an ordered, append-only stream. `siki event list` exposes it, and readers keep their own cursor with `--after-seq` (§5.4). The core takes what glue gets wrong: printing committed lines only, and the plumbing a shell loop needs to act on one event at a time (`--type`, `--match`, `--limit`, a non-zero exit when interrupted, `last_seq`). Filtering with `jq` behind `--follow` needs `--unbuffered` and still leaves a loop that ignores Ctrl-C.
 - **The cursor stays with the reader:** storing who has read what would bring back the delivery service above.
 - **For observing, not driving:** a reader notifies or records. A loop that starts a task's next step on an event rebuilds the hook chains D3 rejects, and one that decides for the project competes with run (D7).
+- **Filters:** `--type` matches exactly and rejects types siki does not define, for the common loop that waits on one type. `--match` takes a regular expression on the committed line, so a reader can filter on any field without `jq` behind `--follow`. Rejected: replacing `--type` with `--match`, which would make the common loop depend on bytes that are not a contract; and a flag per field (`--task`, ...), which grows with every field and still cannot reach a payload.
 - **Naming:** `event` is one of the four things the core handles (§1), so it gets a noun of its own (D16).
 - **Rejected:** `siki project watch`, which reads as watching state and would need a second command for a one-shot read; `siki log` at the top level (D16); `siki project log`, since "log" also names a pipeline's output (`pipeline.log`, §6.1); `siki project show --follow`, whose snapshots miss transitions between polls, such as a failure retried at once; `--until`, which reads as printing everything up to a match; cleanup on events, which races the next attempt (D19).
 

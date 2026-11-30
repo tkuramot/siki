@@ -156,6 +156,7 @@ func (a *app) command() *cli.Command {
 						Flags: []cli.Flag{
 							&cli.Int64Flag{Name: "after-seq", Usage: "print only events after `seq`"},
 							&cli.StringSliceFlag{Name: "type", Usage: "print only events of `type`; repeat for several"},
+							&cli.StringSliceFlag{Name: "match", Usage: "print only events whose committed line matches `regexp`; repeat to require all"},
 							&cli.IntFlag{Name: "limit", Usage: "exit after printing `n` events"},
 							&cli.BoolFlag{Name: "follow", Usage: "keep printing events as they are appended"},
 							jsonFlag(),

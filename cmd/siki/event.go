@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,8 +18,8 @@ import (
 var errLimitReached = errors.New("limit reached")
 
 // eventList prints the event log, one event per line, for people or with
-// --json as committed; optionally filtered by type, limited in count, and
-// following new appends (§5.4).
+// --json as committed; optionally filtered by type and by regular expressions
+// on the committed line, limited in count, and following new appends (§5.4).
 func (a *app) eventList(ctx context.Context, cmd *cli.Command) error {
 	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
@@ -40,6 +41,14 @@ func (a *app) eventList(ctx context.Context, cmd *cli.Command) error {
 		}
 		types = append(types, typ)
 	}
+	var matches []*regexp.Regexp
+	for _, s := range cmd.StringSlice("match") {
+		re, err := regexp.Compile(s)
+		if err != nil {
+			return usageError(cmd, "--match: %v", err)
+		}
+		matches = append(matches, re)
+	}
 	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
@@ -50,6 +59,11 @@ func (a *app) eventList(ctx context.Context, cmd *cli.Command) error {
 	emit := func(e event.Event, line []byte) error {
 		if len(types) > 0 && !slices.Contains(types, e.Type) {
 			return nil
+		}
+		for _, re := range matches {
+			if !re.Match(line) {
+				return nil
+			}
 		}
 		if !asJSON {
 			line = []byte(eventLine(e))
