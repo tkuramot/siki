@@ -1,7 +1,6 @@
 package plan
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 )
@@ -80,10 +79,12 @@ func TestTaskJSON(t *testing.T) {
 			task: Task{ID: "b", Title: "B", Deps: []Dep{{TaskID: "a"}, {TaskID: "c", Milestone: "ready"}}, Vars: map[string]string{"repo": "x"}},
 			want: `{"id":"b","title":"B","deps":[{"task_id":"a"},{"task_id":"c","milestone":"ready"}],"vars":{"repo":"x"}}`,
 		},
+		{name: "html characters", task: Task{ID: "a", Title: "<a&b>"}, want: `{"id":"a","title":"<a&b>","deps":[],"vars":{}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := json.Marshal(tt.task)
+			// Called directly: json.Marshal would escape & < > again around it.
+			got, err := tt.task.MarshalJSON()
 			if err != nil {
 				t.Fatal(err)
 			}

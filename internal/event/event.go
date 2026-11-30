@@ -3,6 +3,7 @@
 package event
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -63,12 +64,15 @@ type Event struct {
 func New(typ Type, taskID string, data any) Event {
 	e := Event{Type: typ, TaskID: taskID}
 	if data != nil {
-		raw, err := json.Marshal(data)
-		if err != nil {
+		var buf bytes.Buffer
+		enc := json.NewEncoder(&buf)
+		// Values stay as written, so a --match pattern with & < > finds them (§5.4).
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(data); err != nil {
 			// Payloads are the fixed structs below, which always marshal.
 			panic(fmt.Sprintf("event %s: marshal data: %v", typ, err))
 		}
-		e.Data = raw
+		e.Data = bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	}
 	return e
 }

@@ -41,7 +41,14 @@ func (t Task) MarshalJSON() ([]byte, error) {
 	if t.Vars == nil {
 		t.Vars = map[string]string{}
 	}
-	return json.Marshal(task(t))
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	// The plan is committed in plan.applied, where --match reads & < > as written (§5.4).
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(task(t)); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // Dep is a dependency edge. An empty Milestone waits for the dependency to be done (§4.3).

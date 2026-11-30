@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -188,5 +189,24 @@ func TestScanKeepsLines(t *testing.T) {
 	})
 	if err != nil || !slices.Equal(got, lines) {
 		t.Errorf("Scan = %q, %v; want %q", got, err, lines)
+	}
+}
+
+// A value keeps & < > as written, so a --match pattern can name them (§5.4).
+func TestUpdateKeepsHTMLCharacters(t *testing.T) {
+	l, _ := newTestLog(t)
+	_, err := l.Update(context.Background(), func([]Event) ([]Event, error) {
+		return []Event{New(OutputsSet, "a", map[string]any{"outputs": map[string]string{"url": "https://x/?a=1&b=<2>"}})}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	err = l.Scan(context.Background(), 0, false, time.Millisecond, func(_ Event, line []byte) error {
+		got = append(got, string(line))
+		return nil
+	})
+	if err != nil || len(got) != 1 || !strings.Contains(got[0], `"url":"https://x/?a=1&b=<2>"`) {
+		t.Errorf("Scan = %q, %v", got, err)
 	}
 }

@@ -86,16 +86,17 @@ func (l *Log) Update(ctx context.Context, write func([]Event) ([]Event, error)) 
 	}
 	now := l.now()
 	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	// Values stay as written, so a --match pattern with & < > finds them (§5.4).
+	enc.SetEscapeHTML(false)
 	for i := range added {
 		seq++
 		added[i].Seq = seq
 		added[i].Time = now
-		line, err := json.Marshal(added[i])
-		if err != nil {
+		// Encode ends the line with the newline that commits it.
+		if err := enc.Encode(added[i]); err != nil {
 			return nil, fmt.Errorf("encode event %s: %w", added[i].Type, err)
 		}
-		buf.Write(line)
-		buf.WriteByte('\n')
 	}
 	if _, err := f.Write(buf.Bytes()); err != nil {
 		return nil, fmt.Errorf("append events: %w", err)
