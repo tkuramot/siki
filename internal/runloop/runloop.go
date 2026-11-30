@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"sync"
 	"time"
 
@@ -98,7 +99,26 @@ func (r *runner) relaunch(ctx context.Context) error {
 	for _, e := range relaunched {
 		t := board.Tasks.Get(e.TaskID)
 		r.logf("relaunch %s (attempt %d)", t.ID, t.Attempt)
-		if err := r.start(ctx, t.ID, t.Attempt, t.Token); err != nil {
+		token, err := r.p.StateDir.ReadToken(t.ID, t.Attempt)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			// Possibly transient (permissions, I/O): stop rather than fail an
+			// attempt that a later run could continue.
+			return err
+		case event.HashToken(token) != t.TokenHash:
+			err = fmt.Errorf("task %s (attempt %d): the stored token does not match the log", t.ID, t.Attempt)
+		}
+		if err != nil {
+			// Without the attempt's token the pipeline could not write; the attempt
+			// cannot be continued, so it fails like one that cannot be started (§6.2).
+			r.logf("%v", err)
+			if err := r.recordExit(ctx, exit{taskID: t.ID, attempt: t.Attempt}); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := r.start(ctx, t.ID, t.Attempt, token); err != nil {
 			return err
 		}
 	}
@@ -106,11 +126,29 @@ func (r *runner) relaunch(ctx context.Context) error {
 }
 
 // decide appends run's decisions for the board as it is and starts the
-// pipelines of the tasks it started. The pipeline is spawned only after
-// task.started is in the log (§6.2).
+// pipelines of the tasks it started. Each new attempt's token is stored before
+// task.started is appended, and the pipeline spawned only after (§6.2).
 func (r *runner) decide(ctx context.Context) error {
+	tokens := map[string]string{}
 	decisions, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
-		return b.Decide(r.p.Config, newToken), nil
+		clear(tokens)
+		decisions := b.Decide(r.p.Config, func(taskID string) string {
+			tokens[taskID] = newToken()
+			return tokens[taskID]
+		})
+		for _, e := range decisions {
+			if e.Type != event.TaskStarted {
+				continue
+			}
+			var d event.StartedData
+			if err := e.Decode(&d); err != nil {
+				return nil, err
+			}
+			if err := r.p.StateDir.WriteToken(e.TaskID, d.Attempt, tokens[e.TaskID]); err != nil {
+				return nil, err
+			}
+		}
+		return decisions, nil
 	})
 	if err != nil {
 		return err
@@ -123,7 +161,7 @@ func (r *runner) decide(ctx context.Context) error {
 				return err
 			}
 			r.logf("start %s (attempt %d)", e.TaskID, d.Attempt)
-			if err := r.start(ctx, e.TaskID, d.Attempt, d.Token); err != nil {
+			if err := r.start(ctx, e.TaskID, d.Attempt, tokens[e.TaskID]); err != nil {
 				return err
 			}
 		case event.ResourceGranted:

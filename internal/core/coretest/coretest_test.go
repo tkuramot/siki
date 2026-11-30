@@ -3,6 +3,8 @@ package coretest
 import (
 	"slices"
 	"testing"
+
+	"github.com/tkuramot/siki/internal/event"
 )
 
 func TestReplay(t *testing.T) {
@@ -13,7 +15,7 @@ func TestReplay(t *testing.T) {
 		}
 	}
 	a := b.Tasks.Get("a")
-	if a.Token != Token("a", 1) || !slices.Equal(a.Milestones, []string{"ready"}) {
+	if a.TokenHash != event.HashToken(Token("a", 1)) || !slices.Equal(a.Milestones, []string{"ready"}) {
 		t.Errorf("a = %+v", a)
 	}
 	if got := TypesAndTaskIDs(b.Decide(Config(1), FixedToken)); !slices.Equal(got, []string{"task.started b"}) {

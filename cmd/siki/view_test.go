@@ -11,7 +11,7 @@ import (
 
 func TestPrintGet(t *testing.T) {
 	v := taskView(&core.Task{
-		ID: "a", State: core.Active, Attempt: 2, Token: "secret",
+		ID: "a", State: core.Active, Attempt: 2, TokenHash: "secret",
 		Outputs: map[string]string{"ref": "abc"},
 	})
 	tests := []struct {
@@ -39,7 +39,7 @@ func TestPrintGet(t *testing.T) {
 
 // The task JSON has every contract field, never the token (§6.3).
 func TestTaskViewContract(t *testing.T) {
-	data, err := json.Marshal(taskView(&core.Task{ID: "a", State: core.Pending, Token: "secret"}))
+	data, err := json.Marshal(taskView(&core.Task{ID: "a", State: core.Pending, TokenHash: "secret"}))
 	if err != nil {
 		t.Fatal(err)
 	}

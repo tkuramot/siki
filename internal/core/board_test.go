@@ -232,7 +232,7 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 	if err := got[0].Decode(&d); err != nil {
 		t.Fatal(err)
 	}
-	if d.Attempt != 2 || d.Token != "new-token" {
+	if d.Attempt != 2 || d.TokenHash != event.HashToken("new-token") {
 		t.Errorf("started %+v, want attempt 2 with the new token", d)
 	}
 }

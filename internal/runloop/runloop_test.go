@@ -139,8 +139,8 @@ func TestRunStopAndRelaunch(t *testing.T) {
 	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := p.StateDir.ReadPID("slow"); return ok })
 	stop()
 	after := read(t, st).Tasks.Get("slow")
-	if after.Attempt != before.Attempt || after.Token != before.Token {
-		t.Errorf("relaunch changed the attempt: %d %q, want %d %q", after.Attempt, after.Token, before.Attempt, before.Token)
+	if after.Attempt != before.Attempt || after.TokenHash != before.TokenHash {
+		t.Errorf("relaunch changed the attempt: %d %q, want %d %q", after.Attempt, after.TokenHash, before.Attempt, before.TokenHash)
 	}
 }
 
@@ -194,7 +194,7 @@ func TestRunRefuses(t *testing.T) {
 // relaunched pipeline's exit is recorded (§6.2).
 func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
 	p, st := newProject(t, "quick-a")
-	appendEvents(t, st, coretest.Started("quick-a", 1))
+	startAttempt(t, p, st, "quick-a")
 	stop := background(t, p, st)
 	awaitBoard(t, st, "quick-a done", stateIs("quick-a", core.Done))
 	stop()
@@ -213,7 +213,8 @@ func TestRunRelaunchesActiveTaskWithoutPipeline(t *testing.T) {
 // the next run records the relaunch before any grant, so it is never granted (§4.4).
 func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
 	p, st := newProject(t, "slow")
-	requestSeq := appendEvents(t, st, coretest.Started("slow", 1), coretest.Requested("slow", "agents"))[1].Seq
+	startAttempt(t, p, st, "slow")
+	requestSeq := appendEvents(t, st, coretest.Requested("slow", "agents"))[0].Seq
 	stop := background(t, p, st)
 	awaitBoard(t, st, "pipeline relaunched", func(*core.Board) bool { _, ok := p.StateDir.ReadPID("slow"); return ok })
 	stop()
@@ -221,5 +222,63 @@ func TestRunDropsWaitingRequestsOnRestart(t *testing.T) {
 	b := read(t, st)
 	if waiting, granted := b.Outcome(requestSeq); waiting || granted {
 		t.Errorf("request after restart: waiting %v, granted %v; want dropped", waiting, granted)
+	}
+}
+
+// startAttempt records attempt 1 of the task as run would before a crash: the
+// token stored, then task.started appended.
+func startAttempt(t *testing.T, p *project.Project, st *store.Store, id string) {
+	t.Helper()
+	if err := p.StateDir.WriteToken(id, 1, coretest.Token(id, 1)); err != nil {
+		t.Fatal(err)
+	}
+	appendEvents(t, st, coretest.Started(id, 1))
+}
+
+// An active task whose token is lost or does not match the log cannot be
+// continued: the relaunch fails it instead of spawning a pipeline (§6.2).
+func TestRunFailsRelaunchWithoutToken(t *testing.T) {
+	tests := []struct {
+		name  string
+		token string // "" leaves no token file
+	}{
+		{name: "missing", token: ""},
+		{name: "mismatched", token: "other-token"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, st := newProject(t, "slow")
+			if tt.token != "" {
+				if err := p.StateDir.WriteToken("slow", 1, tt.token); err != nil {
+					t.Fatal(err)
+				}
+			}
+			appendEvents(t, st, coretest.Started("slow", 1))
+			stop := background(t, p, st)
+			awaitBoard(t, st, "slow failed", stateIs("slow", core.Failed))
+			stop()
+			if _, err := os.Stat(p.StateDir.PipelineLogFile("slow", 1)); err == nil {
+				t.Error("a pipeline was spawned without the attempt's token")
+			}
+		})
+	}
+}
+
+// A token file that exists but cannot be read may be a passing fault, so run
+// stops instead of failing an attempt that a later run could continue (§6.2).
+func TestRunStopsOnUnreadableToken(t *testing.T) {
+	p, st := newProject(t, "slow")
+	// A directory where the file should be makes reading it fail with EISDIR.
+	if err := os.MkdirAll(p.StateDir.TokenFile("slow", 1), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	appendEvents(t, st, coretest.Started("slow", 1))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := Run(ctx, p, st, Options{PollInterval: 10 * time.Millisecond}); err == nil {
+		t.Error("Run continued past an unreadable token")
+	}
+	if got := read(t, st).Tasks.Get("slow").State; got != core.Active {
+		t.Errorf("state %s, want active", got)
 	}
 }

@@ -31,7 +31,7 @@ func Token(id string, attempt int) string { return id + "-token-" + strconv.Itoa
 
 // Started is a task.started of the attempt, with Token as its token.
 func Started(id string, attempt int) event.Event {
-	return event.New(event.TaskStarted, id, event.StartedData{Attempt: attempt, Token: Token(id, attempt)})
+	return event.New(event.TaskStarted, id, event.StartedData{Attempt: attempt, TokenHash: event.HashToken(Token(id, attempt))})
 }
 
 // Relaunched is a task.relaunched of the attempt.
@@ -109,7 +109,7 @@ func Config(maxDepth int, resources ...config.Resource) *config.Config {
 }
 
 // FixedToken is a token source for Decide that always returns "new-token".
-func FixedToken() string { return "new-token" }
+func FixedToken(string) string { return "new-token" }
 
 // TypesAndTaskIDs returns "type task_id" for each event, for comparison.
 func TypesAndTaskIDs(events []event.Event) []string {

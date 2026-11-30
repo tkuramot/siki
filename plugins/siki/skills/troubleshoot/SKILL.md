@@ -20,7 +20,7 @@ When a case below does not settle it, read only the chapter you need, e.g. `sed 
 
 - **Changing the project is the human's decision.** Retrying a task, killing a pipeline, pausing or resuming, applying a plan, and `project init --force` all change what siki does next. Retrying is explicitly the human's call (§4.2). Investigate freely, then propose the command and why, and run it only when the user agrees.
 - **Never edit `events.jsonl`.** The board is a replay of it, and run trusts it. A hand edit can break every guarantee siki makes.
-- **Never work around a rejected write with the token from the log.** `task.started` stores the attempt token so that run can relaunch with it. Copying it into a process to "fix" a rejected write defeats the fencing that keeps stale processes from corrupting the task (§6.1). When you print events, drop the token with `del(.data.token)`.
+- **Never work around a rejected write with a stored token.** run keeps each attempt's token in `tasks/<task>/<n>/token` so that it can relaunch with it. Copying it into a process to "fix" a rejected write defeats the fencing that keeps stale processes from corrupting the task (§6.1). Never read that file.
 
 ## 1. Take a snapshot
 
@@ -99,7 +99,7 @@ The state directory is `${XDG_STATE_HOME:-$HOME/.local/state}/siki/<project>/`. 
 
 ```sh
 log=${XDG_STATE_HOME:-$HOME/.local/state}/siki/<project>/events.jsonl
-jq -c 'select(.task_id == "<task>") | del(.data.token)' "$log"            # one task's history
+jq -c 'select(.task_id == "<task>")' "$log"                              # one task's history
 jq -c 'select(.type == "task.failed")' "$log"                              # every failure and exit code
 jq -c 'select(.type | startswith("resource.")) | select(.task_id == "<task>")' "$log"
 ```

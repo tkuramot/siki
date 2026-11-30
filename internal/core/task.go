@@ -35,7 +35,7 @@ type Task struct {
 	InPlan         bool // false for history (§4.6)
 	State          TaskState
 	Attempt        int    // 0 before the first start
-	Token          string `json:"-"` // the current attempt's token; never printed (§6.1)
+	TokenHash      string `json:"-"` // hash of the current attempt's token (§6.1)
 	Deps           []plan.Dep
 	Vars           map[string]string
 	Outputs        map[string]string
@@ -87,7 +87,7 @@ func (t *Task) authorize(token string) error {
 		return fmt.Errorf("task %s (attempt %d): SIKI_ATTEMPT_TOKEN is not set", t.ID, t.Attempt)
 	case t.State != Active:
 		return fmt.Errorf("task %s (attempt %d) is %s, not active", t.ID, t.Attempt, t.State)
-	case token != t.Token:
+	case event.HashToken(token) != t.TokenHash:
 		return fmt.Errorf("task %s: the attempt token is not the current attempt's (attempt %d)", t.ID, t.Attempt)
 	}
 	return nil
@@ -208,8 +208,8 @@ var ErrNotFound = errors.New("no such task")
 
 // The transitions below are applied by Reduce.
 
-func (t *Task) begin(attempt int, token string) {
-	t.State, t.Attempt, t.Token = Active, attempt, token
+func (t *Task) begin(attempt int, tokenHash string) {
+	t.State, t.Attempt, t.TokenHash = Active, attempt, tokenHash
 	t.Milestones, t.Holdings, t.WaitingRequest, t.ExitCode = nil, nil, nil, nil
 }
 
@@ -231,7 +231,7 @@ func (t *Task) settle(seq int64) {
 
 // reset returns the task to pending. Outputs persist; milestones belong to the attempt (§4.3).
 func (t *Task) reset() {
-	t.State, t.Token, t.Milestones = Pending, "", nil
+	t.State, t.TokenHash, t.Milestones = Pending, "", nil
 }
 
 func (t *Task) addHoldings(resources []string, since time.Time) {

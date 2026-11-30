@@ -3,6 +3,8 @@
 package event
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"time"
@@ -89,10 +91,18 @@ type ResourcesData struct {
 	RequestSeq int64    `json:"request_seq,omitempty"`
 }
 
-// StartedData is the payload of task.started.
+// StartedData is the payload of task.started. The log holds only the hash of
+// the attempt token; run keeps the token itself in the attempt's directory (§6.1).
 type StartedData struct {
-	Attempt int    `json:"attempt"`
-	Token   string `json:"token"`
+	Attempt   int    `json:"attempt"`
+	TokenHash string `json:"token_hash"`
+}
+
+// HashToken returns the hash recorded for an attempt token: its SHA-256 in hex.
+// The token is 128 random bits, so the hash needs no salt.
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }
 
 // RelaunchedData is the payload of task.relaunched.

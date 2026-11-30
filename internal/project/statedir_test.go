@@ -13,6 +13,7 @@ func TestStateDirLayout(t *testing.T) {
 		{d.RunLockFile(), "/state/checkout/run.lock"},
 		{d.AttemptDir("orders-page", 2), "/state/checkout/tasks/orders-page/2"},
 		{d.PipelineLogFile("orders-page", 2), "/state/checkout/tasks/orders-page/2/pipeline.log"},
+		{d.TokenFile("orders-page", 2), "/state/checkout/tasks/orders-page/2/token"},
 		{d.pidFile("orders-page"), "/state/checkout/tasks/orders-page/pid"},
 		{d.configPathFile(), "/state/checkout/config-path"},
 	}

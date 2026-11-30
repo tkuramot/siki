@@ -26,12 +26,13 @@ type Board struct {
 
 // Decide returns the decisions run appends for the board as it is: a start
 // for every pending task in the plan with nothing to wait for, then every
-// grantable resource request. newToken supplies each new attempt's token.
-func (b *Board) Decide(cfg *config.Config, newToken func() string) []event.Event {
+// grantable resource request. newToken supplies the token of the attempt it
+// starts for a task; the decision records only its hash.
+func (b *Board) Decide(cfg *config.Config, newToken func(taskID string) string) []event.Event {
 	var decisions []event.Event
 	for _, t := range b.Tasks.All() {
 		if t.State == Pending && t.InPlan && len(b.Blockers(cfg, t)) == 0 {
-			e := event.New(event.TaskStarted, t.ID, event.StartedData{Attempt: t.Attempt + 1, Token: newToken()})
+			e := event.New(event.TaskStarted, t.ID, event.StartedData{Attempt: t.Attempt + 1, TokenHash: event.HashToken(newToken(t.ID))})
 			decisions = append(decisions, e)
 		}
 	}
@@ -164,7 +165,7 @@ func (b *Board) reduce(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		t.begin(d.Attempt, d.Token)
+		t.begin(d.Attempt, d.TokenHash)
 	case event.TaskRelaunched:
 		t.relaunch()
 	case event.TaskDone:

@@ -272,7 +272,7 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 | `resource.requested` | fact | `siki resource acquire` | `resources` |
 | `resource.released` | fact | `siki resource release` | `resources` |
 | `resource.withdrawn` | fact | `siki resource acquire`, when interrupted while waiting (§4.4) | `resources`, `request_seq` |
-| `task.started` | decision | run | `attempt`, `token` |
+| `task.started` | decision | run | `attempt`, `token_hash` |
 | `task.relaunched` | decision | run (§6.2) | `attempt` |
 | `resource.granted` | decision | run | `resources`, `request_seq` |
 | `task.done` | decision | run, when its pipeline exits 0 | — |
@@ -302,7 +302,7 @@ Everything else — vars, deps, attempt, dependencies' outputs — is read with 
 | A process of a failed attempt, before a retry | The task is not `active` |
 | A process that was not given the token, such as a tmux window started without it | No token |
 
-The token is the only credential. `siki task get` and `siki project get` never print it, so a process cannot rebuild it from the attempt number after being rejected, as an agent trying to be helpful might. It is stored in `task.started` so that run can pass the same token on a relaunch; reading it from `events.jsonl` directly is misuse, which siki does not guard against (§1.2). Reads are not checked.
+The token is the only credential. `siki task get` and `siki project get` never print it, so a process cannot rebuild it from the attempt number after being rejected, as an agent trying to be helpful might. The log holds only its SHA-256 hash (`token_hash` in `task.started`), against which writes are checked, so the log is safe to read. run keeps the token itself in `tasks/<task>/<n>/token` (§8) to pass it on a relaunch; reading that file is misuse, which siki does not guard against (§1.2). Reads are not checked.
 
 To let an agent report progress itself, pass it the three variables, e.g. `tmux new-window -e SIKI_PROJECT=... -e SIKI_TASK=... -e SIKI_ATTEMPT_TOKEN=...`. It keeps working across relaunches, and its writes stop being accepted once the task is retried.
 
@@ -322,13 +322,13 @@ A pipeline must:
 
 siki observes only its own children: a pipeline is alive while run is waiting for it, and finished when run collects its exit (D18, D20).
 
-**Starting.** To start an attempt, run generates its token, records `task.started` (or `task.relaunched` with the existing token), and only then spawns the pipeline. If the spawn fails, it records `task.failed`. A crash of run between the append and the spawn leaves an `active` task with no pipeline, which the next run relaunches. Before its first start, run checks that `pipeline[0]` exists and is executable (looked up in `PATH` if it contains no `/`) and refuses to start otherwise, so a typo does not fail every startable task.
+**Starting.** To start an attempt, run generates its token, writes it durably to the attempt's token file, records `task.started` with its hash (or `task.relaunched`, reading the existing token from the file), and only then spawns the pipeline. If the spawn fails, it records `task.failed`. A crash of run between writing the file and the append leaves a token file for an attempt that never started; the next start of that attempt overwrites it. If the file cannot be written, run appends nothing and stops with the error, as when an append fails; the task stays `pending`. A crash between the append and the spawn leaves an `active` task with no pipeline, which the next run relaunches. Before its first start, run checks that `pipeline[0]` exists and is executable (looked up in `PATH` if it contains no `/`) and refuses to start otherwise, so a typo does not fail every startable task.
 
 **Process group.** Each pipeline runs in its own process group (`Setpgid`). This only shields pipelines from signals meant for run: Ctrl-C, or closing the terminal run is in, signals the terminal's foreground process group. Without the shield, pipelines would die from the same signal and their exits could be recorded as `failed` before run notices it is stopping. run still kills only the pipeline process, never the group.
 
 **Stopping run.** On Ctrl-C or a termination signal, run marks itself stopping and kills its pipelines; their exits are not recorded and their tasks stay `active`. The agents doing the work usually run in tmux windows, outside the pipeline's processes, so they keep running, and the relaunched pipeline reattaches to them. Descendants of a killed pipeline, such as a `sleep` or a blocked `siki resource acquire`, may keep running; they do no harm, and the relaunch drops the latter's request (§4.4).
 
-**Restarting run.** On start, run relaunches every `active` task (`task.relaunched`) before it makes any grant. Relaunching continues an attempt rather than starting one, so dependencies, the pause, and `max_speculation_depth` are not re-evaluated. Milestones, holdings, and the token carry over; waiting resource requests do not. A pipeline that finished while no run watched it is relaunched the same way: the idempotent pipeline finds the result (e.g. the PR merged) and exits at once, so the result is recorded then. A failure repeats and is recorded the same way.
+**Restarting run.** On start, run relaunches every `active` task (`task.relaunched`) before it makes any grant. Relaunching continues an attempt rather than starting one, so dependencies, the pause, and `max_speculation_depth` are not re-evaluated. Milestones, holdings, and the token carry over; waiting resource requests do not. If the token file is missing or does not match `token_hash`, the attempt cannot be continued: run records `task.failed` without an exit code instead of spawning, and the human retries it (§4.2). Any other error reading it, which may be transient, stops run instead. A pipeline that finished while no run watched it is relaunched the same way: the idempotent pipeline finds the result (e.g. the PR merged) and exits at once, so the result is recorded then. A failure repeats and is recorded the same way.
 
 **After a crash of run.** If run itself crashed (it was killed outright, or panicked), its pipelines were not killed and keep running as orphans. The next run cannot see them and relaunches their tasks, so for a while two pipelines of one attempt may run side by side. Both hold the current token, so both may write; idempotency keeps this harmless. An orphan blocked in `acquire` has its request dropped by the relaunch and exits, so orphans tend to end soon on their own. This is the price of not identifying processes across runs (D18); see §12.
 
@@ -433,12 +433,13 @@ $XDG_STATE_HOME/siki/<project>/       # default ~/.local/state/siki/<project>/
   events.lock                         # serializes appends to events.jsonl
   run.lock
   tasks/<task>/<n>/pipeline.log       # stdout and stderr of attempt <n>'s pipeline
+  tasks/<task>/<n>/token              # attempt <n>'s token, for relaunching; the log holds its hash (§6.1)
   tasks/<task>/pid                    # PID of the running pipeline, for siki task status; not state
 ```
 
 - `config-path` lets siki find `siki.yaml` when the project is named by `--project` or `$SIKI_PROJECT`, e.g. from a pipeline running in a worktree. Every command refuses to proceed when it names a different `siki.yaml` than the one in use, so two files with the same `name` never share a log. After moving `siki.yaml`, run `siki project init --force` next to it.
 - `run.lock` and the lock that serializes appends to `events.jsonl` are file locks, released by the OS when their holders exit, so a crash never leaves a stale lock. Neither is inherited by pipelines.
-- A task directory is created when the task first starts. A task that never started is deleted when removed from the plan (§4.6), so a reused ID never meets an old directory.
+- A task directory is created when run first starts the task, just before it records `task.started`. A task that never started is deleted when removed from the plan (§4.6), so a reused ID meets an old directory only if run crashed in between; the next start overwrites the token file it left.
 
 The plan is not stored in `siki.yaml`: it lives in the event log, and `plan.yaml` is only the input to `apply` (D6).
 
@@ -579,7 +580,8 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Decision:** Each attempt gets a random token, `SIKI_ATTEMPT_TOKEN`. Write commands accept only the current attempt's token, checked under the append lock (§6.1). Liveness is run observing its own children (D8).
 - **Random, not the attempt number:** the attempt number is readable with `siki task get`, so a process whose write was rejected could rebuild a "valid" number, which an agent trying to be helpful is likely to do. The token is never printed by siki. An equality check against the log suffices, so the token needs no ordering, unlike fencing tokens checked by a store that does not know the current value.
 - **Per attempt, not per launch:** a relaunch keeps the token, so agents given it keep writing across restarts of run. The cost is that an orphan after a crash also keeps writing (§6.2).
-- **Stored in the log:** run must pass the same token on a relaunch, so it is recorded in `task.started`. Storing only a hash would hide it from someone reading the log, but run could then not relaunch with it, and anything run can read the same user can read.
+- **Kept beside the log, hashed in it:** run must pass the same token on a relaunch, so it keeps the token in the attempt's directory (§8) and records only its hash in `task.started`. Writes are checked against the hash, so validation stays a function of the board (§9.1), and the log, which people and agents read, holds no secret. The file is written and synced before `task.started` is appended, so a recorded attempt always has its token; if the file is lost anyway, the attempt fails rather than getting a new token, since a new token would be a retry the human did not ask for (§6.2). The file protects nothing from the same user (§1.2); it keeps siki and its log from showing the token.
+- **Rejected: the token in `task.started`.** A pre-release build stored it there, which made every reader of the log responsible for leaving it out. Logs from those builds are not migrated: their `active` tasks have no `token_hash` and fail at relaunch.
 - **Consequence:** retries start without waiting, the attempt lock and descriptor 3 are gone, and the rule "agents must not call siki" becomes unnecessary: an agent may write if given the token, and loses the ability when the task is retried.
 
 ## 11. Later features and compatibility

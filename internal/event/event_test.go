@@ -7,12 +7,12 @@ import (
 )
 
 func TestNewAndDecode(t *testing.T) {
-	e := New(TaskStarted, "a", StartedData{Attempt: 2, Token: "tok"})
+	e := New(TaskStarted, "a", StartedData{Attempt: 2, TokenHash: "h"})
 	var d StartedData
 	if err := e.Decode(&d); err != nil {
 		t.Fatal(err)
 	}
-	if d != (StartedData{Attempt: 2, Token: "tok"}) {
+	if d != (StartedData{Attempt: 2, TokenHash: "h"}) {
 		t.Errorf("decoded %+v", d)
 	}
 }

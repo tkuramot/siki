@@ -35,6 +35,62 @@ func (d StateDir) PipelineLogFile(taskID string, attempt int) string {
 	return filepath.Join(d.AttemptDir(taskID, attempt), "pipeline.log")
 }
 
+// TokenFile is the path of an attempt's token, which run keeps for relaunching
+// it; the log holds only the token's hash (§6.1).
+func (d StateDir) TokenFile(taskID string, attempt int) string {
+	return filepath.Join(d.AttemptDir(taskID, attempt), "token")
+}
+
+// WriteToken stores an attempt's token durably, replacing any left by a start
+// that crashed before recording task.started. run calls it before appending
+// task.started, so a recorded attempt always has its token (§6.2).
+func (d StateDir) WriteToken(taskID string, attempt int, token string) error {
+	dir := d.AttemptDir(taskID, attempt)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return fmt.Errorf("task %s: %w", taskID, err)
+	}
+	f, err := os.OpenFile(d.TokenFile(taskID, attempt), os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("task %s: write token: %w", taskID, err)
+	}
+	_, err = f.WriteString(token + "\n")
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("task %s: write token: %w", taskID, err)
+	}
+	// MkdirAll may have created every directory from tasks/ down; sync each
+	// parent so that their entries survive a power loss too.
+	for _, p := range []string{dir, d.TaskDir(taskID), d.join("tasks"), string(d)} {
+		if err := syncDir(p); err != nil {
+			return fmt.Errorf("task %s: write token: %w", taskID, err)
+		}
+	}
+	return nil
+}
+
+// ReadToken returns an attempt's token as stored by WriteToken.
+func (d StateDir) ReadToken(taskID string, attempt int) (string, error) {
+	data, err := os.ReadFile(d.TokenFile(taskID, attempt))
+	if err != nil {
+		return "", fmt.Errorf("task %s (attempt %d): read token: %w", taskID, attempt, err)
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+func syncDir(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Sync()
+}
+
 // WritePID records the PID of a task's running pipeline. It is only for siki
 // task status; it is not a fact, so it is not in the log (§8).
 func (d StateDir) WritePID(taskID string, pid int) error {
