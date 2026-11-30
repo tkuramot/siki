@@ -1,0 +1,6 @@
+{
+  "name": "siki",
+  "description": "Skills for planning siki projects, writing pipelines, and troubleshooting a project that is stuck",
+  "repository": "https://github.com/tkuramot/siki",
+  "license": "MIT"
+}

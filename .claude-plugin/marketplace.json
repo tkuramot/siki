@@ -1,0 +1,11 @@
+{
+  "name": "siki",
+  "owner": {"name": "tkuramot"},
+  "plugins": [
+    {
+      "name": "siki",
+      "source": "./plugins/siki",
+      "description": "Skills for planning siki projects, writing pipelines, and troubleshooting a project that is stuck"
+    }
+  ]
+}

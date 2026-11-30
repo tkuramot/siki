@@ -29,7 +29,7 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 
 - A general-purpose workflow engine.
 - Distributed execution. One machine; projects are independent of each other.
-- Implementing agents, review, or VCS operations. Reference adapters live in `contrib/`.
+- Implementing agents, review, or VCS operations. Reference adapters live in `contrib/`; skills that help an agent plan, write pipelines, and troubleshoot live in the `siki` Claude Code plugin (§13).
 - A web UI.
 - Windows. siki targets Unix (macOS, Linux).
 - Protection from the pipelines it runs. They run as the same user and can append to the event log directly, so no check could stop a misbehaving agent. The attempt token (§6.1) prevents mistakes, such as a leftover process writing to the next attempt, not misuse.
@@ -612,7 +612,7 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Leftover processes of an earlier attempt:** after a retry, an agent or a `sleep` of the previous attempt may still run. Its writes to siki are rejected; anything else it does, such as pushing to a branch, is the pipeline's to handle when it reuses or replaces the window.
 - **Variables leaked through a tmux server:** a tmux server started by a pipeline copies its variables into every window, so windows of other tasks write as that attempt while it lasts. The contract requires starting the server without them (§6.1); siki cannot detect the leak.
 - **Changing declarations in `siki.yaml`:** removing a milestone or resource that the plan or a running pipeline still uses is not handled. Revalidate when run starts, or on every command.
-- **Verifying agent-written pipelines:** pipelines must be idempotent, and an agent usually writes them (D17), so siki should help check this. A test mode that kills run and pipelines at random points and lets run relaunch them would expose duplicate PRs or lost progress before a real crash does. The pipeline contract (§6) should also exist as a standalone document an agent can follow, separate from this design.
+- **Verifying agent-written pipelines:** pipelines must be idempotent, and an agent usually writes them (D17), so siki should help check this. A test mode that kills run and pipelines at random points and lets run relaunch them would expose duplicate PRs or lost progress before a real crash does. The `pipeline` skill of the plugin (§13) gives an agent the contract (§6) as a checklist and a manual relaunch-and-retry test; a test mode would automate the latter.
 - **Failure after a milestone:** dependents that started speculatively keep running on the failed result. The human can stop them (§4.2) if that waste matters.
 - **Final milestones and speculation depth:** every milestone edge counts toward `max_speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
 - **Log growth:** snapshots and compaction when needed.
@@ -642,4 +642,6 @@ internal/runloop/    # appending decisions, pipeline processes, relaunching
 internal/lock/       # file locks for run.lock and appends (the OS-specific piece)
 internal/project/    # project resolution, state directory
 contrib/             # reference adapters (shell scripts)
+.claude-plugin/      # marketplace.json: this repository is a Claude Code plugin marketplace
+plugins/siki/        # the siki plugin: skills/{plan,pipeline,troubleshoot}; docs/ links to ../../docs so skills cite this design instead of copying it
 ```
