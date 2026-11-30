@@ -280,6 +280,23 @@ A type is `<noun>.<past participle>`: what the event happened to, then what happ
 
 - The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`, `deps`, and `vars` written as in the task JSON (§6.3), empty ones included.
 - `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
+Replaying an event changes the board as follows. Every event also sets `last_seq`; types siki does not know are skipped (§11.1).
+
+| type | Effect on the board |
+|---|---|
+| `plan.applied` | Replaces the plan as in §4.6; sets `plan_seq` |
+| `outputs.set` | Merges into the task's outputs |
+| `milestone.reached` | Adds the milestone to those reached in the attempt |
+| `task.retried` | `failed` → `pending`; clears the milestones. Outputs stay |
+| `project.paused` / `project.resumed` | Sets / clears `paused` |
+| `resource.requested` | Becomes the task's waiting request |
+| `resource.released` | Drops those holdings |
+| `resource.withdrawn` | Drops the waiting request it names |
+| `task.started` | `pending` → `active` with the event's attempt and token hash; clears milestones, holdings, the waiting request, and `exit_code` |
+| `task.relaunched` | Drops the waiting request |
+| `resource.granted` | Drops the request it names; adds the resources not already held to the holdings |
+| `task.done` / `task.failed` | → `done` / `failed`, with `exit_code`; drops holdings and the waiting request |
+
 - The events written with an attempt token are `outputs.set`, `milestone.reached`, `resource.requested`, and `resource.released` (§6.1).
 
 ### 5.4 Reading the log: `siki event list`
@@ -352,6 +369,8 @@ A pipeline must:
 ### 6.2 Process handling
 
 siki observes only its own children: a pipeline is alive while run is waiting for it, and finished when run collects its exit (D18).
+
+**Deciding.** After relaunching (below), run repeats a loop. It appends, in one locked append, a `task.started` for each `pending` task in the plan with nothing in `waiting_for`, in plan order, then a `resource.granted` for each waiting request that can be granted in full, in grant order (§4.4); and spawns the started pipelines. It then waits for a pipeline's exit, which it records as `task.done` or `task.failed`, or for the next poll of the log (§12), and decides again.
 
 **Starting.** Before its first start, run checks that `pipeline[0]` exists and is executable (looked up in `PATH` if it contains no `/`), and refuses to start otherwise, so a typo does not fail every startable task. To start an attempt, run:
 
