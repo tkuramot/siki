@@ -1,10 +1,39 @@
+# One task per GitHub issue. The pipeline reads two vars: repo, the clone's path relative to
+# siki.yaml, and issue, the issue number in that repository. title is shown by siki task status only.
+# Check with siki project apply --dry-run plan.yaml before applying.
 tasks:
+  # No deps: both start at once, bounded by the agents resource.
   - id: issue-12
+    title: Add the users table
     vars: {repo: ../myapp, issue: "12"}
+  - id: issue-15
+    title: Fix the date format in the footer
+    vars: {repo: ../myapp, issue: "15"}
+
+  # Stacked on #12's draft PR: branches from #12 and targets its branch until #12 merges.
   - id: issue-13
+    title: Add the sign-up API
     deps:
-      - {task_id: issue-12, milestone: ready}   # stacked on #12's draft PR
+      - {task_id: issue-12, milestone: ready}
     vars: {repo: ../myapp, issue: "13"}
+
+  # Waits until #13 is merged. A milestone dependency on #13 would also wait for done until #12
+  # merges: it would rest on #13, which rests on #12, and max_speculation_depth defaults to 1 (§4.3).
   - id: issue-14
-    deps: [issue-12]                            # waits until #12 is merged
+    title: Add the sign-up page
+    deps: [issue-13]
     vars: {repo: ../myapp, issue: "14"}
+
+  # Fan-in waits for done: two unmerged dependencies in one repository leave no single base.
+  - id: issue-16
+    title: Show the user's local time in the footer
+    deps: [issue-12, issue-15]
+    vars: {repo: ../myapp, issue: "16"}
+
+  # Another repository: starts on #12's draft PR, but branches from its own default branch,
+  # since the pipeline bases only on dependencies in the same repository.
+  - id: docs-4
+    title: Document the users table
+    deps:
+      - {task_id: issue-12, milestone: ready}
+    vars: {repo: ../myapp-docs, issue: "4"}

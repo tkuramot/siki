@@ -72,7 +72,7 @@ You act in two places only: the task's tmux window, to tell Claude what to chang
    export PATH="$PWD/contrib/adapters:$PATH"
    ```
 
-2. In `siki.yaml`, set `name` and the capacities. In `plan.yaml`, list the issues: `repo` is the path of the clone, relative to `siki.yaml`, and `issue` is the issue number.
+2. In `siki.yaml`, set `name` and the capacities. In `plan.yaml`, list the issues: `repo` is the path of the clone, relative to `siki.yaml`, and `issue` is the issue number. Tasks may name different clones; the example's `docs-4` uses a second repository, so drop it if you use only one.
 
    ```yaml
    - id: issue-13
