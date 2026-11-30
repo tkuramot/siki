@@ -29,7 +29,7 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 
 - A general-purpose workflow engine.
 - Distributed execution. One machine; projects are independent of each other.
-- Implementing agents, review, or VCS operations. Reference adapters live in `contrib/`; skills that help an agent plan, write pipelines, and troubleshoot live in the `siki` Claude Code plugin (§13).
+- Implementing agents, review, or VCS operations. Reference adapters live in `contrib/`; skills that help an agent compose workflows, plan, write pipelines, and troubleshoot live in the `siki` Claude Code plugin (§13).
 - A web UI.
 - Windows. siki targets Unix (macOS, Linux).
 - Protection from the pipelines it runs. They run as the same user and can append to the event log directly, so no check could stop a misbehaving agent. The attempt token (§6.1) prevents mistakes, such as a leftover process writing to the next attempt, not misuse.
@@ -645,5 +645,5 @@ internal/project/    # project resolution, state directory
 contrib/adapters/    # reference adapters (shell scripts), one per tool, acting on the current task
 contrib/examples/    # pipelines that combine them, named for the adapters they use, e.g. claude-tmux-github/
 .claude-plugin/      # marketplace.json: this repository is a Claude Code plugin marketplace
-plugins/siki/        # the siki plugin: skills/{plan,pipeline,troubleshoot}; docs/ links to ../../docs so skills cite this design instead of copying it
+plugins/siki/        # the siki plugin: skills/{workflow,plan,pipeline,troubleshoot}; docs/ and contrib/ link to ../../ so skills cite the design and copy contrib instead of duplicating them
 ```
