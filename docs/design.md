@@ -74,10 +74,10 @@ cd ~/work/checkout-v2 && siki project init     # writes siki.yaml, creates the s
 siki project apply plan.yaml --dry-run         # review the diff
 siki project apply plan.yaml
 siki project run                               # foreground; e.g. in its own tmux window
-siki project status                            # what is running, waiting, and why
+siki project show                              # what is running, waiting, and why
 
 # pipeline: started by siki project run with SIKI_PROJECT, SIKI_TASK, and SIKI_ATTEMPT_TOKEN set
-repo=$(siki task get . vars.repo)
+repo=$(siki task show . --json | jq -er .vars.repo)
 siki task set status=implementing
 ...
 siki resource acquire open-prs                 # blocks until an open-prs unit is free
@@ -89,7 +89,7 @@ exit 0                                         # → done; dependents waiting fo
 
 # human: stop a task, then retry or drop it
 siki project pause
-siki task status orders-page                   # shows the pipeline's PID
+siki task show orders-page                     # shows the pipeline's PID
 kill <pid>                                     # → failed
 siki task retry orders-page                    # or remove it from plan.yaml and apply
 siki project resume
@@ -141,7 +141,7 @@ The core alone decides states, from pipeline starts and exits and from human com
 
 `siki task retry <task>...` moves `failed` tasks in the plan back to `pending`; to retry a history task, add it back to the plan first. Retrying is always the human's decision. The new attempt gets a new attempt token and starts as soon as its dependencies allow. Processes of the previous attempt, such as an agent in a tmux window, may still be running; their writes are rejected from then on (§6.1).
 
-To stop a running task, the human kills its pipeline (`siki task status` shows the PID); the task becomes `failed`. Pausing the project first keeps run from starting other work meanwhile.
+To stop a running task, the human kills its pipeline (`siki task show` shows the PID); the task becomes `failed`. Pausing the project first keeps run from starting other work meanwhile.
 
 ### 4.3 Dependencies, milestones, and speculative start
 
@@ -232,9 +232,9 @@ A task that has started is never deleted, so its outputs survive whatever the pl
 
 Listing a history task's ID again brings it back with its state and outputs; it is not a new task. Because a planner reusing an old ID for new work would get a task that is already `done`, this needs `--allow-restore`.
 
-Apply rejects cycles, dependencies on IDs that are neither in the plan nor `done` in history, undeclared milestones, duplicate IDs, and malformed keys. `--dry-run` prints the diff without applying it.
+Apply rejects cycles, dependencies on IDs that are neither in the plan nor `done` in history, undeclared milestones, duplicate IDs, and malformed keys. `--dry-run` prints the diff without applying it. With `--json`, apply prints `{"base": n, "plan_seq": m, "changes": [...]}`. `base` is the `plan_seq` the diff was taken against; `plan_seq` is the plan's `plan_seq` after the apply, absent with `--dry-run`. Each change is `{"task_id", "kind", "fields"}`, `kind` being `add`, `modify`, `restore`, `remove` (dropped and kept as history), or `delete` (dropped before it ever started) and `fields` the parts of a modified or restored task that differ (`title`, `deps`, `vars`, and `order` when the task moves among the tasks that stay in the plan, since plan order is priority, §4.4). A plan with no changes appends nothing, so it does not make other planners' `--base` stale; its `plan_seq` equals `base`. A replan script shows the dry run's diff to the human and applies with `--base` set to its `base`, so what is applied is exactly what was approved; `plan_seq` is the `--base` of the next revision.
 
-**Concurrent applies.** Several pipelines may replan at once. A planner that reads the plan, then applies a revision of it, would silently undo an apply made in between. `siki project get plan_seq` returns the `seq` of the last `plan.applied`; `apply --base <seq>` is rejected if the plan has changed since, and the planner re-reads and tries again. Planners should always pass `--base`.
+**Concurrent applies.** Several pipelines may replan at once. A planner that reads the plan, then applies a revision of it, would silently undo an apply made in between. `plan_seq` in `siki project show --json` is the `seq` of the last `plan.applied`; `apply --base <seq>` is rejected if the plan has changed since, and the planner re-reads and tries again. Planners should always pass `--base`.
 
 **Approval** is the responsibility of whoever runs `apply`: a human reading `--dry-run`, or a replan script that shows the diff to the human (e.g. in an interactive agent session) before applying. The core adds no approval state (D9).
 
@@ -282,7 +282,7 @@ Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq
 
 ### 5.4 Reading the log: `siki event list`
 
-`siki event list` prints the events in `seq` order, one JSON object per line, in the envelope of §5.1.
+`siki event list` prints the events in `seq` order, one per line. With `--json` each line is the event as committed, in the envelope of §5.1; without it, a summary for people.
 
 | Flag | Effect |
 |---|---|
@@ -291,20 +291,20 @@ Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq
 | `--limit <n>` | Exit after printing `n` events |
 | `--follow` | After the existing events, keep printing new ones as they are appended. An interrupted follow exits non-zero |
 
-To run a command on each event of one type, wait for the next one in a loop. The reader keeps its own cursor; `siki project get last_seq` starts it from now:
+To run a command on each event of one type, wait for the next one in a loop. The reader keeps its own cursor; `last_seq` in `siki project show --json` starts it from now:
 
 ```sh
-after=$(cat cursor 2>/dev/null || siki project get last_seq)
-while e=$(siki event list --follow --after "$after" --type task.failed --limit 1); do
-  notify "$(jq -r .task_id <<<"$e")" || exit 1
-  after=$(jq -r .seq <<<"$e"); echo "$after" > cursor
+after=$(cat cursor 2>/dev/null || siki project show --json | jq -er .last_seq)
+while e=$(siki event list --json --follow --after "$after" --type task.failed --limit 1); do
+  notify "$(printf '%s\n' "$e" | jq -r .task_id)" || exit 1
+  after=$(printf '%s\n' "$e" | jq -er .seq); echo "$after" > cursor
 done
 ```
 
 - **Committed events only.** A line is printed once it is complete. An append that crashed halfway leaves a partial last line, which the next append drops; a reader of the raw file, such as `tail -F`, can glue it onto the next line.
 - **The reader owns its cursor.** siki records nothing about who has read what. A reader that saves the last `seq` it handled, after handling it, sees every event at least once across its own restarts.
 - **Each call reads the log from the start**, skipping to `--after`; the log has no index from `seq` to position (§12).
-- The output is a public contract (§11.1), unlike `siki resource list`, which is for people (D14). While following, the log is re-read every second (§12), whether or not run is running.
+- The `--json` output is a public contract (§11.1); the output without it is for people and may change (D14). While following, the log is re-read every second (§12), whether or not run is running.
 
 ## 6. Pipelines
 
@@ -318,7 +318,7 @@ run starts each attempt's pipeline as its own child process, in the directory of
 | `SIKI_TASK` | Task ID |
 | `SIKI_ATTEMPT_TOKEN` | The attempt token: 128 random bits as 32 hex digits, new for each attempt, the same across relaunches |
 
-Everything else — vars, deps, attempt, dependencies' outputs — is read with `siki task get`. Child processes inherit the variables, so any adapter, in any language, can call `siki` without arguments.
+Everything else — vars, deps, attempt, dependencies' outputs — is read with `siki task show --json` (§6.3). Child processes inherit the variables, so any adapter, in any language, can call `siki` without arguments.
 
 **Attempt token.** The commands that write for a task (`task set`, `task milestone`, `resource acquire` / `release`) check, under the append lock, that `SIKI_ATTEMPT_TOKEN` is set, that the task is `active`, and that the token equals the current attempt's. Otherwise they exit non-zero and name the task and its current attempt. This rejects:
 
@@ -328,7 +328,7 @@ Everything else — vars, deps, attempt, dependencies' outputs — is read with 
 | A process of a failed attempt, before a retry | The task is not `active` |
 | A process that was not given the token, such as a tmux window started without it | No token |
 
-The token is the only credential. `siki task get` and `siki project get` never print it, so a process cannot rebuild it from the attempt number after being rejected, as an agent trying to be helpful might. The log holds only its SHA-256 hash (`token_hash` in `task.started`), against which writes are checked, so the log is safe to read. run keeps the token itself in `tasks/<task>/<n>/token` (§8) to pass it on a relaunch; reading that file is misuse, which siki does not guard against (§1.2). Reads are not checked.
+The token is the only credential. No siki command prints it, so a process cannot rebuild it from the attempt number after being rejected, as an agent trying to be helpful might. The log holds only its SHA-256 hash (`token_hash` in `task.started`), against which writes are checked, so the log is safe to read. run keeps the token itself in `tasks/<task>/<n>/token` (§8) to pass it on a relaunch; reading that file is misuse, which siki does not guard against (§1.2). Reads are not checked.
 
 To let an agent report progress itself, pass it the three variables, e.g. `tmux new-window -e SIKI_PROJECT=... -e SIKI_TASK=... -e SIKI_ATTEMPT_TOKEN=...`. It keeps working across relaunches, and its writes stop being accepted once the task is retried.
 
@@ -360,46 +360,69 @@ siki observes only its own children: a pipeline is alive while run is waiting fo
 
 **Descendants are the pipeline's job.** siki tracks nothing beyond the pipeline process. Processes started through tmux belong to the tmux server and do not stop with the pipeline.
 
-### 6.3 Reading state: `siki task get` and `siki project get`
+### 6.3 Reading state: `--json`
 
 | Call | Output |
 |---|---|
-| `siki task get <task>` | The task as JSON. `.` means `$SIKI_TASK` |
-| `siki task get <task> <path>` | The value at a dot-separated path. Strings print raw; objects and arrays print as JSON. A missing path is an error |
-| `siki project get [path]` | The project as JSON: `name`, `paused`, `plan_seq` (§4.6), `last_seq` (the `seq` of the last event, §5.4), `tasks` (a list in plan order, each as above, history last), and `resources`. With a path, the value there, e.g. `paused` |
+| `siki task show <task> --json` | The task as JSON. `.` means `$SIKI_TASK` |
+| `siki project show --json` | The project as JSON: `name`, `paused`, `plan_seq` (§4.6), `last_seq` (the `seq` of the last event, §5.4), `tasks` (a list in plan order, each as above, history last), and `resources` |
+| `siki resource list --json` | One resource per line, each as in the project's `resources` |
+
+Each command builds one view of the board and renders it either as JSON or as text, so the text shows nothing that the JSON lacks, except the pipeline's PID (below).
 
 ```json
-{"id": "orders-page", "title": "", "in_plan": true, "state": "active", "attempt": 1,
+{"id": "orders-page", "title": "", "in_plan": true, "state": "pending", "attempt": 0,
  "deps": [{"task_id": "add-orders-table", "milestone": "ready"}],
  "milestones": [], "resources": [],
- "vars": {"repo": "frontend", "ticket": "tickets/14.md"}, "outputs": {}}
+ "vars": {"repo": "frontend", "ticket": "tickets/14.md"}, "outputs": {},
+ "waiting_for": [{"kind": "dependency", "task_id": "add-orders-table", "milestone": "ready"}]}
 ```
 
-`milestones` lists those reached in the current attempt; a dependency on `done` has no `milestone` field. `in_plan` is `false` for history tasks. `attempt` is `0` before the first start. `resources` lists the resources the task holds; its waiting requests appear in the project's `resources`.
+`title`, `deps`, and `vars` have the plan file's shape (§4.1), so a planner can turn `siki project show --json` back into a plan and apply it; a dependency on `done` has no `milestone` field. `milestones` lists the milestones reached in the current attempt, not those declared in `siki.yaml`. `in_plan` is `false` for history tasks. `attempt` is `0` before the first start. `resources` lists the resources the task holds, each as `{"name", "since"}`; its waiting request appears in `waiting_for` and in the project's `resources`.
+
+Times are RFC 3339 with the offset they were recorded in, possibly with fractional seconds, as in the event envelope; compare them as times, not as strings.
+
+`waiting_for` is what `siki project show` prints as the wait: for a `pending` task in the plan, what keeps it from starting; for an `active` task, its waiting resource request; otherwise empty. Each entry's `kind` names what holds the task back, and so what the task awaits. In an entry about a dependency, `task_id` and `milestone` copy the `deps` entry, so a reader can match the two:
+
+| `kind` | Other fields | Holds the task back until |
+|---|---|---|
+| `dependency` | `task_id`, `milestone` | The edge is satisfied: the dependency reaches `milestone`, or is `done` if the edge has no `milestone`, as in `deps` |
+| `speculation_depth` | `task_id`, `milestone`, `depth` | The dependency is `done`: the milestone was reached, but the edge is `depth` deep, beyond `max_speculation_depth` (§4.3) |
+| `resource` | `resources`, `since` | run grants the request made at `since` (§4.4) |
+| `pause` | | The project is resumed |
+
+Two fields appear only when they apply: `exit_code` on a `failed` task whose pipeline exited with one, and `pipeline_log`, the path of the `pipeline.log` of the last attempt that started, once one has; after a retry it still names the failed attempt's log until the new attempt starts. The file may not exist, if the pipeline could not be spawned (§6.2).
+
+The pipeline's PID is shown to people by `siki task show`, but is not in the JSON: the pid file is not state (§8) and outlives a crash of run, so a script killing that PID could hit a process that reused it (D18).
 
 Each entry of the project's `resources`:
 
 ```json
-{"name": "open-prs", "capacity": 6, "holders": ["add-orders-table"], "waiters": ["orders-page"]}
+{"name": "open-prs", "capacity": 6,
+ "holders": [{"task_id": "add-orders-table", "attempt": 1, "since": "2026-12-01T09:12:03Z"}],
+ "waiters": [{"task_id": "orders-page", "attempt": 1, "since": "2026-12-01T09:40:55Z"}]}
 ```
 
-`holders` and `waiters` are task IDs; `waiters` is in grant order.
+`waiters` is in grant order.
+
+A pipeline picks values out with `jq -e`, which exits non-zero when the result is `null` or when it reads no input, so `set -e` stops the pipeline on a mistyped path and when `siki` itself fails:
 
 ```sh
-siki task get . vars.repo                    # frontend
-siki task get add-orders-table outputs.ref   # pick a base
-siki task get . outputs | jq -r '.pr // ""'  # an output that may not be set yet; see below
-siki task get . | jq -r '.deps[].task_id'    # list dependencies
-siki project get | jq -r '.tasks[] | select(.state == "failed") | .id'
+repo=$(siki task show . --json | jq -er .vars.repo)                    # frontend
+base=$(siki task show add-orders-table --json | jq -er .outputs.ref)   # pick a base
+pr=$(siki task show . --json | jq -er '.outputs.pr // ""')             # an output that may not be set yet
+url=$(siki task show . --json | jq -er '.outputs["pr-url"] // ""')     # a key jq cannot parse bare
+me=$(siki task show . --json)                                          # a list may be empty: assign first,
+deps=$(printf '%s\n' "$me" | jq -r '.deps[].task_id')                  # then read it with -r
 ```
 
-There is no default for a missing path, so a mistyped path fails on the first test run. For an output that may not be set yet, a pipeline reads the `outputs` object and looks the key up with jq (`.[$k] // ""` for keys such as `pr-url`, which jq cannot parse bare). To fail when `siki` fails, it assigns the object to a variable first; in a pipe or inside `[ "$(...)" ]` the shell ignores the exit status. A mistyped key in that lookup reads as unset, and only a test that sets the output catches it.
+The exit status reaches `set -e` only through an assignment or a command on its own; inside `[ "$(...)" ]` the shell ignores it, so a pipeline assigns first and tests the variable. `-e` also fails when the filter yields nothing, so a list that may be empty is read with `jq -r` from JSON assigned to a variable first. `// ""` gives up the check for that key: a mistyped key reads as unset, and only a test that sets the output catches it.
 
 `tasks` is a list so that it keeps the plan order, which decides priority (§4.4).
 
-The task argument is required; `siki task get` alone is an error. Defaulting to its own task would make `siki task get state` ambiguous between a task ID and a path.
+The task argument is required; `.` names the pipeline's own task explicitly, so a human's `siki task show` never silently reads `$SIKI_TASK`.
 
-The JSON is a public contract (§11.1). A task's JSON does not embed its dependencies' state; read each with `siki task get <dep>`. It never contains the attempt token (§6.1).
+The JSON is a public contract (§11.1). A task's JSON does not embed its dependencies' state; read each with `siki task show <dep> --json`. It never contains the attempt token (§6.1).
 
 ## 7. CLI
 
@@ -408,23 +431,23 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 | Command | Used by | Description |
 |---|---|---|
 | `siki project init [--force]` | human | Write a template `siki.yaml` in the current directory and create the state directory. `--force` re-points an existing state directory at this `siki.yaml` (§8) |
-| `siki project apply <file> [--dry-run] [--base <seq>] [--allow-remove] [--allow-restore]` | human, planner | Set the plan (§4.6) |
+| `siki project apply <file> [--dry-run] [--base <seq>] [--allow-remove] [--allow-restore] [--json]` | human, planner | Set the plan and print the diff (§4.6) |
 | `siki project run` | human | Run the runloop in the foreground. One per project, enforced by `run.lock`. Stop it with Ctrl-C (§6.2) |
-| `siki project status` | human | One line per task: state, reached milestones, and what it waits for (dependencies, a resource, the pause, or speculation depth). Resources are shown by `siki resource list` |
-| `siki project get [path]` | planner, scripts | Read the project as JSON or a single value (§6.3) |
+| `siki project show [--json]` | human, planner, scripts | One line per task: state, reached milestones, and what it waits for (dependencies, a resource, the pause, or speculation depth). With `--json`, the project (§6.3) |
 | `siki project pause` / `resume` | human | Stop / resume starting tasks. Running pipelines continue, and so do resource grants to them |
-| `siki task status <task>` | human | One task in detail: dependencies and whether each is satisfied, reached milestones, held and requested resources, vars, outputs, attempt, pipeline PID, log path |
-| `siki task get <task> [path]` | pipeline, scripts | Read a task as JSON or a single value (§6.3) |
+| `siki task show <task> [--json]` | human, pipeline, scripts | One task in detail: dependencies, what it waits for, reached milestones, held and requested resources, vars, outputs, attempt, pipeline PID, log path. With `--json`, the task (§6.3) |
 | `siki task set <key=value>...` | pipeline | Write its own task's outputs |
 | `siki task milestone <name>` | pipeline | Record that its own task reached a declared milestone (§4.3) |
 | `siki task retry <task>...` | human | Return failed tasks to `pending` (§4.2) |
 | `siki resource acquire\|release <name>...` | pipeline | Acquire (all at once, blocking) or release resources for its own task |
-| `siki resource list` | human | Each resource's capacity, holders (task, attempt, held since), and waiters (in grant order, waiting since) |
-| `siki event list [--after <seq>] [--type <type>]... [--limit <n>] [--follow]` | scripts, human | Print the event log as JSON lines, or wait for events to act on (§5.4) |
+| `siki resource list [--json]` | human, scripts | Each resource's capacity, holders (task, attempt, held since), and waiters (in grant order: task, attempt, waiting since). With `--json`, one resource per line (§6.3) |
+| `siki event list [--after <seq>] [--type <type>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
 **Arguments:** flags may come before or after positional arguments, and `--` ends the flags. Every command takes `--help`.
+
+**Output:** a command prints for people by default, in a format that may change. `--json` prints the public contract (§11.1): `show` prints one JSON object, `list` one object per line. Every command that reads state takes `--json`, and so does `apply`, whose diff a replan script reads; other commands that write print nothing on success, except `project init`, which says where it put the state directory (D14).
 
 **Exit status:** a command exits 0 on success and non-zero on failure, with the reason on stderr and nothing on stdout. Callers rely only on zero versus non-zero; the non-zero values are not part of the contract.
 
@@ -461,7 +484,7 @@ $XDG_STATE_HOME/siki/<project>/       # default ~/.local/state/siki/<project>/
   run.lock
   tasks/<task>/<n>/pipeline.log       # stdout and stderr of attempt <n>'s pipeline
   tasks/<task>/<n>/token              # attempt <n>'s token, for relaunching; the log holds its hash (§6.1)
-  tasks/<task>/pid                    # PID of the running pipeline, for siki task status; not state
+  tasks/<task>/pid                    # PID of the running pipeline, for siki task show; not state
 ```
 
 - `config-path` lets siki find `siki.yaml` when the project is named by `--project` or `$SIKI_PROJECT`, e.g. from a pipeline running in a worktree. Every command refuses to proceed when it names a different `siki.yaml` than the one in use, so two files with the same `name` never share a log. After moving `siki.yaml`, run `siki project init --force` next to it.
@@ -516,7 +539,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Decision:** One mechanism: named resources with a capacity, acquired and released by the pipeline. One `acquire` may name several resources and is granted all at once.
 - **Declaration is mandatory:** with an implicit default capacity, a misspelled name would create a new resource and silently disable the limit.
 - **Naming:** `resource` reads naturally at capacity 1 and N, and declaration and acquisition share one noun. Rejected: `lock` (odd at capacity N), `semaphore` (no holder, anyone may release; verbose), `lease` (implies TTL and renewal, and names the grant rather than the shared thing), `pool` ("acquire a pool" reads poorly).
-- **Rejected: static holds in the plan.** An earlier design let a task list `holds`, acquired by the core before start. No concrete use was found for exclusion decided at planning time: conflicts in migrations or lockfiles are resolved at rebase, and a strict order is a dependency. Capacities such as review load or a staging environment matter at a specific step, and only the pipeline knows when to release them. The cost is that a task waiting for a resource is `active` with a running process rather than `pending`; `siki project status` shows the wait.
+- **Rejected: static holds in the plan.** An earlier design let a task list `holds`, acquired by the core before start. No concrete use was found for exclusion decided at planning time: conflicts in migrations or lockfiles are resolved at rebase, and a strict order is a dependency. Capacities such as review load or a staging environment matter at a specific step, and only the pipeline knows when to release them. The cost is that a task waiting for a resource is `active` with a running process rather than `pending`; `siki project show` shows the wait.
 - **No default parallelism limit:** an implicit `slots` would throttle projects that want everything to run. A limit is a resource acquired at pipeline start.
 - **Repeated acquisition is allowed, in declaration order:** forbidding `acquire` while holding resources would prevent deadlock but also forbid holding `open-prs` while briefly borrowing `staging`. Requiring declaration order (§4.4) prevents deadlock and keeps that use. It is checked rather than documented, because a pipeline that breaks the order works until two tasks happen to interleave, and then hangs both. The check needs only the task's holdings and whether it already has a request waiting; the latter is needed because requests that wait side by side can be granted out of order.
 - **Rejected: deadlock detection.** With capacities above 1 it needs resource-allocation-graph reduction, and it only reports a hang that the order check prevents.
@@ -548,7 +571,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### D10. The boundary is the CLI plus three environment variables
 - **Context:** Passing everything via environment variables (`SIKI_BASE`, `SIKI_DEPS`, ...) fixes a wide contract and duplicates what the CLI can answer. Removing them entirely leaves a pipeline's subprocesses unable to tell which task they belong to.
-- **Decision:** Only `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN` (D20); everything else via `siki task get` and `siki project get`. Environment variables pass through any language's subprocess calls and can be handed to tmux explicitly, so indirect callers work without extra plumbing. Adapters can be written in any language; reference ones live in `contrib/`.
+- **Decision:** Only `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN` (D20); everything else via `siki task show --json` and `siki project show --json`. Environment variables pass through any language's subprocess calls and can be handed to tmux explicitly, so indirect callers work without extra plumbing. Adapters can be written in any language; reference ones live in `contrib/`.
 - **No per-attempt naming:** an earlier draft required worktrees and windows to be named by attempt, to keep cleanup of one attempt away from the next. With no cleanup hooks, reusing them across attempts is safe and is simply part of idempotency.
 - **Rejected:** A `KEY=value` output for `eval` (vars may come from agents — command injection); embedding a jq engine (an external `jq` suffices).
 
@@ -567,13 +590,19 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Context:** Stacking PRs under an `open-prs` limit bounds how many PRs are open, not how deep the stack gets: six open PRs can be one six-deep stack, and a review change at the bottom forces rework through all of them. Making edges wait for `done` statically in the plan is conservative: it keeps waiting even after an ancestor merges early.
 - **Decision:** One project-level `max_speculation_depth`, evaluated at runtime. It is a structural limit, not a capacity, so it does not belong in resources (principle 3 covers capacity only).
 - **Default 1:** unlimited by default would allow exactly the deep stacks this limit exists to prevent. A project that wants deeper stacks raises it.
-- **Cost:** whether a milestone edge is honored now depends on runtime state, so `siki project status` must show this wait reason.
+- **Cost:** whether a milestone edge is honored now depends on runtime state, so `siki project show` must show this wait reason.
 
-### D14. `siki task get` returns one task, as JSON or as a single value
-- **Context:** Shell pipelines want a single raw value; programs want structure in one call.
-- **Decision:** JSON for the whole, raw output for a path. The task JSON holds the task's own definition and state only; dependencies' state is read separately, which keeps the contract small. The whole project is `siki project get`, including resources.
+### D14. Output is for people by default; `--json` is the contract
+- **Context:** An earlier design had two commands per target: `status` for people and `get` for scripts, which printed JSON or, given a dot-separated path, a single raw value. The names did not say which was which, the two showed different things (only `status` said what a task waits for), and the path syntax was a small query language beside `jq`, which pipelines needed anyway for outputs that may not be set.
+- **Decision:** One command per target and view — `project show`, `task show`, `resource list`, `event list` — prints for people, and `--json` prints the public contract (§7, §11.1). Each command builds one view and renders it as JSON or as text, so the JSON carries what the text shows, wait reasons and times included, and scripts never parse text. The one exception is the pipeline's PID, which is not state (§6.3). `apply` takes `--json` too, since a replan script reads its diff and the new `plan_seq`. Values are picked out with `jq -e` (§6.3).
+- **The JSON is the contract, the text is not:** anything a script may need goes into the JSON, where it only grows; the text may change freely.
+- **Wire values are mapped, not copied:** the kinds in `waiting_for` and in apply's `changes` are spelled out where the view is built, rather than taken from the core's constants, so renaming an internal constant cannot change the contract. The same holds for `state`. Values are snake_case like the keys, and each set is named on one axis: a wait's `kind` names what holds the task back (`dependency`, `speculation_depth`, `resource`, `pause`), with `task_id` and `milestone` copied from the `deps` entry; a change's `kind` is a verb, using the terms of §4.6 (`remove` keeps a started task as history, `delete` drops one that never started).
+- **The plan's own shape where the plan shows through:** `title`, `deps`, and `vars` in the task JSON are what the plan file holds, so reading the plan with `show` and applying it again is a supported round trip.
+- **Names come from §2 and are read in context:** a key means what the term means at its level, as §2 describes a task's "reached milestones" and "the resources it currently holds"; so the project's `resources` are those declared, a task's `resources` and `milestones` those it holds and has reached. An element that is a declared thing is identified by `name`; a field that refers to one is named for it (`task_id`, `milestone`).
+- **The view lives with the CLI, not in the core:** the JSON types are separate from the core's, because the core's hold what must not be printed (the token's hash), name things for the rules rather than for readers, and are free to change; and the log path comes from the state directory, which the pure core does not know. Wording for people lives there too, rendered from the view, so the core holds no text.
+- **One object per target:** the task JSON holds the task's own definition and state; dependencies' state is read separately, which keeps the contract small. The whole project, resources included, is `siki project show --json`.
 - **References are `task_id`:** a task's own identifier is `id`, and a field that refers to a task is `task_id` (deps, the event envelope). This leaves `task` free for embedding a task object later, and extends to `project_id` for cross-project dependencies. Milestones and resources are names declared in `siki.yaml` and are referenced by name.
-- **Human and machine views are separate:** `status` and `resource list` are for people and may change; `get` is the stable contract.
+- **Rejected:** JSON by default with a flag for people: humans type these commands most, and a pipeline writes `--json` once, in a template. A raw-value path argument (`siki task get . vars.repo`): it saved `jq` only for values that are always set, and its "missing path is an error" check is what `jq -e` gives. Keeping `get` beside `show --json`: two names for one contract.
 
 ### D15. Go, single binary
 - A long-running runloop, process management, and file locking, distributed as one binary. External dependencies limited to a YAML parser and a CLI parser (`urfave/cli/v3`). File locks use `flock(2)` directly, since siki is Unix only (§1.2).
@@ -582,7 +611,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 ### D16. CLI grouped by noun, with nothing at the top level
 - **Context:** A flat command set mixed targets: `siki pause [task]` and `siki status [task]` switched between the project and one task on an optional argument, and project, task, and resource commands sat side by side.
 - **Decision:** Every command goes under the noun it acts on — `siki project`, `siki task`, `siki resource`, `siki event` — with verbs as subcommands. No command changes its target on an optional argument.
-- **Rejected:** Keeping the everyday commands (`init`, `apply`, `run`, `status`) at the top level. It saved typing but split project commands between two places.
+- **Rejected:** Keeping the everyday commands (`init`, `apply`, `run`, `show`) at the top level. It saved typing but split project commands between two places.
 
 ### D17. A thin core, with glue written by agents
 - **Context:** The thin core leaves most of the work to pipelines and adapters: worktrees, tmux, review, rebase, and merge detection. That looks like a high barrier to adoption. But coding agents write such glue in minutes, and it differs between projects anyway.
@@ -605,7 +634,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Context:** An earlier design passed each attempt a file lock as descriptor 3 and treated a held lock as "some process of the attempt is alive", so that a retry or relaunch never ran beside the attempt it replaced. The lock covered only processes that kept the descriptor, not agents in tmux, the processes that matter most, and not children of languages that close extra descriptors by default. It still cost a wait state for orphans, extra rules for a blocked `acquire` holding the lock, a debugging path through `lsof`, and a reserved descriptor that a shell's `exec 3>` silently broke.
 - **Prior art:** Temporal, AWS Step Functions, Airflow, and GitHub Actions do not prove that a previous attempt's processes are gone. They issue a token per attempt, reject writes that carry an old one, and leave repeated side effects to idempotency; Temporal documents that a timed-out activity keeps running and only its completion is refused. Kleppmann's fencing tokens state the general rule: the store rejects stale writers, because no lock can stop them.
 - **Decision:** Each attempt gets a random token, `SIKI_ATTEMPT_TOKEN`. Write commands accept only the current attempt's token, checked under the append lock (§6.1). Liveness is run observing its own children (D8).
-- **Random, not the attempt number:** the attempt number is readable with `siki task get`, so a process whose write was rejected could rebuild a "valid" number, which an agent trying to be helpful is likely to do. The token is never printed by siki. An equality check against the log suffices, so the token needs no ordering, unlike fencing tokens checked by a store that does not know the current value.
+- **Random, not the attempt number:** the attempt number is readable with `siki task show`, so a process whose write was rejected could rebuild a "valid" number, which an agent trying to be helpful is likely to do. The token is never printed by siki. An equality check against the log suffices, so the token needs no ordering, unlike fencing tokens checked by a store that does not know the current value.
 - **Per attempt, not per launch:** a relaunch keeps the token, so agents given it keep writing across restarts of run. The cost is that an orphan after a crash also keeps writing (§6.2).
 - **Kept beside the log, hashed in it:** run must pass the same token on a relaunch, so it keeps the token in the attempt's directory (§8) and records only its hash in `task.started`. Writes are checked against the hash, so validation stays a function of the board (§9.1), and the log, which people and agents read, holds no secret. The file is written and synced before `task.started` is appended, so a recorded attempt always has its token; if the file is lost anyway, the attempt fails rather than getting a new token, since a new token would be a retry the human did not ask for (§6.2). The file protects nothing from the same user (§1.2); it keeps siki and its log from showing the token.
 - **Rejected: the token in `task.started`.** A pre-release build stored it there, which made every reader of the log responsible for leaving it out. Logs from those builds are not migrated: their `active` tasks have no `token_hash` and fail at relaunch.
@@ -617,7 +646,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **The cursor stays with the reader:** storing who has read what would bring back the delivery service above.
 - **For observing, not driving:** a reader notifies or records. A loop that starts a task's next step on an event rebuilds the hook chains D3 rejects, and one that decides for the project competes with run (D7).
 - **Naming:** `event` is one of the four things the core handles (§1), so it gets a noun of its own (D16).
-- **Rejected:** `siki project watch`, which reads as watching state and would need a second command for a one-shot read; `siki log` at the top level (D16); `siki project log`, since "log" also names a pipeline's output (`pipeline.log`, §6.1); `siki project get --follow`, whose snapshots miss transitions between polls, such as a failure retried at once; `--until`, which reads as printing everything up to a match; cleanup on events, which races the next attempt (D19).
+- **Rejected:** `siki project watch`, which reads as watching state and would need a second command for a one-shot read; `siki log` at the top level (D16); `siki project log`, since "log" also names a pipeline's output (`pipeline.log`, §6.1); `siki project show --follow`, whose snapshots miss transitions between polls, such as a failure retried at once; `--until`, which reads as printing everything up to a match; cleanup on events, which races the next attempt (D19).
 
 ## 11. Later features and compatibility
 
@@ -625,8 +654,8 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 v1 commits to these rules so that later versions can add features without breaking pipelines, scripts, or logs:
 
-1. **Values may be added.** Task `state` and event `type` may gain new values (e.g. `canceled`). Readers of `siki task get`, `siki project get`, `siki event list`, and `events.jsonl` must tolerate values they do not know. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
-2. **JSON only grows.** Fields of the task, project, and event JSON are only ever added, never renamed or removed. `siki event list` prints each event as committed, so fields added later reach readers through an older siki.
+1. **Values may be added.** Task `state` and event `type` may gain new values (e.g. `canceled`). Readers of the `--json` output and of `events.jsonl` must tolerate values they do not know; so must readers of `kind` in a task's `waiting_for` and in apply's `changes`. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
+2. **JSON only grows.** Fields of the JSON that `--json` prints — task, project, resource, event, and apply — are only ever added, never renamed or removed. `siki event list --json` prints each event as committed, so fields added later reach readers through an older siki.
 3. **New features default to v1 behavior.** A new `siki.yaml` key, when absent, behaves exactly like v1.
 4. **New checks are opt-in.** A check that could reject what v1 accepts applies only when the caller provides the new input.
 5. **Reserved names.** `canceled`, `siki task cancel`, `siki task pause`, `hooks`, and `retry` are reserved for the features below.
@@ -669,7 +698,7 @@ v1 commits to these rules so that later versions can add features without breaki
 | M5 | Speculative start in `contrib/`: base selection and rebase | Depth-1 speculation follows its dependency through review fixes and merge |
 
 ```
-cmd/siki/            # CLI entry point
+cmd/siki/            # CLI entry point; the views that --json prints, the public contract (D14)
 internal/event/      # event types, jsonl read/write
 internal/core/       # Reduce / Decide, write validation, plan diff against the board (pure)
 internal/store/      # the board as the replayed log; validate-then-append under the append lock

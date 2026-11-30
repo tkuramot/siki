@@ -95,16 +95,17 @@ func (a *app) command() *cli.Command {
 							&cli.Int64Flag{Name: "base", Usage: "reject unless plan_seq is still `seq`"},
 							&cli.BoolFlag{Name: "allow-remove", Usage: "allow dropping tasks that are not done"},
 							&cli.BoolFlag{Name: "allow-restore", Usage: "allow bringing history tasks back"},
+							jsonFlag(),
 						},
 						Action: a.projectApply,
 					},
 					{Name: "run", Usage: "run the runloop in the foreground", ArgsUsage: " ", Action: a.projectRun},
-					{Name: "status", Usage: "show one line per task", ArgsUsage: " ", Action: a.projectStatus},
 					{
-						Name:      "get",
-						Usage:     "read the project as JSON or a single value",
-						ArgsUsage: "[path]",
-						Action:    a.projectGet,
+						Name:      "show",
+						Usage:     "show one line per task, or the project as JSON",
+						ArgsUsage: " ",
+						Flags:     []cli.Flag{jsonFlag()},
+						Action:    a.projectShow,
 					},
 					{Name: "pause", Usage: "stop starting tasks", ArgsUsage: " ", Action: a.projectPause},
 					{Name: "resume", Usage: "resume starting tasks", ArgsUsage: " ", Action: a.projectResume},
@@ -115,12 +116,12 @@ func (a *app) command() *cli.Command {
 				Usage:  "act on one task",
 				Action: noVerb,
 				Commands: []*cli.Command{
-					{Name: "status", Usage: "show one task in detail", ArgsUsage: "<task>", Action: a.taskStatus},
 					{
-						Name:      "get",
-						Usage:     "read a task as JSON or a single value",
-						ArgsUsage: "<task> [path]",
-						Action:    a.taskGet,
+						Name:      "show",
+						Usage:     "show one task in detail, or as JSON; . is $SIKI_TASK",
+						ArgsUsage: "<task>",
+						Flags:     []cli.Flag{jsonFlag()},
+						Action:    a.taskShow,
 					},
 					{Name: "set", Usage: "write its own task's outputs", ArgsUsage: "<key=value>...", Action: a.taskSet},
 					{Name: "milestone", Usage: "record that its own task reached a milestone", ArgsUsage: "<name>", Action: a.taskMilestone},
@@ -134,7 +135,13 @@ func (a *app) command() *cli.Command {
 				Commands: []*cli.Command{
 					{Name: "acquire", Usage: "acquire resources for its own task, all at once", ArgsUsage: "<name>...", Action: a.resourceAcquire},
 					{Name: "release", Usage: "release resources of its own task", ArgsUsage: "<name>...", Action: a.resourceRelease},
-					{Name: "list", Usage: "show each resource's holders and waiters", ArgsUsage: " ", Action: a.resourceList},
+					{
+						Name:      "list",
+						Usage:     "show each resource's holders and waiters",
+						ArgsUsage: " ",
+						Flags:     []cli.Flag{jsonFlag()},
+						Action:    a.resourceList,
+					},
 				},
 			},
 			{
@@ -144,13 +151,14 @@ func (a *app) command() *cli.Command {
 				Commands: []*cli.Command{
 					{
 						Name:      "list",
-						Usage:     "print events as JSON lines",
+						Usage:     "print events, one per line",
 						ArgsUsage: " ",
 						Flags: []cli.Flag{
 							&cli.Int64Flag{Name: "after", Usage: "print only events after `seq`"},
 							&cli.StringSliceFlag{Name: "type", Usage: "print only events of `type`; repeat for several"},
 							&cli.IntFlag{Name: "limit", Usage: "exit after printing `n` events"},
 							&cli.BoolFlag{Name: "follow", Usage: "keep printing events as they are appended"},
+							jsonFlag(),
 						},
 						Action: a.eventList,
 					},
@@ -160,6 +168,12 @@ func (a *app) command() *cli.Command {
 	}
 	setUsageError(root)
 	return root
+}
+
+// jsonFlag selects the output that is a public contract; without it a
+// command prints for people, in a format that may change (§7, D14).
+func jsonFlag() cli.Flag {
+	return &cli.BoolFlag{Name: "json", Usage: "print JSON, the stable contract"}
 }
 
 // noVerb is the action of the root and of each noun: reaching it means the

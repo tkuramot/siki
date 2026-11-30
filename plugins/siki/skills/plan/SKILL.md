@@ -29,7 +29,7 @@ For each pair of tasks, ask what the later one needs from the earlier one:
 | milestone, e.g. `{task_id: x, milestone: ready}` | It can build on x's provisional result, x's interface is unlikely to change in review, and the pipeline builds on dependencies (above) |
 | done, a bare `x` | It needs x's final result: x is risky or likely to change in review, or the pipeline cannot build on an unmerged result |
 
-When unsure between none and an edge, add the edge. A spurious edge costs latency that `siki project status` shows. A missing one surfaces later as a broken PR.
+When unsure between none and an edge, add the edge. A spurious edge costs latency that `siki project show` shows. A missing one surfaces later as a broken PR.
 
 What milestone edges do that a planner does not expect:
 
@@ -41,7 +41,7 @@ What milestone edges do that a planner does not expect:
 - One task is one pipeline run, usually ending in one reviewable result such as a PR. Cut along those lines, not along files or layers.
 - Plan order is priority: when tasks compete for a resource, the earlier one is granted first. Put the critical path first.
 - The plan cannot mention resources. To keep two tasks from running at the same time, add an edge.
-- **Don't reuse an ID.** A task dropped from the plan after it started is kept as history, and listing its ID again revives that old task, `done` state and all. Check `siki project get | jq -r '.tasks[].id'` before naming new tasks. If an ID is taken, pick another one. Don't reach for `--allow-restore`.
+- **Don't reuse an ID.** A task dropped from the plan after it started is kept as history, and listing its ID again revives that old task, `done` state and all. Check `siki project show --json | jq -r '.tasks[].id'` before naming new tasks. If an ID is taken, pick another one. Don't reach for `--allow-restore`.
 
 ## Apply only with the human's agreement
 
@@ -52,9 +52,12 @@ Validate with `siki project apply <file> --dry-run`, show the human the diff, an
 Several pipelines may replan at once, and the plan file on disk may be stale. Start from the board, and never apply without `--base`:
 
 ```sh
-seq=$(siki project get plan_seq)
-siki project get | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, deps, vars}]}' > plan.json
+board=$(siki project show --json)    # one read, so seq and the plan match
+seq=$(printf '%s\n' "$board" | jq -er .plan_seq)
+printf '%s\n' "$board" | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, deps, vars}]}' > plan.json
 ```
+
+To show the human the diff before applying, run `siki project apply plan.json --base "$seq" --dry-run --json`; then apply with `--base` set to its `base`, so the plan applied is the one the human approved. The applied `--json` output's `plan_seq` is the `--base` of a further revision.
 
 If the apply is rejected because the plan changed since `--base`, export again and redo the edits.
 
@@ -63,7 +66,7 @@ What a revision does to tasks that already started:
 - New `vars` take effect at once. A running pipeline sees them only if it reads them again, so check whether it does, and say so.
 - New `deps` gate only future starts: a `pending` task at once, an `active` or `failed` task from its next attempt, a `done` task never.
 
-**After a task merges**, compare what it actually did (`siki task get <id> outputs`, its diff) with what the plan predicted:
+**After a task merges**, compare what it actually did (`siki task show <id>`, its diff) with what the plan predicted:
 
 - Is a pending dependent now duplicated or invalidated?
 - Does a dependent need a different var, such as a new ticket?

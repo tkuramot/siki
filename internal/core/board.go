@@ -83,8 +83,9 @@ func (b *Board) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, 
 		return nil, nil, fmt.Errorf("the plan changed since --base %d (now %d); re-read it and apply again", *opts.Base, b.PlanSeq)
 	}
 	changes, err := b.Tasks.Diff(p, opts)
-	if err != nil {
-		return nil, nil, err
+	if err != nil || len(changes) == 0 {
+		// An unchanged plan appends nothing, so it does not make other planners' --base stale.
+		return changes, nil, err
 	}
 	return changes, []event.Event{event.New(event.PlanApplied, "", event.PlanData{Plan: p})}, nil
 }

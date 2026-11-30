@@ -80,10 +80,11 @@ The authority is §6 of the design. This section is that contract as a checklist
 - It runs `pipeline` from `siki.yaml` as an argument list, without a shell. It runs in the directory of `siki.yaml`, with stdin from `/dev/null` and output to `tasks/<task>/<n>/pipeline.log` in the state directory. Nothing can prompt interactively.
 - It sets three environment variables: `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN`. Child processes inherit them, so any adapter can call `siki` with no arguments.
 - Everything else is read through the CLI:
-  - `siki task get . vars.<key>` for inputs.
-  - `siki task get <dep> outputs.<key>` for dependencies' results. A key not yet set is an error.
-  - `siki task get . attempt` for the attempt number.
-  - For an output that may not be set yet, read the object into a variable, then look the key up: `o=$(siki task get . outputs)`, then `printf '%s\n' "$o" | jq -r --arg k <key> '.[$k] // ""'`. `.[$k]` also works for keys such as `pr-url` that jq cannot parse bare. Assigning first makes a failing `siki` fail the pipeline; in a pipe or inside `[ "$(...)" ]` the shell ignores it. Don't use `|| echo …`: it hides every error.
+  - `siki task show <task> --json` prints the task as JSON (`.` is this task); pick values out with `jq -er`, always into a variable: `repo=$(siki task show . --json | jq -er .vars.repo)`.
+  - `-e` makes jq exit non-zero on `null` and on empty input, so a mistyped path and a failing `siki` both stop the pipeline under `set -e`. That holds only for an assignment or a command on its own; inside `[ "$(...)" ]` the shell ignores it.
+  - `.vars.<key>` for inputs, `.attempt` for the attempt number, and `siki task show <dep> --json | jq -er .outputs.<key>` for dependencies' results.
+  - For an output that may not be set yet, give a default: `jq -er '.outputs.<key> // ""'`, or `.outputs["pr-url"]` for keys that jq cannot parse bare. A mistyped key then reads as unset. Don't use `|| echo …`: it hides every error.
+  - A list that may be empty, such as `.deps[]`, makes `jq -e` fail; assign the JSON to a variable first, then read the list with `jq -r`.
 
 ### Rules for `siki.yaml`
 
@@ -135,8 +136,8 @@ Vendor the adapters into `adapters/` and put them first on `PATH` at the top of 
 set -eu
 here=$(pwd)
 PATH="$here/adapters:$PATH"
-repo=$(siki task get . vars.repo)
-issue=$(siki task get . vars.issue)
+repo=$(siki task show . --json | jq -er .vars.repo)
+issue=$(siki task show . --json | jq -er .vars.issue)
 branch="siki/$SIKI_PROJECT/$SIKI_TASK"     # named by task, never by attempt
 
 siki resource acquire agents
@@ -177,8 +178,8 @@ Check the real CLI before relying on a flag (`glab mr create --help`, `codex --h
 1. `sh -n` every script, and `shellcheck` if it is installed.
 2. Walk the table in §3 over the pipeline and each adapter. Fix every violation.
 3. Run against a throwaway project with a small plan before real work. Stub the slow or external steps (merge, CI, the agent) with something you can trigger by hand, such as a fake adapter earlier on `PATH`. Then:
-   1. **Relaunch.** Start `siki project run`, let a task get past a side effect (for example, the PR opened), stop run with Ctrl-C, and start it again. The relaunched pipeline must continue: the same worktree, no second PR, and `siki task status` showing the same attempt.
-   2. **Retry.** Make a task fail after some progress (`kill <pid>` from `siki task status`), then run `siki task retry <task>`. The new attempt must pick up from the recorded outputs. A process of the old attempt that calls `siki task set` must be rejected.
+   1. **Relaunch.** Start `siki project run`, let a task get past a side effect (for example, the PR opened), stop run with Ctrl-C, and start it again. The relaunched pipeline must continue: the same worktree, no second PR, and `siki task show` showing the same attempt.
+   2. **Retry.** Make a task fail after some progress (`kill <pid>` from `siki task show`), then run `siki task retry <task>`. The new attempt must pick up from the recorded outputs. A process of the old attempt that calls `siki task set` must be rejected.
    3. **Every step boundary.** Repeat the relaunch with a stop right after each side effect. The pipeline is idempotent only if every boundary is.
    4. **Read the log** at `tasks/<task>/<n>/pipeline.log` for every attempt you ran. Relaunches append to the same file.
 4. If you could not run something, for example because a tool is not installed here, say exactly what was not run, and give the user the commands to run it.

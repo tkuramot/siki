@@ -92,7 +92,7 @@ func syncDir(path string) error {
 }
 
 // WritePID records the PID of a task's running pipeline. It is only for siki
-// task status; it is not a fact, so it is not in the log (§8).
+// task show; it is not a fact, so it is not in the log (§8).
 func (d StateDir) WritePID(taskID string, pid int) error {
 	return os.WriteFile(d.pidFile(taskID), []byte(strconv.Itoa(pid)+"\n"), 0o644)
 }

@@ -25,13 +25,13 @@ When a case below does not settle it, read only the chapter you need, e.g. `sed 
 ## 1. Take a snapshot
 
 ```sh
-siki project status          # one line per task: state, milestones, what it waits for
+siki project show            # one line per task: state, milestones, what it waits for
 siki resource list           # holders and waiters per resource, with times
-siki task status <task>      # deps, holdings, outputs, attempt, pid, log path
-pgrep -fl 'siki project run' # is run alive? status cannot tell you
+siki task show <task>        # deps, held resources, outputs, attempt, pid, log path
+pgrep -fl 'siki project run' # is run alive? show cannot tell you
 ```
 
-Check whether run is alive first. Nothing starts and no resource is granted while it is down, yet `siki project status` looks the same either way.
+Check whether run is alive first. Nothing starts and no resource is granted while it is down, yet `siki project show` looks the same either way.
 
 ## 2. Match the symptom
 
@@ -53,12 +53,12 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 | Situation | Cause | What to check |
 |---|---|---|
 | `waits for resource r` | Every unit is held, or run is down | `siki resource list`. Often a holder finished its heavy work but never released, holding the unit through a days-long wait for review. That is a pipeline bug; release earlier. A request for several resources can also be overtaken indefinitely by smaller ones (§12) |
-| Nothing waited for, no progress | The pipeline is in one of its own steps, or waiting on a detached agent | `siki task status` → `pid` and `log`. Tail the log. Look at the agent's tmux window |
+| Nothing waited for, no progress | The pipeline is in one of its own steps, or waiting on a detached agent | `siki task show` → `pid` and `log`, or `pipeline_log` in its `--json`. Tail the log. Look at the agent's tmux window |
 | No `pid` line | No pipeline is running for it: run is down, or it has not relaunched yet | Start run. It relaunches every `active` task |
 
 ### A failed task
 
-`siki task status <task>` shows `exit code` and the log path. Read the end of the log.
+`siki task show <task>` shows `exit code` and the log path. Read the end of the log.
 
 - **No exit code**: the pipeline was killed (by hand, or out of memory), or could not be started. A missing or non-executable `pipeline[0]` is refused before the first start.
 - **A non-zero exit**: the pipeline's own error. Fix the cause before proposing `siki task retry <task>`. The retry starts a new attempt with a new token, keeps outputs, and clears milestones and holdings.
@@ -98,12 +98,12 @@ The pid file of a crashed run may be stale. Stop the orphan, close the duplicate
 ## 3. Read the history when the board is not enough
 
 ```sh
-siki event list | jq -c 'select(.task_id == "<task>")'                          # one task's history
+siki event list --json | jq -c 'select(.task_id == "<task>")'                   # one task's history
 siki event list --type task.failed                                              # every failure and exit code
-siki event list | jq -c 'select(.type | startswith("resource.")) | select(.task_id == "<task>")'
+siki event list --json | jq -c 'select(.type | startswith("resource.")) | select(.task_id == "<task>")'
 ```
 
-The pipeline's output is at the log path that `siki task status` shows.
+The pipeline's output is at the log path that `siki task show` shows.
 
 Typical findings: a `task.relaunched` that dropped a waiting request, a `task.retried` after which old writes started failing, or a `plan.applied` that changed deps.
 

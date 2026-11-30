@@ -381,4 +381,9 @@ func TestBoardApply(t *testing.T) {
 	if err != nil || len(changes) != 1 || len(events) != 1 || events[0].Type != event.PlanApplied {
 		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, coretest.TypesAndTaskIDs(events), err)
 	}
+	// Unchanged: nothing to append, so plan_seq stays.
+	changes, events, err = b.Apply(plan.Plan{Tasks: []plan.Task{coretest.Task("a")}}, core.ApplyOptions{Base: &base})
+	if err != nil || len(changes) != 0 || len(events) != 0 {
+		t.Errorf("unchanged Apply = %v, %v, %v; want nothing", changes, coretest.TypesAndTaskIDs(events), err)
+	}
 }

@@ -67,7 +67,8 @@ func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
 	return err
 }
 
-// resourceList prints each resource's capacity, holders, and waiters, for the human.
+// resourceList prints each resource's capacity, holders, and waiters for
+// people, or one JSON object per resource with --json (§6.3).
 func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
@@ -80,13 +81,19 @@ func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	for _, r := range p.Config.Resources {
-		fmt.Fprintf(a.stdout, "%s (capacity %d)\n", r.Name, r.Capacity)
-		for _, h := range b.Tasks.Holders(r.Name) {
+	for _, v := range resourceViews(p, b) {
+		if cmd.Bool("json") {
+			if err := printJSON(a.stdout, v); err != nil {
+				return err
+			}
+			continue
+		}
+		fmt.Fprintf(a.stdout, "%s (capacity %d)\n", v.Name, v.Capacity)
+		for _, h := range v.Holders {
 			fmt.Fprintf(a.stdout, "  held by    %s (attempt %d) since %s\n", h.TaskID, h.Attempt, h.Since.Format(timeLayout))
 		}
-		for _, req := range b.Tasks.Waiters(r.Name) {
-			fmt.Fprintf(a.stdout, "  waited by  %s since %s\n", req.TaskID, req.Since.Format(timeLayout))
+		for _, w := range v.Waiters {
+			fmt.Fprintf(a.stdout, "  waited by  %s (attempt %d) since %s\n", w.TaskID, w.Attempt, w.Since.Format(timeLayout))
 		}
 	}
 	return nil

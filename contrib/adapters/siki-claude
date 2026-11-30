@@ -21,8 +21,9 @@ start)
 	;;
 wait)
 	while :; do
-		o=$(siki task get . outputs) # fails the wait if siki fails, which a test inside until would hide
-		[ "$(printf '%s\n' "$o" | jq -r '.submitted // ""')" = "$(git rev-parse HEAD)" ] &&
+		# An assignment fails the wait if siki fails, which a test inside until would hide.
+		submitted=$(siki task show . --json | jq -er '.outputs.submitted // ""')
+		[ "$submitted" = "$(git rev-parse HEAD)" ] &&
 			[ -z "$(git status --porcelain)" ] && break
 		siki-tmux exists || { echo "siki-claude: the window of $SIKI_TASK is gone" >&2; exit 1; }
 		sleep "${POLL_SECONDS:-10}"

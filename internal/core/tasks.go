@@ -50,7 +50,7 @@ func (ts *Tasks) DepWait(cfg *config.Config, d plan.Dep) (Wait, bool) {
 	case dep != nil && dep.State == Done:
 		return Wait{}, false
 	case dep == nil || d.Milestone == "":
-		return Wait{Kind: WaitDepDone, TaskID: d.TaskID}, true
+		return Wait{Kind: WaitDepDone, TaskID: d.TaskID, Milestone: d.Milestone}, true
 	case dep.State != Active || !slices.Contains(dep.Milestones, d.Milestone):
 		return Wait{Kind: WaitMilestone, TaskID: d.TaskID, Milestone: d.Milestone}, true
 	}
@@ -152,6 +152,7 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 		inPlan[pt.ID] = true
 	}
 
+	moved := ts.moved(p)
 	var changes []Change
 	for _, pt := range p.Tasks {
 		t := ts.Get(pt.ID)
@@ -164,7 +165,11 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 			}
 			changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeRestored, Fields: t.changedFields(pt)})
 		default:
-			if f := t.changedFields(pt); len(f) > 0 {
+			f := t.changedFields(pt)
+			if moved[pt.ID] {
+				f = append(f, "order")
+			}
+			if len(f) > 0 {
 				changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeModified, Fields: f})
 			}
 		}
@@ -187,10 +192,35 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 		case t.Attempt == 0:
 			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeDeleted})
 		default:
-			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeToHistory})
+			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeRemoved})
 		}
 	}
 	return changes, nil
+}
+
+// moved returns the tasks that stay in the plan but change position among
+// those that stay; plan order is priority (§4.4).
+func (ts *Tasks) moved(p plan.Plan) map[string]bool {
+	stays := make(map[string]bool, len(p.Tasks))
+	var after []string
+	for _, pt := range p.Tasks {
+		if t := ts.Get(pt.ID); t != nil && t.InPlan {
+			stays[pt.ID] = true
+			after = append(after, pt.ID)
+		}
+	}
+	moved := map[string]bool{}
+	i := 0
+	for _, t := range ts.list {
+		if !stays[t.ID] {
+			continue
+		}
+		if t.ID != after[i] {
+			moved[after[i]] = true
+		}
+		i++
+	}
+	return moved
 }
 
 // checkDep accepts a dependency on a task in the new plan or on a done task

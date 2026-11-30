@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"os"
 	"strings"
@@ -102,9 +103,23 @@ func TestResourceAcquireHeldAndOrder(t *testing.T) {
 	if out := siki(t, dir, "resource", "list"); !strings.Contains(out, "held by    a (attempt 1)") {
 		t.Errorf("resource list:\n%s", out)
 	}
+	var lines []resourceJSON
+	for _, line := range strings.Split(strings.TrimSuffix(siki(t, dir, "resource", "list", "--json"), "\n"), "\n") {
+		var r resourceJSON
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("resource list --json line %q: %v", line, err)
+		}
+		lines = append(lines, r)
+	}
+	if len(lines) != 2 || lines[1].Name != "staging" || len(lines[1].Holders) != 1 || lines[1].Holders[0].TaskID != "a" {
+		t.Errorf("resource list --json = %+v, want staging held by a", lines)
+	}
+	if out := siki(t, dir, "task", "show", "a"); !strings.Contains(out, "resources:\n  held staging since ") {
+		t.Errorf("task show lacks the held resource:\n%s", out)
+	}
 	siki(t, dir, "resource", "release", "staging", "agents")
-	if got := siki(t, dir, "task", "get", "a", "resources"); got != "[]\n" {
-		t.Errorf("resources after release = %q", got)
+	if got := showTask(t, dir, "a").Resources; len(got) != 0 {
+		t.Errorf("resources after release = %v", got)
 	}
 }
 
@@ -125,5 +140,29 @@ func TestResourceAcquireInterrupted(t *testing.T) {
 	}
 	if r := firstWaiting(b); r != nil {
 		t.Errorf("request still waiting after an interrupt: %+v", *r)
+	}
+}
+
+// A waiting request shows in the text views with when it was made.
+func TestResourceWaitShown(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml")
+	startTask(t, dir, "a")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- newApp(dir, io.Discard, io.Discard).dispatch(ctx, []string{"resource", "acquire", "agents"})
+	}()
+	defer func() { cancel(); <-done }()
+	for range 500 {
+		if len(showTask(t, dir, "a").WaitingFor) > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	for _, args := range [][]string{{"task", "show", "a"}, {"project", "show"}} {
+		if out := siki(t, dir, args...); !strings.Contains(out, "waits for resource agents since ") {
+			t.Errorf("siki %v lacks the resource wait:\n%s", args, out)
+		}
 	}
 }

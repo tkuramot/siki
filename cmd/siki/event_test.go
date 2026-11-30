@@ -57,7 +57,7 @@ func TestEventList(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out, err := sikiErr(dir, append([]string{"event", "list"}, tt.args...)...)
+			out, err := sikiErr(dir, append([]string{"event", "list", "--json"}, tt.args...)...)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -67,8 +67,16 @@ func TestEventList(t *testing.T) {
 		})
 	}
 
-	if got := siki(t, dir, "project", "get", "last_seq"); got != "4\n" {
-		t.Errorf("last_seq = %q, want 4", got)
+	if got := showProject(t, dir).LastSeq; got != 4 {
+		t.Errorf("last_seq = %d, want 4", got)
+	}
+	out := siki(t, dir, "event", "list", "--after", "3")
+	if !strings.HasPrefix(out, "4  ") || !strings.Contains(out, "milestone.reached  a  (attempt 1)  {\"milestone\":\"ready\"}") {
+		t.Errorf("event list for people = %q", out)
+	}
+	// plan.applied carries the whole plan; the text leaves it out.
+	if out := siki(t, dir, "event", "list", "--limit", "1"); !strings.HasSuffix(out, "  plan.applied\n") {
+		t.Errorf("plan.applied for people = %q", out)
 	}
 }
 
@@ -82,7 +90,7 @@ func TestEventListFollow(t *testing.T) {
 		var out bytes.Buffer
 		done := make(chan error)
 		go func() {
-			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--follow", "--after", "1", "--limit", "1"})
+			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after", "1", "--limit", "1"})
 		}()
 		time.Sleep(30 * time.Millisecond)
 		// Whether the first read has happened yet is not observable here; the

@@ -3,25 +3,38 @@
 set -eu
 
 here=$(pwd)
-repo=$(cd "$(siki task get . vars.repo)" && pwd)
-issue=$(siki task get . vars.issue)
+repo=$(siki task show . --json | jq -er .vars.repo)
+repo=$(cd "$repo" && pwd)
+issue=$(siki task show . --json | jq -er .vars.issue)
 branch="siki/$SIKI_PROJECT/$SIKI_TASK"
 
-reached() { siki task get . milestones | jq -e --arg m "$1" 'index($m)' >/dev/null; }
-holds() { siki task get . resources | jq -e --arg r "$1" 'index($r)' >/dev/null; }
+# reached and holds are tests, so a failing siki must exit rather than read as false.
+reached() {
+	t=$(siki task show . --json) || exit 1
+	printf '%s\n' "$t" | jq -e --arg m "$1" '.milestones | index($m) != null' >/dev/null
+}
+holds() {
+	t=$(siki task show . --json) || exit 1
+	printf '%s\n' "$t" | jq -e --arg r "$1" 'any(.resources[]; .name == $r)' >/dev/null
+}
 # output prints an output of this task, or nothing if it is not set. Assign its result to a variable
 # so that a failing siki fails the pipeline; inside [ ] the shell ignores it.
-output() { o=$(siki task get . outputs) && printf '%s\n' "$o" | jq -r --arg k "$1" '.[$k] // ""'; }
+output() { siki task show . --json | jq -er --arg k "$1" '.outputs[$k] // ""'; }
 
 # base prints the branch to build on: that of an unmerged dependency in this repository, if any (§4.3).
 # Call it again before each use, after a fetch: the dependency may merge while this task waits.
 base() {
 	ref=
-	deps=$(siki task get . | jq -r '.deps[] | select(.milestone) | .task_id')
+	me=$(siki task show . --json)
+	my_repo=$(printf '%s\n' "$me" | jq -er .vars.repo)
+	deps=$(printf '%s\n' "$me" | jq -r '.deps[] | select(.milestone) | .task_id')
 	for dep in $deps; do
-		[ "$(siki task get "$dep" vars.repo)" = "$(siki task get . vars.repo)" ] || continue
-		[ "$(siki task get "$dep" state)" = "done" ] && continue
-		r=$(siki task get "$dep" outputs.ref)
+		d=$(siki task show "$dep" --json)
+		dep_repo=$(printf '%s\n' "$d" | jq -er .vars.repo)
+		dep_state=$(printf '%s\n' "$d" | jq -er .state)
+		[ "$dep_repo" = "$my_repo" ] || continue
+		[ "$dep_state" = done ] && continue
+		r=$(printf '%s\n' "$d" | jq -er .outputs.ref)
 		# GitHub deletes the branch on merge, possibly before the dependency's pipeline notices.
 		git show-ref --verify --quiet "refs/remotes/origin/$r" || continue
 		if [ -n "$ref" ]; then

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -114,12 +113,13 @@ func TestMainExitCodes(t *testing.T) {
 		ok   bool
 	}{
 		{args: []string{"--help"}, ok: true},
-		{args: []string{"task", "get", "--help"}, ok: true},
+		{args: []string{"task", "show", "--help"}, ok: true},
 		{args: nil},
 		{args: []string{"task"}},
 		{args: []string{"project", "explode"}},
-		{args: []string{"project", "status", "--no-such-flag"}},
-		{args: []string{"project", "status", "--project", "not-initialized"}},
+		{args: []string{"project", "show", "--no-such-flag"}},
+		{args: []string{"project", "show", "--project", "not-initialized"}},
+		{args: []string{"project", "get"}},
 	}
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	for _, tt := range tests {
@@ -139,7 +139,8 @@ func TestMainExitCodes(t *testing.T) {
 
 // dummyPipeline exercises the pipeline side of the contract (§6.1): a holds
 // a resource, publishes an output, and reaches a milestone; b starts on that
-// milestone and reads a's output.
+// milestone and reads a's output. It matches the JSON with grep and sed, so
+// the test does not need jq.
 const dummyPipeline = `#!/bin/sh
 set -e
 siki() { "$SIKI_BIN" "$@"; }
@@ -149,10 +150,11 @@ case "$SIKI_TASK" in
     siki task set ref=branch-a
     siki task milestone ready
     siki resource release agents
-    while [ "$(siki task get b state)" != done ]; do sleep 0.05; done
+    until siki task show b --json | grep -q '"state":"done"'; do sleep 0.05; done
     ;;
   b)
-    siki task set base="$(siki task get a outputs.ref)"
+    a=$(siki task show a --json)
+    siki task set base="$(printf '%s\n' "$a" | sed -n 's/.*"ref":"\([^"]*\)".*/\1/p')"
     ;;
 esac
 `
@@ -179,24 +181,16 @@ func TestEndToEnd(t *testing.T) {
 	}()
 
 	deadline := time.Now().Add(20 * time.Second)
-	for siki(t, dir, "task", "get", "a", "state") != "done\n" {
+	for showTask(t, dir, "a").State != "done" {
 		if time.Now().After(deadline) {
-			t.Fatalf("a did not finish:\n%s", siki(t, dir, "project", "status"))
+			t.Fatalf("a did not finish:\n%s", siki(t, dir, "project", "show"))
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	if got := siki(t, dir, "task", "get", "b", "outputs.base"); got != "branch-a\n" {
+	if got := showTask(t, dir, "b").Outputs["base"]; got != "branch-a" {
 		t.Errorf("b read a's output as %q, want branch-a", got)
 	}
-	var p struct {
-		Resources []struct {
-			Holders []string `json:"holders"`
-		} `json:"resources"`
-	}
-	if err := json.Unmarshal([]byte(siki(t, dir, "project", "get")), &p); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.Resources[0].Holders) != 0 {
+	if p := showProject(t, dir); len(p.Resources[0].Holders) != 0 {
 		t.Errorf("agents still held by %v", p.Resources[0].Holders)
 	}
 }

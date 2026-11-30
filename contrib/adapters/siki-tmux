@@ -9,6 +9,7 @@
 #
 # The window gets the siki variables of the current attempt, so the command can write to its task.
 # A window of an earlier attempt holds a stale token, so ensure replaces it (§6.1).
+# Requires tmux and jq.
 set -eu
 
 session="siki-$SIKI_PROJECT"
@@ -23,7 +24,7 @@ exists() { t list-windows -t "=$session" -F '#{window_name}' 2>/dev/null | grep 
 case "${1:-}" in
 ensure)
 	shift
-	attempt=$(siki task get . attempt)
+	attempt=$(siki task show . --json | jq -er .attempt)
 	if exists; then
 		[ "$(t show-options -wqv -t "$window" @siki_attempt)" = "$attempt" ] && exit 0
 		t kill-window -t "$window"

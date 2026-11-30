@@ -1,33 +1,54 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
 	"io"
-	"strconv"
-	"strings"
+	"time"
 
-	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/plan"
+	"github.com/tkuramot/siki/internal/project"
 )
 
-// The JSON printed by siki task get and siki project get is a public
-// contract (§6.3, §11.1): fields are only added, and the attempt token is
-// never among them.
+// The views below are built once per command and rendered either as JSON,
+// the public contract (§6.3, §11.1), or as text for people, so the text never
+// shows what the JSON lacks (D14). Fields are only added, and the attempt
+// token is never among them. Wire values of states and kinds are mapped here
+// rather than taken from core, so renaming a core constant cannot break the
+// contract. Deps, title, and vars keep the plan file's shape, so a plan read
+// from project show can be applied again.
 
 type taskJSON struct {
-	ID         string            `json:"id"`
-	Title      string            `json:"title"`
-	InPlan     bool              `json:"in_plan"`
-	State      core.TaskState    `json:"state"`
-	Attempt    int               `json:"attempt"`
-	Deps       []plan.Dep        `json:"deps"`
-	Milestones []string          `json:"milestones"`
-	Resources  []string          `json:"resources"`
-	Vars       map[string]string `json:"vars"`
-	Outputs    map[string]string `json:"outputs"`
+	ID          string            `json:"id"`
+	Title       string            `json:"title"`
+	InPlan      bool              `json:"in_plan"`
+	State       string            `json:"state"`
+	Attempt     int               `json:"attempt"`
+	Deps        []plan.Dep        `json:"deps"`
+	Milestones  []string          `json:"milestones"`
+	Resources   []heldJSON        `json:"resources"` // held
+	Vars        map[string]string `json:"vars"`
+	Outputs     map[string]string `json:"outputs"`
+	WaitingFor  []waitJSON        `json:"waiting_for"`
+	ExitCode    *int              `json:"exit_code,omitempty"`
+	PipelineLog string            `json:"pipeline_log,omitempty"`
+}
+
+// heldJSON is a resource as the task that holds it sees it.
+type heldJSON struct {
+	Name  string    `json:"name"`
+	Since time.Time `json:"since"`
+}
+
+// waitJSON is one entry of waiting_for; kind decides which other fields are
+// set (§6.3). For a wait on a dependency, task_id and milestone copy the deps entry.
+type waitJSON struct {
+	Kind      string     `json:"kind"`
+	TaskID    string     `json:"task_id,omitempty"`
+	Milestone string     `json:"milestone,omitempty"`
+	Depth     int        `json:"depth,omitempty"`
+	Resources []string   `json:"resources,omitempty"`
+	Since     *time.Time `json:"since,omitempty"` // when the resource request was made
 }
 
 type projectJSON struct {
@@ -40,27 +61,52 @@ type projectJSON struct {
 }
 
 type resourceJSON struct {
-	Name     string   `json:"name"`
-	Capacity int      `json:"capacity"`
-	Holders  []string `json:"holders"`
-	Waiters  []string `json:"waiters"` // in grant order
+	Name     string       `json:"name"`
+	Capacity int          `json:"capacity"`
+	Holders  []holderJSON `json:"holders"`
+	Waiters  []waiterJSON `json:"waiters"` // in grant order
 }
 
-func taskView(t *core.Task) taskJSON {
+type holderJSON struct {
+	TaskID  string    `json:"task_id"`
+	Attempt int       `json:"attempt"`
+	Since   time.Time `json:"since"`
+}
+
+type waiterJSON struct {
+	TaskID  string    `json:"task_id"`
+	Attempt int       `json:"attempt"`
+	Since   time.Time `json:"since"`
+}
+
+type applyJSON struct {
+	Base    int64        `json:"base"`               // the plan_seq the diff was taken against
+	PlanSeq *int64       `json:"plan_seq,omitempty"` // of the plan.applied appended; absent with --dry-run
+	Changes []changeJSON `json:"changes"`
+}
+
+type changeJSON struct {
+	TaskID string   `json:"task_id"`
+	Kind   string   `json:"kind"`
+	Fields []string `json:"fields"`
+}
+
+func taskView(p *project.Project, b *core.Board, t *core.Task) taskJSON {
 	v := taskJSON{
 		ID:         t.ID,
 		Title:      t.Title,
 		InPlan:     t.InPlan,
-		State:      t.State,
+		State:      taskState(t.State),
 		Attempt:    t.Attempt,
 		Deps:       nonNil(t.Deps),
 		Milestones: nonNil(t.Milestones),
-		Resources:  []string{},
+		Resources:  []heldJSON{},
 		Vars:       t.Vars,
 		Outputs:    t.Outputs,
+		WaitingFor: []waitJSON{},
 	}
 	for _, h := range t.Holdings {
-		v.Resources = append(v.Resources, h.Resource)
+		v.Resources = append(v.Resources, heldJSON{Name: h.Resource, Since: h.Since})
 	}
 	if v.Vars == nil {
 		v.Vars = map[string]string{}
@@ -68,102 +114,115 @@ func taskView(t *core.Task) taskJSON {
 	if v.Outputs == nil {
 		v.Outputs = map[string]string{}
 	}
+	for _, w := range b.Waits(p.Config, t) {
+		wv := waitJSON{
+			Kind: waitKind(w.Kind), TaskID: w.TaskID, Milestone: w.Milestone, Depth: w.Depth, Resources: w.Resources,
+		}
+		if w.Kind == core.WaitResource && t.WaitingRequest != nil {
+			wv.Since = &t.WaitingRequest.Since
+		}
+		v.WaitingFor = append(v.WaitingFor, wv)
+	}
+	if t.State == core.Failed {
+		v.ExitCode = t.ExitCode
+	}
+	if t.Attempt > 0 {
+		v.PipelineLog = p.StateDir.PipelineLogFile(t.ID, t.Attempt)
+	}
 	return v
 }
 
-func projectView(cfg *config.Config, b *core.Board) projectJSON {
+func taskState(s core.TaskState) string {
+	switch s {
+	case core.Pending:
+		return "pending"
+	case core.Active:
+		return "active"
+	case core.Done:
+		return "done"
+	case core.Failed:
+		return "failed"
+	}
+	return string(s)
+}
+
+func waitKind(k core.WaitKind) string {
+	switch k {
+	case core.WaitPaused:
+		return "pause"
+	case core.WaitDepDone, core.WaitMilestone:
+		// One kind with the shape of a deps entry: milestone is absent for an edge on done.
+		return "dependency"
+	case core.WaitDepth:
+		return "speculation_depth"
+	case core.WaitResource:
+		return "resource"
+	}
+	return string(k)
+}
+
+func projectView(p *project.Project, b *core.Board) projectJSON {
 	v := projectJSON{
-		Name:      cfg.Name,
+		Name:      p.Config.Name,
 		Paused:    b.Paused,
 		PlanSeq:   b.PlanSeq,
 		LastSeq:   b.LastSeq,
 		Tasks:     []taskJSON{},
-		Resources: []resourceJSON{},
+		Resources: resourceViews(p, b),
 	}
 	for _, t := range b.Tasks.All() {
-		v.Tasks = append(v.Tasks, taskView(t))
-	}
-	for _, r := range cfg.Resources {
-		v.Resources = append(v.Resources, resourceJSON{
-			Name:     r.Name,
-			Capacity: r.Capacity,
-			Holders:  holderIDs(b.Tasks.Holders(r.Name)),
-			Waiters:  waiterIDs(b.Tasks.Waiters(r.Name)),
-		})
+		v.Tasks = append(v.Tasks, taskView(p, b, t))
 	}
 	return v
 }
 
-func holderIDs(hs []core.Holding) []string {
-	ids := []string{}
-	for _, h := range hs {
-		ids = append(ids, h.TaskID)
+func resourceViews(p *project.Project, b *core.Board) []resourceJSON {
+	vs := []resourceJSON{}
+	for _, r := range p.Config.Resources {
+		v := resourceJSON{Name: r.Name, Capacity: r.Capacity, Holders: []holderJSON{}, Waiters: []waiterJSON{}}
+		for _, h := range b.Tasks.Holders(r.Name) {
+			v.Holders = append(v.Holders, holderJSON{TaskID: h.TaskID, Attempt: h.Attempt, Since: h.Since})
+		}
+		// A task has at most one waiting request (§4.4).
+		for _, req := range b.Tasks.Waiters(r.Name) {
+			v.Waiters = append(v.Waiters, waiterJSON{TaskID: req.TaskID, Attempt: req.Attempt, Since: req.Since})
+		}
+		vs = append(vs, v)
 	}
-	return ids
+	return vs
 }
 
-// waiterIDs lists the requesting tasks; a task has at most one waiting request (§4.4).
-func waiterIDs(reqs []core.Request) []string {
-	ids := []string{}
-	for _, r := range reqs {
-		ids = append(ids, r.TaskID)
+func applyView(base int64, changes []core.Change, planSeq *int64) applyJSON {
+	v := applyJSON{Base: base, PlanSeq: planSeq, Changes: []changeJSON{}}
+	for _, ch := range changes {
+		v.Changes = append(v.Changes, changeJSON{TaskID: ch.TaskID, Kind: changeKind(ch.Kind), Fields: nonNil(ch.Fields)})
 	}
-	return ids
+	return v
 }
 
-// printGet prints v as JSON, or the value at the dot-separated path: strings
-// raw, anything else as JSON. A missing path is an error (§6.3).
-func printGet(w io.Writer, v any, path string) error {
+func changeKind(k core.ChangeKind) string {
+	switch k {
+	case core.ChangeAdded:
+		return "add"
+	case core.ChangeModified:
+		return "modify"
+	case core.ChangeRestored:
+		return "restore"
+	case core.ChangeDeleted:
+		return "delete"
+	case core.ChangeRemoved:
+		return "remove"
+	}
+	return string(k)
+}
+
+// printJSON prints v as one line of JSON.
+func printJSON(w io.Writer, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
-	if path == "" {
-		return writeLine(w, data)
-	}
-
-	var cur any
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	if err := dec.Decode(&cur); err != nil {
-		return err
-	}
-	for _, key := range strings.Split(path, ".") {
-		next, ok := child(cur, key)
-		if !ok {
-			return fmt.Errorf("path %s: no %q", path, key)
-		}
-		cur = next
-	}
-	if s, ok := cur.(string); ok {
-		_, err := fmt.Fprintln(w, s)
-		return err
-	}
-	data, err = json.Marshal(cur)
-	if err != nil {
-		return err
-	}
-	return writeLine(w, data)
-}
-
-// child returns the member key of an object, or the element at index key of an array.
-func child(v any, key string) (any, bool) {
-	switch v := v.(type) {
-	case map[string]any:
-		c, ok := v[key]
-		return c, ok
-	case []any:
-		i, err := strconv.Atoi(key)
-		if err != nil || i < 0 || i >= len(v) {
-			return nil, false
-		}
-		return v[i], true
-	}
-	return nil, false
-}
-
-func writeLine(w io.Writer, data []byte) error {
-	_, err := w.Write(append(data, '\n'))
+	_, err = w.Write(append(data, '\n'))
 	return err
 }
 

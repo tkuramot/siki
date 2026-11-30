@@ -1,10 +1,5 @@
 package core
 
-import (
-	"fmt"
-	"strings"
-)
-
 // ApplyOptions are the flags of siki project apply (§4.6).
 type ApplyOptions struct {
 	Base         *int64 // reject unless the last plan.applied has this seq
@@ -17,24 +12,16 @@ type ChangeKind string
 
 // Change kinds.
 const (
-	ChangeAdded     ChangeKind = "add"
-	ChangeModified  ChangeKind = "modify"
-	ChangeRestored  ChangeKind = "restore"
-	ChangeDeleted   ChangeKind = "delete"
-	ChangeToHistory ChangeKind = "to-history"
+	ChangeAdded    ChangeKind = "add"
+	ChangeModified ChangeKind = "modify"
+	ChangeRestored ChangeKind = "restore"
+	ChangeDeleted  ChangeKind = "delete" // dropped from the plan before it ever started: gone
+	ChangeRemoved  ChangeKind = "remove" // dropped from the plan after it started: kept as history (§4.6)
 )
 
-// Change is what applying a plan does to one task: one line of the diff apply prints.
+// Change is what applying a plan does to one task: one entry of the diff apply prints.
 type Change struct {
 	TaskID string
 	Kind   ChangeKind
-	Fields []string // for Modified and Restored: which of title, deps, vars differ
-}
-
-// String formats the change as one line of the diff.
-func (c Change) String() string {
-	if len(c.Fields) == 0 {
-		return fmt.Sprintf("%-10s %s", c.Kind, c.TaskID)
-	}
-	return fmt.Sprintf("%-10s %s (%s)", c.Kind, c.TaskID, strings.Join(c.Fields, ", "))
+	Fields []string // for Modified and Restored: which of title, deps, vars, order differ
 }

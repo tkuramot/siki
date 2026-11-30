@@ -23,10 +23,10 @@ Layout follows §13. The rules that span packages:
 
 - **The board is a replay of `events.jsonl`** (§2). `internal/core` holds two pure functions: Reduce (events → board) and Decide (board → decision events). Keep them free of I/O, clocks, randomness, and goroutines; inject time and the attempt token from `internal/runloop`. Most logic and most tests belong here.
 - **Facts vs. decisions.** Any command may append facts; only `siki project run` appends decisions (§5.3). Write commands validate against the board *while holding the append lock*, then append (§5.2). Never validate outside the lock.
-- **Attempt token** fences stale writers (§6.1, D20). `task get` / `project get` must never print it.
+- **Attempt token** fences stale writers (§6.1, D20). No command, `--json` included, may print it.
 - **Unix only** (macOS, Linux; §1.2). Windows is not supported, so don't add Windows code paths.
 - **OS-specific code** (file locks, process group at spawn) stays in `internal/lock` and the spawn site, behind `//go:build unix`. Depend only on what D18 allows: spawn in a new group, wait, kill, file locks.
-- **Public contracts** (§11.1): `task get` / `project get` JSON, the event envelope, and `siki.yaml`. Fields are only added; readers tolerate unknown states and event types. JSON keys are snake_case; references to a task are `task_id` (D14).
+- **Public contracts** (§11.1): the `--json` output (D14), the event envelope, and `siki.yaml`. Output without `--json` is for people and may change. Fields are only added; readers tolerate unknown states and event types. JSON keys are snake_case; references to a task are `task_id` (D14).
 - **Strict input.** `siki.yaml` rejects unknown keys; names and keys are validated against the patterns in §4 and §8.
 
 ## Go conventions

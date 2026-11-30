@@ -26,6 +26,14 @@ func TestTasksDiff(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "unchanged", plan: unchanged},
+		{
+			name: "reordered", plan: []plan.Task{coretest.Task("active"), coretest.Task("pending"), coretest.Task("failed"), coretest.Task("done")},
+			want: []string{"modify active", "modify pending"},
+		},
+		{
+			name: "an added task moves nothing", plan: []plan.Task{coretest.Task("new"), coretest.Task("pending"), coretest.Task("active"), coretest.Task("failed"), coretest.Task("done")},
+			want: []string{"add new"},
+		},
 		{name: "added", plan: append(slices.Clone(unchanged), coretest.Task("new")), want: []string{"add new"}},
 		{
 			name: "active cannot be removed", plan: []plan.Task{coretest.Task("pending"), coretest.Task("failed"), coretest.Task("done")},
@@ -34,12 +42,12 @@ func TestTasksDiff(t *testing.T) {
 		{name: "unfinished removal needs the flag", plan: []plan.Task{coretest.Task("active")}, wantErr: true},
 		{
 			name: "removal with the flag", plan: []plan.Task{coretest.Task("active")}, opts: core.ApplyOptions{AllowRemove: true},
-			want: []string{"delete pending", "to-history failed", "to-history done"},
+			want: []string{"delete pending", "remove failed", "remove done"},
 		},
 		{
 			name: "done may be dropped without a flag and still depended on",
 			plan: []plan.Task{coretest.Task("pending", coretest.OnDone("done")), coretest.Task("active"), coretest.Task("failed")},
-			want: []string{"modify pending", "to-history done"},
+			want: []string{"modify pending", "remove done"},
 		},
 		{
 			name: "dependency on a task becoming history that is not done",

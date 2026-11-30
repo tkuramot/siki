@@ -1,5 +1,5 @@
 # One task per GitHub issue. The pipeline reads two vars: repo, the clone's path relative to
-# siki.yaml, and issue, the issue number in that repository. title is shown by siki task status only.
+# siki.yaml, and issue, the issue number in that repository. title is shown by siki task show only.
 # Check with siki project apply --dry-run plan.yaml before applying.
 tasks:
   # No deps: both start at once, bounded by the agents resource.
