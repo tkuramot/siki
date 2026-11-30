@@ -83,7 +83,7 @@ The authority is §6 of the design. This section is that contract as a checklist
   - `siki task show <task> --json` prints the task as JSON (`.` is this task); pick values out with `jq -er`, always into a variable: `repo=$(siki task show . --json | jq -er .vars.repo)`.
   - `-e` makes jq exit non-zero on `null` and on empty input, so a mistyped path and a failing `siki` both stop the pipeline under `set -e`. That holds only for an assignment or a command on its own; inside `[ "$(...)" ]` the shell ignores it.
   - `.vars.<key>` for inputs, `.attempt` for the attempt number, and `siki task show <dep> --json | jq -er .outputs.<key>` for dependencies' results.
-  - For an output that may not be set yet, give a default: `jq -er '.outputs.<key> // ""'`, or `.outputs["pr-url"]` for keys that jq cannot parse bare. A mistyped key then reads as unset. Don't use `|| echo …`: it hides every error.
+  - For an output that may not be set yet, give a default: `jq -er '.outputs.<key> // ""'`, or `.outputs["pr-url"]` for keys that jq cannot parse bare. A mistyped key then reads as unset, and only a test that sets the output catches it. Don't use `|| echo …`: it hides every error.
   - A list that may be empty, such as `.deps[]`, makes `jq -e` fail; assign the JSON to a variable first, then read the list with `jq -r`.
 
 ### Rules for `siki.yaml`
