@@ -374,15 +374,15 @@ func TestBoardApply(t *testing.T) {
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")))
 	base, stale := int64(1), int64(0)
 	p := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
-	if _, _, err := b.Apply(p, core.ApplyOptions{Base: &stale}); err == nil {
-		t.Error("apply with a stale --base accepted")
+	if _, _, err := b.Apply(p, core.ApplyOptions{BaseSeq: &stale}); err == nil {
+		t.Error("apply with a stale --base-seq accepted")
 	}
-	changes, events, err := b.Apply(p, core.ApplyOptions{Base: &base})
+	changes, events, err := b.Apply(p, core.ApplyOptions{BaseSeq: &base})
 	if err != nil || len(changes) != 1 || len(events) != 1 || events[0].Type != event.PlanApplied {
 		t.Errorf("Apply = %v, %v, %v; want one change and one plan.applied", changes, coretest.TypesAndTaskIDs(events), err)
 	}
 	// Unchanged: nothing to append, so plan_seq stays.
-	changes, events, err = b.Apply(plan.Plan{Tasks: []plan.Task{coretest.Task("a")}}, core.ApplyOptions{Base: &base})
+	changes, events, err = b.Apply(plan.Plan{Tasks: []plan.Task{coretest.Task("a")}}, core.ApplyOptions{BaseSeq: &base})
 	if err != nil || len(changes) != 0 || len(events) != 0 {
 		t.Errorf("unchanged Apply = %v, %v, %v; want nothing", changes, coretest.TypesAndTaskIDs(events), err)
 	}

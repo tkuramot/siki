@@ -23,9 +23,9 @@ func (a *app) eventList(ctx context.Context, cmd *cli.Command) error {
 	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
-	after := cmd.Int64("after")
+	after := cmd.Int64("after-seq")
 	if after < 0 {
-		return usageError(cmd, "--after must not be negative")
+		return usageError(cmd, "--after-seq must not be negative")
 	}
 	limit := cmd.Int("limit")
 	if cmd.IsSet("limit") && limit < 1 {

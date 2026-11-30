@@ -44,16 +44,16 @@ func TestEventList(t *testing.T) {
 		wantErr  bool
 	}{
 		{name: "all", wantSeqs: []int64{1, 2, 3, 4}},
-		{name: "after", args: []string{"--after", "2"}, wantSeqs: []int64{3, 4}},
-		{name: "after the last", args: []string{"--after", "4"}},
+		{name: "after", args: []string{"--after-seq", "2"}, wantSeqs: []int64{3, 4}},
+		{name: "after the last", args: []string{"--after-seq", "4"}},
 		{name: "type", args: []string{"--type", "outputs.set"}, wantSeqs: []int64{3}},
 		{name: "types", args: []string{"--type", "task.started", "--type", "milestone.reached"}, wantSeqs: []int64{2, 4}},
 		{name: "limit", args: []string{"--limit", "2"}, wantSeqs: []int64{1, 2}},
 		{name: "limit counts matches", args: []string{"--type", "milestone.reached", "--limit", "1"}, wantSeqs: []int64{4}},
-		{name: "follow returns at the limit", args: []string{"--follow", "--after", "1", "--limit", "1"}, wantSeqs: []int64{2}},
+		{name: "follow returns at the limit", args: []string{"--follow", "--after-seq", "1", "--limit", "1"}, wantSeqs: []int64{2}},
 		{name: "unknown type", args: []string{"--type", "task.faild"}, wantErr: true},
 		{name: "zero limit", args: []string{"--limit", "0"}, wantErr: true},
-		{name: "negative after", args: []string{"--after", "-1"}, wantErr: true},
+		{name: "negative after-seq", args: []string{"--after-seq", "-1"}, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestEventList(t *testing.T) {
 	if got := showProject(t, dir).LastSeq; got != 4 {
 		t.Errorf("last_seq = %d, want 4", got)
 	}
-	out := siki(t, dir, "event", "list", "--after", "3")
+	out := siki(t, dir, "event", "list", "--after-seq", "3")
 	if !strings.HasPrefix(out, "4  ") || !strings.Contains(out, "milestone.reached  a  (attempt 1)  {\"milestone\":\"ready\"}") {
 		t.Errorf("event list for people = %q", out)
 	}
@@ -90,7 +90,7 @@ func TestEventListFollow(t *testing.T) {
 		var out bytes.Buffer
 		done := make(chan error)
 		go func() {
-			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after", "1", "--limit", "1"})
+			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after-seq", "1", "--limit", "1"})
 		}()
 		time.Sleep(30 * time.Millisecond)
 		// Whether the first read has happened yet is not observable here; the

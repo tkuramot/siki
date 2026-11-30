@@ -92,7 +92,7 @@ func (a *app) command() *cli.Command {
 						ArgsUsage: "<file>",
 						Flags: []cli.Flag{
 							&cli.BoolFlag{Name: "dry-run", Usage: "print the diff without applying it"},
-							&cli.Int64Flag{Name: "base", Usage: "reject unless plan_seq is still `seq`"},
+							&cli.Int64Flag{Name: "base-seq", Usage: "reject unless plan_seq is still `seq`"},
 							&cli.BoolFlag{Name: "allow-remove", Usage: "allow dropping tasks that are not done"},
 							&cli.BoolFlag{Name: "allow-restore", Usage: "allow bringing history tasks back"},
 							jsonFlag(),
@@ -154,7 +154,7 @@ func (a *app) command() *cli.Command {
 						Usage:     "print events, one per line",
 						ArgsUsage: " ",
 						Flags: []cli.Flag{
-							&cli.Int64Flag{Name: "after", Usage: "print only events after `seq`"},
+							&cli.Int64Flag{Name: "after-seq", Usage: "print only events after `seq`"},
 							&cli.StringSliceFlag{Name: "type", Usage: "print only events of `type`; repeat for several"},
 							&cli.IntFlag{Name: "limit", Usage: "exit after printing `n` events"},
 							&cli.BoolFlag{Name: "follow", Usage: "keep printing events as they are appended"},

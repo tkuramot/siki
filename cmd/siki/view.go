@@ -87,7 +87,7 @@ type waiterJSON struct {
 }
 
 type applyJSON struct {
-	Base    int64        `json:"base"`               // the plan_seq the diff was taken against
+	BaseSeq int64        `json:"base_seq"`           // the plan_seq the diff was taken against
 	PlanSeq *int64       `json:"plan_seq,omitempty"` // of the plan.applied appended; absent with --dry-run
 	Changes []changeJSON `json:"changes"`
 }
@@ -201,8 +201,8 @@ func resourceViews(p *project.Project, b *core.Board) []resourceJSON {
 	return vs
 }
 
-func applyView(base int64, changes []core.Change, planSeq *int64) applyJSON {
-	v := applyJSON{Base: base, PlanSeq: planSeq, Changes: []changeJSON{}}
+func applyView(baseSeq int64, changes []core.Change, planSeq *int64) applyJSON {
+	v := applyJSON{BaseSeq: baseSeq, PlanSeq: planSeq, Changes: []changeJSON{}}
 	for _, ch := range changes {
 		cv := changeJSON{TaskID: ch.TaskID, Kind: changeKind(ch.Kind), Fields: []string{}}
 		for _, f := range ch.Fields {

@@ -232,9 +232,9 @@ A task that has started is never deleted, so its outputs survive whatever the pl
 
 Listing a history task's ID again brings it back with its state and outputs; it is not a new task. Because a planner reusing an old ID for new work would get a task that is already `done`, this needs `--allow-restore`.
 
-Apply rejects cycles, dependencies on IDs that are neither in the plan nor `done` in history, undeclared milestones, duplicate IDs, and malformed keys. `--dry-run` prints the diff without applying it. With `--json`, apply prints `{"base": n, "plan_seq": m, "changes": [...]}`. `base` is the `plan_seq` the diff was taken against; `plan_seq` is the plan's `plan_seq` after the apply, absent with `--dry-run`. Each change is `{"task_id", "kind", "fields"}`, `kind` being `add`, `modify`, `restore`, `remove` (dropped and kept as history), or `delete` (dropped before it ever started) and `fields` the parts of a modified or restored task that differ (`title`, `deps`, `vars`, and `order` when the task moves among the tasks that stay in the plan, since plan order is priority, §4.4). A plan with no changes appends nothing, so it does not make other planners' `--base` stale; its `plan_seq` equals `base`. A replan script shows the dry run's diff to the human and applies with `--base` set to its `base`, so what is applied is exactly what was approved; `plan_seq` is the `--base` of the next revision.
+Apply rejects cycles, dependencies on IDs that are neither in the plan nor `done` in history, undeclared milestones, duplicate IDs, and malformed keys. `--dry-run` prints the diff without applying it. With `--json`, apply prints `{"base_seq": n, "plan_seq": m, "changes": [...]}`. `base_seq` is the `plan_seq` the diff was taken against; `plan_seq` is the plan's `plan_seq` after the apply, absent with `--dry-run`. Each change is `{"task_id", "kind", "fields"}`, `kind` being `add`, `modify`, `restore`, `remove` (dropped and kept as history), or `delete` (dropped before it ever started) and `fields` the parts of a modified or restored task that differ (`title`, `deps`, `vars`, and `order` when the task moves among the tasks that stay in the plan, since plan order is priority, §4.4). A plan with no changes appends nothing, so it does not make other planners' `--base-seq` stale; its `plan_seq` equals `base_seq`. A replan script shows the dry run's diff to the human and applies with `--base-seq` set to its `base_seq`, so what is applied is exactly what was approved; `plan_seq` is the `--base-seq` of the next revision. The flag and the key share a name so that one is passed to the other.
 
-**Concurrent applies.** Several pipelines may replan at once. A planner that reads the plan, then applies a revision of it, would silently undo an apply made in between. `plan_seq` in `siki project show --json` is the `seq` of the last `plan.applied`; `apply --base <seq>` is rejected if the plan has changed since, and the planner re-reads and tries again. Planners should always pass `--base`.
+**Concurrent applies.** Several pipelines may replan at once. A planner that reads the plan, then applies a revision of it, would silently undo an apply made in between. `plan_seq` in `siki project show --json` is the `seq` of the last `plan.applied`; `apply --base-seq <seq>` is rejected if the plan has changed since, and the planner re-reads and tries again. Planners should always pass `--base-seq`.
 
 **Approval** is the responsibility of whoever runs `apply`: a human reading `--dry-run`, or a replan script that shows the diff to the human (e.g. in an interactive agent session) before applying. The core adds no approval state (D9).
 
@@ -288,7 +288,7 @@ The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`
 
 | Flag | Effect |
 |---|---|
-| `--after <seq>` | Only events after that `seq` |
+| `--after-seq <seq>` | Only events after that `seq` |
 | `--type <type>` | Only events of that type; repeat for several. A type siki does not define is an error, since a typo would otherwise wait forever |
 | `--limit <n>` | Exit after printing `n` events |
 | `--follow` | After the existing events, keep printing new ones as they are appended. An interrupted follow exits non-zero |
@@ -297,7 +297,7 @@ To run a command on each event of one type, wait for the next one in a loop. The
 
 ```sh
 after=$(cat cursor 2>/dev/null || siki project show --json | jq -er .last_seq)
-while e=$(siki event list --json --follow --after "$after" --type task.failed --limit 1); do
+while e=$(siki event list --json --follow --after-seq "$after" --type task.failed --limit 1); do
   notify "$(printf '%s\n' "$e" | jq -r .task_id)" || exit 1
   after=$(printf '%s\n' "$e" | jq -er .seq); echo "$after" > cursor
 done
@@ -305,7 +305,7 @@ done
 
 - **Committed events only.** A line is printed once it is complete. An append that crashed halfway leaves a partial last line, which the next append drops; a reader of the raw file, such as `tail -F`, can glue it onto the next line.
 - **The reader owns its cursor.** siki records nothing about who has read what. A reader that saves the last `seq` it handled, after handling it, sees every event at least once across its own restarts.
-- **Each call reads the log from the start**, skipping to `--after`; the log has no index from `seq` to position (§12).
+- **Each call reads the log from the start**, skipping to `--after-seq`; the log has no index from `seq` to position (§12).
 - The `--json` output is a public contract (§11.1); the output without it is for people and may change (D14). While following, the log is re-read every second (§12), whether or not run is running.
 
 ## 6. Pipelines
@@ -433,7 +433,7 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 | Command | Used by | Description |
 |---|---|---|
 | `siki project init [--force]` | human | Write a template `siki.yaml` in the current directory and create the state directory. `--force` re-points an existing state directory at this `siki.yaml` (§8) |
-| `siki project apply <file> [--dry-run] [--base <seq>] [--allow-remove] [--allow-restore] [--json]` | human, planner | Set the plan and print the diff (§4.6) |
+| `siki project apply <file> [--dry-run] [--base-seq <seq>] [--allow-remove] [--allow-restore] [--json]` | human, planner | Set the plan and print the diff (§4.6) |
 | `siki project run` | human | Run the runloop in the foreground. One per project, enforced by `run.lock`. Stop it with Ctrl-C (§6.2) |
 | `siki project show [--json]` | human, planner, scripts | One line per task: state, reached milestones, and what it waits for (dependencies, a resource, the pause, or speculation depth). With `--json`, the project (§6.3) |
 | `siki project pause` / `resume` | human | Stop / resume starting tasks. Running pipelines continue, and so do resource grants to them |
@@ -443,7 +443,7 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 | `siki task retry <task>...` | human | Return failed tasks to `pending` (§4.2) |
 | `siki resource acquire\|release <name>...` | pipeline | Acquire (all at once, blocking) or release resources for its own task |
 | `siki resource list [--json]` | human, scripts | Each resource's capacity, holders (task, attempt, held since), and waiters (in grant order: task, attempt, waiting since). With `--json`, one resource per line (§6.3) |
-| `siki event list [--after <seq>] [--type <type>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
+| `siki event list [--after-seq <seq>] [--type <type>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
@@ -568,7 +568,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Context:** An LLM planner may produce a broken plan, and dependencies are only predictions that drift during implementation. An earlier design had propose / approve / reject commands.
 - **Decision:** One `siki project apply` of the desired plan, validated by the core. The same command covers the initial plan, replanning, and manual edits.
 - **Approval belongs to whoever applies:** a human reading `--dry-run`, or a replan script that shows the diff to the human, for example in an interactive agent session. The core holds no approval state.
-- **Guards against unattended mistakes:** replanning runs inside pipelines, often concurrently and sometimes without a human. Apply therefore rejects a plan based on a stale read (`--base`), and asks for an explicit flag before dropping unfinished work (`--allow-remove`) or bringing back a history task by its ID (`--allow-restore`), the mistakes a planner makes silently (§4.6). Dropping `done` tasks needs no flag, since planners do it routinely.
+- **Guards against unattended mistakes:** replanning runs inside pipelines, often concurrently and sometimes without a human. Apply therefore rejects a plan based on a stale read (`--base-seq`), and asks for an explicit flag before dropping unfinished work (`--allow-remove`) or bringing back a history task by its ID (`--allow-restore`), the mistakes a planner makes silently (§4.6). Dropping `done` tasks needs no flag, since planners do it routinely.
 - **Apply works in every state** (§4.6): blocking edits to running or finished tasks would forbid legitimate fixes such as correcting a ticket path. Changes to `deps` affect only future attempts, because they only gate starts.
 
 ### D10. The boundary is the CLI plus three environment variables
@@ -601,6 +601,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Wire values are mapped, not copied:** the kinds in `waiting_for` and in apply's `changes`, and a change's `fields`, are spelled out where the view is built, rather than taken from the core's constants, so renaming an internal constant cannot change the contract. The same holds for `state`. Values are snake_case like the keys, and each set is named on one axis: a wait's `kind` names what holds the task back (`dependency`, `speculation_depth`, `resource`, `pause`), with `task_id` and `milestone` copied from the `deps` entry; a change's `kind` is a verb, using the terms of §4.6 (`remove` keeps a started task as history, `delete` drops one that never started).
 - **The plan's own shape where the plan shows through:** `title`, `deps`, and `vars` in the task JSON are what the plan file holds, so reading the plan with `show` and applying it again is a supported round trip.
 - **Names come from §2 and are read in context:** a key means what the term means at its level, as §2 describes a task's "reached milestones" and "the resources it currently holds"; so the project's `milestones` and `resources` are those declared, a task's `resources` and `milestones` those it holds and has reached. An element that is a declared thing is identified by `name`; a field that refers to one is named for it (`task_id`, `milestone`).
+- **A seq says so:** a key or flag whose value is a `seq` ends in `seq` (`plan_seq`, `last_seq`, `request_seq`, `base_seq`, `--base-seq`, `--after-seq`); `--base-seq` takes apply's `base_seq` under the same name. Without it, `base` could be read as a git base in a replan script, and `--after` would leave no name for filtering events by time.
 - **The view lives with the CLI, not in the core:** the JSON types are separate from the core's, because the core's hold what must not be printed (the token's hash), name things for the rules rather than for readers, and are free to change; and the log path comes from the state directory, which the pure core does not know. Wording for people lives there too, rendered from the view, so the core holds no text.
 - **One object per target:** the task JSON holds the task's own definition and state; dependencies' state is read separately, which keeps the contract small. The whole project, resources included, is `siki project show --json`.
 - **References are `task_id`:** a task's own identifier is `id`, and a field that refers to a task is `task_id` (deps, the event envelope). This leaves `task` free for embedding a task object later, and extends to `project_id` for cross-project dependencies. Milestones and resources are names declared in `siki.yaml` and are referenced by name.
@@ -644,7 +645,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### D21. Events are read by subscribing, not delivered by hooks
 - **Context:** The human wants to hear when a task fails or finishes. A pipeline cannot report its own death (killed, out of memory, never started), so glue inside it cannot do this reliably. Hooks run by run, as earlier drafts had them, would also have to deliver facts appended while run is down, so run would keep a cursor, retry deliveries, and record `hook.failed`: a delivery service inside the one decider, which a slow hook could stall.
-- **Decision:** The log is already an ordered, append-only stream. `siki event list` exposes it, and readers keep their own cursor with `--after` (§5.4). The core takes what glue gets wrong: printing committed lines only, and the plumbing a shell loop needs to act on one event at a time (`--type`, `--limit`, a non-zero exit when interrupted, `last_seq`). Filtering with `jq` behind `--follow` needs `--unbuffered` and still leaves a loop that ignores Ctrl-C.
+- **Decision:** The log is already an ordered, append-only stream. `siki event list` exposes it, and readers keep their own cursor with `--after-seq` (§5.4). The core takes what glue gets wrong: printing committed lines only, and the plumbing a shell loop needs to act on one event at a time (`--type`, `--limit`, a non-zero exit when interrupted, `last_seq`). Filtering with `jq` behind `--follow` needs `--unbuffered` and still leaves a loop that ignores Ctrl-C.
 - **The cursor stays with the reader:** storing who has read what would bring back the delivery service above.
 - **For observing, not driving:** a reader notifies or records. A loop that starts a task's next step on an event rebuilds the hook chains D3 rejects, and one that decides for the project competes with run (D7).
 - **Naming:** `event` is one of the four things the core handles (§1), so it gets a noun of its own (D16).
@@ -684,7 +685,7 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Verifying agent-written pipelines:** pipelines must be idempotent, and an agent usually writes them (D17). A step that is not idempotent repeats on every relaunch after it, so one relaunch per step boundary finds it; the `workflow` skill of the plugin (§13) gives that test along with the contract (§6) as a checklist. What it misses is a stop between a side effect and its record, a window of seconds in a task that lasts days, whose cost is a duplicate the human removes by hand. A test mode that kills pipelines at random points rarely lands in such a window and is not planned; reconsider it if real projects report repeated side effects that the relaunch test passed.
 - **Failure after a milestone:** dependents that started speculatively keep running on the failed result. The human can stop them (§4.2) if that waste matters.
 - **Final milestones and speculation depth:** every milestone edge counts toward `limits.speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
-- **Log growth:** snapshots and compaction when needed. `siki event list` reads the log from the start on every call, so a long log slows a loop that waits for one event at a time. Compaction must keep `--after` working, or fail for a `seq` compacted away; it must never skip events silently.
+- **Log growth:** snapshots and compaction when needed. `siki event list` reads the log from the start on every call, so a long log slows a loop that waits for one event at a time. Compaction must keep `--after-seq` working, or fail for a `seq` compacted away; it must never skip events silently.
 - **Change detection:** poll every second; fsnotify if load matters.
 - **Explicit priority:** resource requests are granted in plan order (§4.4). Add a per-task priority if plan order is not enough.
 - **Starvation:** because grantable requests overtake ones that cannot be granted yet, a request for several resources can wait indefinitely while smaller ones keep taking units. Add aging, or stop overtaking, if it bites.

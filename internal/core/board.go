@@ -80,12 +80,12 @@ func (b *Board) DecideRelaunches() []event.Event {
 // Apply validates siki project apply and returns the diff and the
 // plan.applied to append. p must already satisfy plan.Validate.
 func (b *Board) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, error) {
-	if opts.Base != nil && *opts.Base != b.PlanSeq {
-		return nil, nil, fmt.Errorf("the plan changed since --base %d (now %d); re-read it and apply again", *opts.Base, b.PlanSeq)
+	if opts.BaseSeq != nil && *opts.BaseSeq != b.PlanSeq {
+		return nil, nil, fmt.Errorf("the plan changed since --base-seq %d (now %d); re-read it and apply again", *opts.BaseSeq, b.PlanSeq)
 	}
 	changes, err := b.Tasks.Diff(p, opts)
 	if err != nil || len(changes) == 0 {
-		// An unchanged plan appends nothing, so it does not make other planners' --base stale.
+		// An unchanged plan appends nothing, so it does not make other planners' --base-seq stale.
 		return changes, nil, err
 	}
 	return changes, []event.Event{event.New(event.PlanApplied, "", event.PlanData{Plan: p})}, nil

@@ -224,7 +224,7 @@ Whoever writes the pipeline, these are the rules to check, because siki depends 
 |---|---|
 | See what is running and what each task waits for | `siki project show` |
 | See resource holders and waiters | `siki resource list` |
-| Read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after <seq>] [--type <type>] [--limit <n>] [--follow] [--json]` |
+| Read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after-seq <seq>] [--type <type>] [--limit <n>] [--follow] [--json]` |
 | Stop starting new tasks (running pipelines continue) | `siki project pause` / `siki project resume` |
 | Stop a running task | `siki task show <task>` to find the pipeline's PID, then `kill <pid>`; the task becomes `failed` |
 | Run a failed task again | `siki task retry <task>` |
@@ -237,7 +237,7 @@ When applying a changed plan:
 - Changes to `vars` take effect immediately. Changes to `deps` apply only to tasks that have not started yet; for a running or failed task, they take effect from its next attempt.
 - Removing a task that is not `done` requires `--allow-remove`. Removing a running task is refused; stop it first.
 - A removed task that had started is kept as history, with its outputs. Listing its ID again in the plan brings it back, which requires `--allow-restore`.
-- A script that rewrites the plan should read `plan_seq` from `siki project show --json` first and pass `--base <seq>`, so the apply is rejected if someone else changed the plan in between.
+- A script that rewrites the plan should read `plan_seq` from `siki project show --json` first and pass `--base-seq <seq>`, so the apply is rejected if someone else changed the plan in between.
 
 Stopping `siki project run` with Ctrl-C is safe. Running tasks stay `active`, and the next `siki project run` relaunches their pipelines.
 

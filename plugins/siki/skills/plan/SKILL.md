@@ -49,7 +49,7 @@ Validate with `siki project apply <file> --dry-run`, show the human the diff, an
 
 ## Revising a running plan
 
-Several pipelines may replan at once, and the plan file on disk may be stale. Start from the board, and never apply without `--base`:
+Several pipelines may replan at once, and the plan file on disk may be stale. Start from the board, and never apply without `--base-seq`:
 
 ```sh
 board=$(siki project show --json)    # one read, so seq and the plan match
@@ -57,9 +57,9 @@ seq=$(printf '%s\n' "$board" | jq -er .plan_seq)
 printf '%s\n' "$board" | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, deps, vars}]}' > plan.json
 ```
 
-To show the human the diff before applying, run `siki project apply plan.json --base "$seq" --dry-run --json`; then apply with `--base` set to its `base`, so the plan applied is the one the human approved. The applied `--json` output's `plan_seq` is the `--base` of a further revision.
+To show the human the diff before applying, run `siki project apply plan.json --base-seq "$seq" --dry-run --json`; then apply with `--base-seq` set to its `base_seq`, so the plan applied is the one the human approved. The applied `--json` output's `plan_seq` is the `--base-seq` of a further revision.
 
-If the apply is rejected because the plan changed since `--base`, export again and redo the edits.
+If the apply is rejected because the plan changed since `--base-seq`, export again and redo the edits.
 
 What a revision does to tasks that already started:
 

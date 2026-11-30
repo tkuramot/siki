@@ -42,9 +42,9 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 		return err
 	}
 	opts := core.ApplyOptions{AllowRemove: cmd.Bool("allow-remove"), AllowRestore: cmd.Bool("allow-restore")}
-	if cmd.IsSet("base") {
-		seq := cmd.Int64("base")
-		opts.Base = &seq
+	if cmd.IsSet("base-seq") {
+		seq := cmd.Int64("base-seq")
+		opts.BaseSeq = &seq
 	}
 	p, st, err := a.open(cmd)
 	if err != nil {
@@ -56,21 +56,21 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 	}
 
 	var changes []core.Change
-	var base int64
+	var baseSeq int64
 	var planSeq *int64
 	if cmd.Bool("dry-run") {
 		b, err := st.Read()
 		if err != nil {
 			return err
 		}
-		base = b.PlanSeq
+		baseSeq = b.PlanSeq
 		changes, _, err = b.Apply(pl, opts)
 		if err != nil {
 			return err
 		}
 	} else {
 		appended, err := st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
-			base = b.PlanSeq
+			baseSeq = b.PlanSeq
 			var events []event.Event
 			var err error
 			changes, events, err = b.Apply(pl, opts)
@@ -79,15 +79,15 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return err
 		}
-		// An unchanged plan appends nothing and leaves plan_seq at base (§4.6).
-		planSeq = &base
+		// An unchanged plan appends nothing and leaves plan_seq at base_seq (§4.6).
+		planSeq = &baseSeq
 		for _, e := range appended {
 			if e.Type == event.PlanApplied {
 				planSeq = &e.Seq
 			}
 		}
 	}
-	v := applyView(base, changes, planSeq)
+	v := applyView(baseSeq, changes, planSeq)
 	if cmd.Bool("json") {
 		return printJSON(a.stdout, v)
 	}
@@ -96,11 +96,11 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 	}
 	switch {
 	case v.PlanSeq == nil:
-		fmt.Fprintf(a.stdout, "dry run against plan_seq %d\n", v.Base)
-	case *v.PlanSeq == v.Base:
-		fmt.Fprintf(a.stdout, "no changes; plan_seq %d\n", v.Base)
+		fmt.Fprintf(a.stdout, "dry run against plan_seq %d\n", v.BaseSeq)
+	case *v.PlanSeq == v.BaseSeq:
+		fmt.Fprintf(a.stdout, "no changes; plan_seq %d\n", v.BaseSeq)
 	default:
-		fmt.Fprintf(a.stdout, "plan_seq %d -> %d\n", v.Base, *v.PlanSeq)
+		fmt.Fprintf(a.stdout, "plan_seq %d -> %d\n", v.BaseSeq, *v.PlanSeq)
 	}
 	return nil
 }

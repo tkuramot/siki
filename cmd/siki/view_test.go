@@ -107,8 +107,8 @@ func TestApplyViewContract(t *testing.T) {
 		planSeq *int64
 		want    string
 	}{
-		{name: "applied", planSeq: &seq, want: `{"base":6,"plan_seq":7,"changes":[{"task_id":"a","kind":"add","fields":[]},{"task_id":"b","kind":"modify","fields":["deps"]}]}`},
-		{name: "dry run", want: `{"base":6,"changes":[{"task_id":"a","kind":"add","fields":[]},{"task_id":"b","kind":"modify","fields":["deps"]}]}`},
+		{name: "applied", planSeq: &seq, want: `{"base_seq":6,"plan_seq":7,"changes":[{"task_id":"a","kind":"add","fields":[]},{"task_id":"b","kind":"modify","fields":["deps"]}]}`},
+		{name: "dry run", want: `{"base_seq":6,"changes":[{"task_id":"a","kind":"add","fields":[]},{"task_id":"b","kind":"modify","fields":["deps"]}]}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

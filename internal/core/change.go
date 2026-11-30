@@ -2,7 +2,7 @@ package core
 
 // ApplyOptions are the flags of siki project apply (§4.6).
 type ApplyOptions struct {
-	Base         *int64 // reject unless the last plan.applied has this seq
+	BaseSeq      *int64 // reject unless the last plan.applied has this seq
 	AllowRemove  bool   // allow dropping tasks that are not done
 	AllowRestore bool   // allow bringing history tasks back into the plan
 }

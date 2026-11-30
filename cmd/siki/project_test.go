@@ -29,11 +29,11 @@ func TestProjectApply(t *testing.T) {
 		t.Fatalf("plan_seq after a dry run = %d, want 0", got)
 	}
 	var applied applyJSON
-	if err := json.Unmarshal([]byte(siki(t, dir, "project", "apply", "plan.yaml", "--base", "0", "--json")), &applied); err != nil {
+	if err := json.Unmarshal([]byte(siki(t, dir, "project", "apply", "plan.yaml", "--base-seq", "0", "--json")), &applied); err != nil {
 		t.Fatal(err)
 	}
-	if applied.Base != 0 || applied.PlanSeq == nil || *applied.PlanSeq != 1 || len(applied.Changes) != 2 {
-		t.Errorf("apply --json = %+v, want base 0, plan_seq 1, two changes", applied)
+	if applied.BaseSeq != 0 || applied.PlanSeq == nil || *applied.PlanSeq != 1 || len(applied.Changes) != 2 {
+		t.Errorf("apply --json = %+v, want base_seq 0, plan_seq 1, two changes", applied)
 	}
 
 	writeFile(t, filepath.Join(dir, "reordered.yaml"), "tasks:\n  - id: b\n    deps: [{task_id: a, milestone: ready}]\n  - id: a\n", 0o644)
@@ -41,8 +41,8 @@ func TestProjectApply(t *testing.T) {
 	if err := json.Unmarshal([]byte(siki(t, dir, "project", "apply", "reordered.yaml", "--dry-run", "--json")), &dry); err != nil {
 		t.Fatal(err)
 	}
-	if dry.Base != 1 || dry.PlanSeq != nil || len(dry.Changes) != 2 || !slices.Equal(dry.Changes[0].Fields, []string{"order"}) {
-		t.Errorf("apply --dry-run --json of a reorder = %+v, want base 1, no plan_seq, both tasks moved", dry)
+	if dry.BaseSeq != 1 || dry.PlanSeq != nil || len(dry.Changes) != 2 || !slices.Equal(dry.Changes[0].Fields, []string{"order"}) {
+		t.Errorf("apply --dry-run --json of a reorder = %+v, want base_seq 1, no plan_seq, both tasks moved", dry)
 	}
 	if out := siki(t, dir, "project", "apply", "plan.yaml"); out != "no changes; plan_seq 1\n" {
 		t.Errorf("unchanged apply = %q", out)
@@ -50,8 +50,8 @@ func TestProjectApply(t *testing.T) {
 	if got := showProject(t, dir).PlanSeq; got != 1 {
 		t.Errorf("plan_seq after an unchanged apply = %d, want 1", got)
 	}
-	if _, err := sikiErr(dir, "project", "apply", "plan.yaml", "--base", "0"); err == nil {
-		t.Error("apply with a stale --base succeeded")
+	if _, err := sikiErr(dir, "project", "apply", "plan.yaml", "--base-seq", "0"); err == nil {
+		t.Error("apply with a stale --base-seq succeeded")
 	}
 
 	writeFile(t, filepath.Join(dir, "smaller.yaml"), "tasks: [{id: a}]\n", 0o644)

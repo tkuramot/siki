@@ -14,9 +14,9 @@ func TestFlagPositions(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "flags after positionals", args: []string{"project", "apply", "plan.yaml", "--dry-run", "--base", "1"}, want: "dry run against plan_seq 1\n"},
-		{name: "flags before positionals", args: []string{"project", "apply", "--dry-run", "--base", "1", "plan.yaml"}, want: "dry run against plan_seq 1\n"},
-		{name: "flag value is parsed", args: []string{"project", "apply", "plan.yaml", "--dry-run", "--base", "0"}, wantErr: true}, // plan_seq is 1
+		{name: "flags after positionals", args: []string{"project", "apply", "plan.yaml", "--dry-run", "--base-seq", "1"}, want: "dry run against plan_seq 1\n"},
+		{name: "flags before positionals", args: []string{"project", "apply", "--dry-run", "--base-seq", "1", "plan.yaml"}, want: "dry run against plan_seq 1\n"},
+		{name: "flag value is parsed", args: []string{"project", "apply", "plan.yaml", "--dry-run", "--base-seq", "0"}, wantErr: true}, // plan_seq is 1
 
 		{name: "everything after -- is positional", args: []string{"task", "show", "--", "a", "--json"}, wantErr: true}, // --json is a second task
 		{name: "too many", args: []string{"task", "show", "a", "b"}, wantErr: true},
