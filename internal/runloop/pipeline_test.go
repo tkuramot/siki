@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestCheckPipeline(t *testing.T) {
+func TestCheckPipelineExecutable(t *testing.T) {
 	tests := []struct {
 		name     string
 		pipeline []string
@@ -22,8 +22,8 @@ func TestCheckPipeline(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			p, _ := newProject(t)
 			p.Config.Pipeline = tt.pipeline
-			if err := checkPipeline(p); (err != nil) != tt.wantErr {
-				t.Errorf("checkPipeline err = %v, wantErr %v", err, tt.wantErr)
+			if err := checkPipelineExecutable(p); (err != nil) != tt.wantErr {
+				t.Errorf("checkPipelineExecutable err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
 	}

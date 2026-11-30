@@ -26,9 +26,10 @@ type exit struct {
 	exitCode *int // nil when the pipeline was killed or never started
 }
 
-// checkPipeline refuses to run when pipeline[0] is not an executable, so a
-// typo does not fail every startable task (§6.2).
-func checkPipeline(p *project.Project) error {
+// checkPipelineExecutable reports an error unless the pipeline's first word
+// resolves to an executable, relative to siki.yaml or in PATH. run checks it
+// once at start so that a typo does not fail every startable task (§6.2).
+func checkPipelineExecutable(p *project.Project) error {
 	if _, err := exec.LookPath(p.PipelineCommand()[0]); err != nil {
 		return fmt.Errorf("pipeline %s: %w", p.Config.Pipeline[0], err)
 	}

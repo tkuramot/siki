@@ -51,7 +51,7 @@ func Run(ctx context.Context, p *project.Project, st *store.Store, opts Options)
 	defer runLock.Release()
 
 	r := &runner{p: p, store: st, opts: opts, pipelines: map[string]*pipeline{}, exits: make(chan exit), stopping: make(chan struct{})}
-	if err := checkPipeline(p); err != nil {
+	if err := checkPipelineExecutable(p); err != nil {
 		return err
 	}
 	defer r.stop()
