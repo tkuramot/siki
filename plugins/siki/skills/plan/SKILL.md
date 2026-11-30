@@ -17,7 +17,7 @@ siki accepts plans that cannot work, because the other half of the contract live
 - **A milestone edge helps only if the pipeline builds on the dependency.** Find how the pipeline picks its starting point. If it always branches from the default branch, and never reads a dependency's output such as `ref` or `branch`, a dependent that starts on `ready` does not have the dependency's code. In that case, say so, and either use `done` edges for tasks that need each other's code or propose the pipeline change. Don't plan a stack the pipeline cannot build.
 - **The pipeline may refuse some shapes.** Many refuse two unfinished dependencies in the same repo, because there is no single base to start from (§10 D4). Check for such a rule and plan around it.
 
-Read `siki.yaml` too: `milestones` (the only names an edge may use) and `limits.max_speculation_depth` (default 1).
+Read `siki.yaml` too: `milestones` (the only names an edge may use) and `limits.speculation_depth` (default 1).
 
 ## Choose each edge
 
@@ -33,7 +33,7 @@ When unsure between none and an edge, add the edge. A spurious edge costs latenc
 
 What milestone edges do that a planner does not expect:
 
-- **Depth.** A milestone edge is honored only while the chain of unfinished tasks behind it is no deeper than `max_speculation_depth`. With the default of 1, a task that waits for `ready` of a task that itself started on `ready` waits for `done` instead. A deep stack does not run as a stack, so don't promise one.
+- **Depth.** A milestone edge is honored only while the chain of unfinished tasks behind it is no deeper than `limits.speculation_depth`. With the default of 1, a task that waits for `ready` of a task that itself started on `ready` waits for `done` instead. A deep stack does not run as a stack, so don't promise one.
 - **Per attempt.** If x is retried, its milestones are cleared, and dependents that have not started wait for the new attempt.
 
 ## Shape the tasks

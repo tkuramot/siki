@@ -169,7 +169,7 @@ pipeline: [./pipeline]
 milestones: []
 resources: []
 limits:
-  max_speculation_depth: 1
+  speculation_depth: 1
 `, templateName(dirName))
 }
 

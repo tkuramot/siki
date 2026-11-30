@@ -8,7 +8,7 @@ const (
 	WaitPaused    WaitKind = "paused"            // the project is paused
 	WaitDepDone   WaitKind = "done"              // a dependency is not done
 	WaitMilestone WaitKind = "milestone"         // a dependency has not reached the milestone
-	WaitDepth     WaitKind = "speculation-depth" // the milestone edge exceeds max_speculation_depth
+	WaitDepth     WaitKind = "speculation-depth" // the milestone edge exceeds limits.speculation_depth
 	WaitResource  WaitKind = "resource"          // an active task's request is not granted yet
 )
 

@@ -44,7 +44,7 @@ Check whether run is alive first. Nothing starts and no resource is granted whil
 | `waits for x to be done`, and x is `failed` | Dependents of a failed task wait until the human acts | Diagnose x first. Then retry it, or change the plan so the edge goes away |
 | `waits for x to be done`, and x is `active` or `pending` | Normal | Follow x |
 | `waits for x to reach m` | x's pipeline has not reported `m` in its current attempt | x's log, and whether its pipeline calls `siki task milestone m` at all. A retry clears milestones |
-| `waits for x to be done (speculation depth N)` | The milestone edge is deeper than `max_speculation_depth`, so it waits for `done` (§4.3) | Working as configured. Options: wait, or raise the limit in `siki.yaml` |
+| `waits for x to be done (speculation depth N)` | The milestone edge is deeper than `limits.speculation_depth`, so it waits for `done` (§4.3) | Working as configured. Options: wait, or raise the limit in `siki.yaml` |
 
 A task marked `(history)` is not in the plan and never starts. Add it back with `siki project apply --allow-restore` if that is what the user wants.
 

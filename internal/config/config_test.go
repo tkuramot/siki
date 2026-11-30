@@ -12,7 +12,7 @@ func TestParse(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "minimal", yaml: "name: p\npipeline: [./pipeline]"},
-		{name: "full", yaml: "name: p\npipeline: [sh, -c, x]\nmilestones: [ready]\nresources: [{name: a, capacity: 1}]\nlimits: {max_speculation_depth: 0}"},
+		{name: "full", yaml: "name: p\npipeline: [sh, -c, x]\nmilestones: [ready]\nresources: [{name: a, capacity: 1}]\nlimits: {speculation_depth: 0}"},
 		{name: "second document", yaml: "name: p\npipeline: [x]\n---\nname: q", wantErr: true},
 		{name: "unknown key", yaml: "name: p\npipeline: [x]\nhooks: {}", wantErr: true},
 		{name: "unknown limits key", yaml: "name: p\npipeline: [x]\nlimits: {depth: 1}", wantErr: true},
@@ -27,7 +27,7 @@ func TestParse(t *testing.T) {
 		{name: "duplicate resource", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1}, {name: a, capacity: 2}]", wantErr: true},
 		{name: "resources as mapping", yaml: "name: p\npipeline: [x]\nresources: {a: 1}", wantErr: true},
 		{name: "duplicate milestone", yaml: "name: p\npipeline: [x]\nmilestones: [ready, ready]", wantErr: true},
-		{name: "negative depth", yaml: "name: p\npipeline: [x]\nlimits: {max_speculation_depth: -1}", wantErr: true},
+		{name: "negative depth", yaml: "name: p\npipeline: [x]\nlimits: {speculation_depth: -1}", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -49,6 +49,6 @@ func TestParseKeepsResourceOrder(t *testing.T) {
 		t.Errorf("resources = %v, want %v", c.Resources, want)
 	}
 	if c.MaxSpeculationDepth != 1 {
-		t.Errorf("default max_speculation_depth = %d, want 1", c.MaxSpeculationDepth)
+		t.Errorf("default limits.speculation_depth = %d, want 1", c.MaxSpeculationDepth)
 	}
 }

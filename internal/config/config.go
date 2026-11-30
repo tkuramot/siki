@@ -40,7 +40,7 @@ type rawConfig struct {
 		Capacity int    `yaml:"capacity"`
 	} `yaml:"resources"`
 	Limits struct {
-		MaxSpeculationDepth *int `yaml:"max_speculation_depth"`
+		MaxSpeculationDepth *int `yaml:"speculation_depth"`
 	} `yaml:"limits"`
 }
 
@@ -90,7 +90,7 @@ func Parse(data []byte) (*Config, error) {
 	}
 	if d := raw.Limits.MaxSpeculationDepth; d != nil {
 		if *d < 0 {
-			return nil, errors.New("siki.yaml: limits.max_speculation_depth must not be negative")
+			return nil, errors.New("siki.yaml: limits.speculation_depth must not be negative")
 		}
 		c.MaxSpeculationDepth = *d
 	}

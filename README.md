@@ -49,7 +49,7 @@ tasks:
     deps: [add-orders-table]                            # wait for the merge
 ```
 
-A dependent that starts on a milestone reads the dependency's outputs, such as its branch, and builds on them; choosing the base is the pipeline's job. If review changes the dependency later, the dependent may need to follow it, so stacking is bounded: `limits.max_speculation_depth` (default `1`) lets a task start on a dependency's milestone, but not on a milestone of a task that itself started that way. `0` turns off starting on milestones.
+A dependent that starts on a milestone reads the dependency's outputs, such as its branch, and builds on them; choosing the base is the pipeline's job. If review changes the dependency later, the dependent may need to follow it, so stacking is bounded: `limits.speculation_depth` (default `1`) lets a task start on a dependency's milestone, but not on a milestone of a task that itself started that way. `0` turns off starting on milestones.
 
 ## Resources: cap each bottleneck where it bites
 

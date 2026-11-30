@@ -163,7 +163,7 @@ A milestone is a name the project declares and the pipeline reports with `siki t
 
 A task that starts on a milestone of a dependency that is not yet `done` starts *speculatively*: its work rests on a provisional result that may still change (e.g. after review), forcing rework.
 
-`limits.max_speculation_depth` bounds how far speculation can chain. The depth of a dependency edge is the length of the longest chain of not-yet-`done` tasks that starts at the dependency and follows milestone edges, the dependency itself included. When a milestone edge's depth exceeds the limit, the core treats that edge as waiting for `done`. The default is 1: a task may start on a provisional result, but not on one that itself rests on another. `0` disables speculative start.
+`limits.speculation_depth` bounds how far speculation can chain. The depth of a dependency edge is the length of the longest chain of not-yet-`done` tasks that starts at the dependency and follows milestone edges, the dependency itself included. When a milestone edge's depth exceeds the limit, the core treats that edge as waiting for `done`. The default is 1: a task may start on a provisional result, but not on one that itself rests on another. `0` disables speculative start.
 
 The core does not pick a starting point (git base) for the task. The pipeline reads its dependencies and their outputs and decides.
 
@@ -356,7 +356,7 @@ siki observes only its own children: a pipeline is alive while run is waiting fo
 
 **Stopping run.** On Ctrl-C or a termination signal, run marks itself stopping and kills its pipelines; their exits are not recorded and their tasks stay `active`. The agents doing the work usually run in tmux windows, outside the pipeline's processes, so they keep running, and the relaunched pipeline reattaches to them. Descendants of a killed pipeline, such as a `sleep` or a blocked `siki resource acquire`, may keep running; they do no harm, and the relaunch drops the latter's request (§4.4).
 
-**Restarting run.** On start, run relaunches every `active` task (`task.relaunched`) before it makes any grant. Relaunching continues an attempt rather than starting one, so dependencies, the pause, and `max_speculation_depth` are not re-evaluated. Milestones, holdings, and the token carry over; waiting resource requests do not. If the token file is missing or does not match `token_hash`, the attempt cannot be continued: run records `task.failed` without an exit code instead of spawning, and the human retries it (§4.2). Any other error reading it, which may be transient, stops run instead. A pipeline that finished while no run watched it is relaunched the same way: the idempotent pipeline finds the result (e.g. the PR merged) and exits at once, so the result is recorded then. A failure repeats and is recorded the same way.
+**Restarting run.** On start, run relaunches every `active` task (`task.relaunched`) before it makes any grant. Relaunching continues an attempt rather than starting one, so dependencies, the pause, and `limits.speculation_depth` are not re-evaluated. Milestones, holdings, and the token carry over; waiting resource requests do not. If the token file is missing or does not match `token_hash`, the attempt cannot be continued: run records `task.failed` without an exit code instead of spawning, and the human retries it (§4.2). Any other error reading it, which may be transient, stops run instead. A pipeline that finished while no run watched it is relaunched the same way: the idempotent pipeline finds the result (e.g. the PR merged) and exits at once, so the result is recorded then. A failure repeats and is recorded the same way.
 
 **After a crash of run.** If run itself crashed (it was killed outright, or panicked), its pipelines were not killed and keep running as orphans. The next run cannot see them and relaunches their tasks, so for a while two pipelines of one attempt may run side by side. Both hold the current token, so both may write; idempotency keeps this harmless. An orphan blocked in `acquire` has its request dropped by the relaunch and exits, so orphans tend to end soon on their own. This is the price of not identifying processes across runs (D18); see §12.
 
@@ -389,7 +389,7 @@ Times are RFC 3339 with the offset they were recorded in, possibly with fraction
 | `kind` | Other fields | Holds the task back until |
 |---|---|---|
 | `dependency` | `task_id`, `milestone` | The edge is satisfied: the dependency reaches `milestone`, or is `done` if the edge has no `milestone`, as in `deps` |
-| `speculation_depth` | `task_id`, `milestone`, `depth` | The dependency is `done`: the milestone was reached, but the edge is `depth` deep, beyond `max_speculation_depth` (§4.3) |
+| `speculation_depth` | `task_id`, `milestone`, `depth` | The dependency is `done`: the milestone was reached, but the edge is `depth` deep, beyond `limits.speculation_depth` (§4.3) |
 | `resource` | `resources`, `since` | run grants the request made at `since` (§4.4) |
 | `pause` | | The project is resumed |
 
@@ -465,7 +465,7 @@ milestones: [ready]
 resources:
   - {name: open-prs, capacity: 6}
 limits:
-  max_speculation_depth: 1
+  speculation_depth: 1
 ```
 
 | Key | Required | Default | Meaning |
@@ -474,7 +474,7 @@ limits:
 | `pipeline` | yes | — | Argument list started once per attempt (§6), without a shell, in the directory of `siki.yaml`. Use `[sh, -c, "..."]` for shell features |
 | `milestones` | no | none | Declared milestone names (§4.3) |
 | `resources` | no | none | List of `{name, capacity}`, in declaration order (§4.4) |
-| `limits.max_speculation_depth` | no | `1` | §4.3 |
+| `limits.speculation_depth` | no | `1` | §4.3 |
 
 Unknown keys are an error, so a misspelled key cannot be silently ignored. So is a second YAML document (after `---`) in `siki.yaml` or a plan file, which would otherwise be dropped.
 
@@ -502,7 +502,7 @@ These are the properties siki v1 promises. The implementation is tested against 
 1. **Replayable board.** The board, every task and resource included, is a replay of `events.jsonl`; every decision is recorded.
 2. **One pipeline per task under one run.** run never runs two pipelines of the same task at once. After a crash of run, an orphaned pipeline may run beside the relaunched one until it exits (§6.2).
 3. **Capacity is respected, without deadlock.** A resource never has more holders than its capacity, a multi-resource `acquire` is granted all at once or not at all, and acquisition in declaration order, one waiting request per task (§4.4), makes a cycle of waits impossible.
-4. **Starts follow the rules.** A task starts only when its dependencies are satisfied (with `max_speculation_depth` applied) and the project is not paused.
+4. **Starts follow the rules.** A task starts only when its dependencies are satisfied (with `limits.speculation_depth` applied) and the project is not paused.
 5. **Writes come from the current attempt.** Outputs, milestones, and holdings change only through commands carrying the current attempt's token while the task is `active`, plus apply for `vars`. A process of an earlier attempt cannot write, whether or not it is still running.
 6. **Finished results stay.** A `done` task never changes state; its outputs stay readable, including from history.
 
@@ -590,7 +590,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### D13. Speculation depth is a separate limit
 - **Context:** Stacking PRs under an `open-prs` limit bounds how many PRs are open, not how deep the stack gets: six open PRs can be one six-deep stack, and a review change at the bottom forces rework through all of them. Making edges wait for `done` statically in the plan is conservative: it keeps waiting even after an ancestor merges early.
-- **Decision:** One project-level `max_speculation_depth`, evaluated at runtime. It is a structural limit, not a capacity, so it does not belong in resources (principle 3 covers capacity only).
+- **Decision:** One project-level `limits.speculation_depth`, evaluated at runtime. It is a structural limit, not a capacity, so it does not belong in resources (principle 3 covers capacity only).
 - **Default 1:** unlimited by default would allow exactly the deep stacks this limit exists to prevent. A project that wants deeper stacks raises it.
 - **Cost:** whether a milestone edge is honored now depends on runtime state, so `siki project show` must show this wait reason.
 
@@ -683,7 +683,7 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Changing declarations in `siki.yaml`:** removing a milestone or resource that the plan or a running pipeline still uses is not handled. Revalidate when run starts, or on every command.
 - **Verifying agent-written pipelines:** pipelines must be idempotent, and an agent usually writes them (D17). A step that is not idempotent repeats on every relaunch after it, so one relaunch per step boundary finds it; the `workflow` skill of the plugin (§13) gives that test along with the contract (§6) as a checklist. What it misses is a stop between a side effect and its record, a window of seconds in a task that lasts days, whose cost is a duplicate the human removes by hand. A test mode that kills pipelines at random points rarely lands in such a window and is not planned; reconsider it if real projects report repeated side effects that the relaunch test passed.
 - **Failure after a milestone:** dependents that started speculatively keep running on the failed result. The human can stop them (§4.2) if that waste matters.
-- **Final milestones and speculation depth:** every milestone edge counts toward `max_speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
+- **Final milestones and speculation depth:** every milestone edge counts toward `limits.speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
 - **Log growth:** snapshots and compaction when needed. `siki event list` reads the log from the start on every call, so a long log slows a loop that waits for one event at a time. Compaction must keep `--after` working, or fail for a `seq` compacted away; it must never skip events silently.
 - **Change detection:** poll every second; fsnotify if load matters.
 - **Explicit priority:** resource requests are granted in plan order (§4.4). Add a per-task priority if plan order is not enough.

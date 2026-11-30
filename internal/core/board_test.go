@@ -129,7 +129,7 @@ func TestBoardRetry(t *testing.T) {
 }
 
 // Guarantee 4: a task starts only when its dependencies are satisfied, with
-// max_speculation_depth applied, and the project is not paused.
+// limits.speculation_depth applied, and the project is not paused.
 func TestDecideStarts(t *testing.T) {
 	paused := coretest.Paused()
 	resumed := coretest.Resumed()

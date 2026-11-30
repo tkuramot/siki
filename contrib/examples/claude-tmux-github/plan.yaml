@@ -18,7 +18,7 @@ tasks:
     vars: {repo: ../myapp, issue: "13"}
 
   # Waits until #13 is merged. A milestone dependency on #13 would also wait for done until #12
-  # merges: it would rest on #13, which rests on #12, and max_speculation_depth defaults to 1 (§4.3).
+  # merges: it would rest on #13, which rests on #12, and limits.speculation_depth defaults to 1 (§4.3).
   - id: issue-14
     title: Add the sign-up page
     deps: [issue-13]
