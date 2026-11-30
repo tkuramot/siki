@@ -8,7 +8,8 @@ issue=$(siki task get . vars.issue)
 branch="siki/$SIKI_PROJECT/$SIKI_TASK"
 
 reached() { siki task get . milestones | jq -e --arg m "$1" 'index($m)' >/dev/null; }
-output() { siki task get . "outputs.$1" --default ''; }
+# output prints an output of this task, or nothing if it is not set; a failing siki still fails.
+output() { o=$(siki task get . outputs) && printf '%s\n' "$o" | jq -r --arg k "$1" '.[$k] // ""'; }
 
 # base prints the branch to build on: that of an unmerged dependency in this repository, if any (§4.3).
 # Call it again before each use, after a fetch: the dependency may merge while this task waits.

@@ -21,9 +21,9 @@ Read them the same way, by changing the chapter numbers.
 - It sets three environment variables: `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN`. Child processes inherit them, so any adapter can call `siki` with no arguments.
 - Everything else is read through the CLI:
   - `siki task get . vars.<key>` for inputs.
-  - `siki task get <dep> outputs.<key> --default <v>` for dependencies' results.
+  - `siki task get <dep> outputs.<key>` for dependencies' results. A key not yet set is an error.
   - `siki task get . attempt` for the attempt number.
-  - Use `--default` instead of `|| echo …`. It still fails on a mistyped task ID.
+  - For an output that may not be set yet, read the object: `o=$(siki task get . outputs)`, then `jq -r '.<key> // ""'`. Don't use `|| echo …`: it also hides a mistyped task ID.
 
 ## 2. Design `siki.yaml` with the pipeline
 
@@ -47,7 +47,8 @@ run_agent_and_wait "$wt"                    # see §4
 siki resource release agents                # don't hold it through review
 
 siki resource acquire open-prs
-pr=$(siki task get . outputs.pr --default "")
+o=$(siki task get . outputs)
+pr=$(printf '%s\n' "$o" | jq -r '.pr // ""')
 [ -n "$pr" ] || pr=$(find_or_open_pr "$branch")   # look on the forge first, not just in outputs
 siki task set pr="$pr" ref="$branch"
 siki task milestone ready                   # after the outputs dependents read

@@ -33,7 +33,7 @@ func (a *app) taskGet(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return printGet(a.stdout, taskView(t), arg(pos, 1), defaultValue(cmd))
+	return printGet(a.stdout, taskView(t), arg(pos, 1))
 }
 
 // taskStatus prints one task in detail, for the human.

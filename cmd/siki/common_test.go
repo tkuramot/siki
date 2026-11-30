@@ -11,10 +11,10 @@ func TestFlagPositions(t *testing.T) {
 		want    string
 		wantErr bool
 	}{
-		{name: "flags after positionals", args: []string{"task", "get", "a", "outputs.ref", "--default", "main"}, want: "main\n"},
-		{name: "flags before positionals", args: []string{"task", "get", "--default", "main", "a", "outputs.ref"}, want: "main\n"},
+		{name: "flags after positionals", args: []string{"task", "get", "a", "state", "--project", "e2e"}, want: "pending\n"},
+		{name: "flags before positionals", args: []string{"task", "get", "--project", "e2e", "a", "state"}, want: "pending\n"},
 		{name: "--project before the noun", args: []string{"--project", "e2e", "task", "get", "a", "state"}, want: "pending\n"},
-		{name: "everything after -- is positional", args: []string{"task", "get", "--", "a", "--default"}, wantErr: true}, // --default is a missing path
+		{name: "everything after -- is positional", args: []string{"task", "get", "--", "a", "--project"}, wantErr: true}, // --project is a missing path
 		{name: "too many", args: []string{"task", "get", "a", "b", "c"}, wantErr: true},
 		{name: "too few", args: []string{"task", "get"}, wantErr: true},
 		{name: "unknown flag", args: []string{"task", "get", "a", "--nope"}, wantErr: true},

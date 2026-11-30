@@ -339,8 +339,8 @@ siki observes only its own children: a pipeline is alive while run is waiting fo
 | Call | Output |
 |---|---|
 | `siki task get <task>` | The task as JSON. `.` means `$SIKI_TASK` |
-| `siki task get <task> <path> [--default <value>]` | The value at a dot-separated path. Strings print raw; objects and arrays print as JSON. A missing path is an error, or prints `<value>` with `--default` |
-| `siki project get [path] [--default <value>]` | The project as JSON: `name`, `paused`, `plan_seq` (§4.6), `tasks` (a list in plan order, each as above, history last), and `resources`. With a path, the value there, e.g. `paused` |
+| `siki task get <task> <path>` | The value at a dot-separated path. Strings print raw; objects and arrays print as JSON. A missing path is an error |
+| `siki project get [path]` | The project as JSON: `name`, `paused`, `plan_seq` (§4.6), `tasks` (a list in plan order, each as above, history last), and `resources`. With a path, the value there, e.g. `paused` |
 
 ```json
 {"id": "orders-page", "title": "", "in_plan": true, "state": "active", "attempt": 1,
@@ -360,13 +360,14 @@ Each entry of the project's `resources`:
 `holders` and `waiters` are task IDs; `waiters` is in grant order.
 
 ```sh
-siki task get . vars.repo                                # frontend
-siki task get add-orders-table outputs.ref --default main  # pick a base
-siki task get . | jq -r '.deps[].task_id'                # list dependencies
+siki task get . vars.repo                    # frontend
+siki task get add-orders-table outputs.ref   # pick a base
+siki task get . outputs | jq -r '.pr // ""'  # an output that may not be set yet
+siki task get . | jq -r '.deps[].task_id'    # list dependencies
 siki project get | jq -r '.tasks[] | select(.state == "failed") | .id'
 ```
 
-`--default` applies only to a missing path. An unknown task, an unresolvable project, or any other error still exits non-zero, so a typo in a task ID does not silently fall back to the default, as `... || echo main` would.
+There is no default for a missing path. A pipeline checking for an output that may not be set yet reads the `outputs` object and applies jq's `//`; a failing `siki` still fails, unlike `... || echo`, and a mistyped path fails on the first test run.
 
 `tasks` is a list so that it keeps the plan order, which decides priority (§4.4).
 
@@ -387,7 +388,7 @@ Every command sits under the noun it acts on — `project`, `task`, or `resource
 | `siki project get [path]` | planner, scripts | Read the project as JSON or a single value (§6.3) |
 | `siki project pause` / `resume` | human | Stop / resume starting tasks. Running pipelines continue, and so do resource grants to them |
 | `siki task status <task>` | human | One task in detail: dependencies and whether each is satisfied, reached milestones, held and requested resources, vars, outputs, attempt, pipeline PID, log path |
-| `siki task get <task> [path] [--default <value>]` | pipeline, scripts | Read a task as JSON or a single value (§6.3) |
+| `siki task get <task> [path]` | pipeline, scripts | Read a task as JSON or a single value (§6.3) |
 | `siki task set <key=value>...` | pipeline | Write its own task's outputs |
 | `siki task milestone <name>` | pipeline | Record that its own task reached a declared milestone (§4.3) |
 | `siki task retry <task>...` | human | Return failed tasks to `pending` (§4.2) |

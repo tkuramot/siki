@@ -20,7 +20,7 @@ start)
 		--disallowedTools 'Bash(gh pr ready *)' 'Bash(gh pr merge *)'
 	;;
 wait)
-	until [ "$(siki task get . outputs.submitted --default '')" = "$(git rev-parse HEAD)" ] &&
+	until [ "$(siki task get . outputs | jq -r '.submitted // ""')" = "$(git rev-parse HEAD)" ] &&
 		[ -z "$(git status --porcelain)" ]; do
 		siki-tmux exists || { echo "siki-claude: the window of $SIKI_TASK is gone" >&2; exit 1; }
 		sleep "${POLL_SECONDS:-10}"

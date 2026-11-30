@@ -58,12 +58,3 @@ func (a *app) pipelineTask(b *core.Board) (*core.Task, string, error) {
 	t, err := b.Tasks.Lookup(id)
 	return t, a.getenv("SIKI_ATTEMPT_TOKEN"), err
 }
-
-// defaultValue returns --default, or nil if it was not given.
-func defaultValue(cmd *cli.Command) *string {
-	if !cmd.IsSet("default") {
-		return nil
-	}
-	def := cmd.String("default")
-	return &def
-}

@@ -110,9 +110,8 @@ func waiterIDs(reqs []core.Request) []string {
 }
 
 // printGet prints v as JSON, or the value at the dot-separated path: strings
-// raw, anything else as JSON. A missing path prints def if it is not nil,
-// and is an error otherwise (§6.3).
-func printGet(w io.Writer, v any, path string, def *string) error {
+// raw, anything else as JSON. A missing path is an error (§6.3).
+func printGet(w io.Writer, v any, path string) error {
 	data, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -130,10 +129,6 @@ func printGet(w io.Writer, v any, path string, def *string) error {
 	for _, key := range strings.Split(path, ".") {
 		next, ok := child(cur, key)
 		if !ok {
-			if def != nil {
-				_, err := fmt.Fprintln(w, *def)
-				return err
-			}
 			return fmt.Errorf("path %s: no %q", path, key)
 		}
 		cur = next

@@ -104,7 +104,6 @@ func (a *app) command() *cli.Command {
 						Name:      "get",
 						Usage:     "read the project as JSON or a single value",
 						ArgsUsage: "[path]",
-						Flags:     []cli.Flag{defaultFlag()},
 						Action:    a.projectGet,
 					},
 					{Name: "pause", Usage: "stop starting tasks", ArgsUsage: " ", Action: a.projectPause},
@@ -121,7 +120,6 @@ func (a *app) command() *cli.Command {
 						Name:      "get",
 						Usage:     "read a task as JSON or a single value",
 						ArgsUsage: "<task> [path]",
-						Flags:     []cli.Flag{defaultFlag()},
 						Action:    a.taskGet,
 					},
 					{Name: "set", Usage: "write its own task's outputs", ArgsUsage: "<key=value>...", Action: a.taskSet},
@@ -143,10 +141,6 @@ func (a *app) command() *cli.Command {
 	}
 	setUsageError(root)
 	return root
-}
-
-func defaultFlag() cli.Flag {
-	return &cli.StringFlag{Name: "default", Usage: "`value` printed for a missing path"}
 }
 
 // noVerb is the action of the root and of each noun: reaching it means the

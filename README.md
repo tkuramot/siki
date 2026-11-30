@@ -123,9 +123,9 @@ There is no parallelism limit by default: every task whose dependencies are sati
 siki runs the pipeline in the directory of `siki.yaml`. It sets three environment variables: `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN`. Because child processes inherit them, any script or adapter the pipeline calls can run `siki` without passing `--project` or a task ID. Everything else is read through the CLI:
 
 ```sh
-siki task get . vars.repo                                  # "." is this task
-siki task get add-orders-table outputs.ref --default main  # a dependency's output
-siki task get . | jq -r '.deps[].task_id'                  # this task's dependencies
+siki task get . vars.repo                    # "." is this task
+siki task get add-orders-table outputs.ref   # a dependency's output
+siki task get . | jq -r '.deps[].task_id'    # this task's dependencies
 ```
 
 A pipeline writes only to its own task:

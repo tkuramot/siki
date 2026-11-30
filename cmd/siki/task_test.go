@@ -19,9 +19,8 @@ func TestTaskGet(t *testing.T) {
 	}{
 		{name: "dot is SIKI_TASK", args: []string{".", "id"}, want: "a\n"},
 		{name: "path", args: []string{"b", "deps.0.milestone"}, want: "ready\n"},
-		{name: "default for a missing path", args: []string{"a", "outputs.ref", "--default", "main"}, want: "main\n"},
 		{name: "missing path", args: []string{"a", "outputs.ref"}, wantErr: true},
-		{name: "unknown task even with a default", args: []string{"nope", "state", "--default", "x"}, wantErr: true},
+		{name: "unknown task", args: []string{"nope", "state"}, wantErr: true},
 		{name: "task argument is required", args: nil, wantErr: true},
 	}
 	for _, tt := range tests {

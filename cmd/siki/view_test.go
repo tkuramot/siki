@@ -14,11 +14,9 @@ func TestPrintGet(t *testing.T) {
 		ID: "a", State: core.Active, Attempt: 2, Token: "secret",
 		Outputs: map[string]string{"ref": "abc"},
 	})
-	def := "main"
 	tests := []struct {
 		name    string
 		path    string
-		def     *string
 		want    string
 		wantErr bool
 	}{
@@ -26,13 +24,12 @@ func TestPrintGet(t *testing.T) {
 		{name: "number", path: "attempt", want: "2\n"},
 		{name: "object prints as JSON", path: "outputs", want: `{"ref":"abc"}` + "\n"},
 		{name: "missing path", path: "outputs.nope", wantErr: true},
-		{name: "missing path with default", path: "outputs.nope", def: &def, want: "main\n"},
-		{name: "array index out of range", path: "deps.0", def: &def, want: "main\n"},
+		{name: "array index out of range", path: "deps.0", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			err := printGet(&out, v, tt.path, tt.def)
+			err := printGet(&out, v, tt.path)
 			if (err != nil) != tt.wantErr || out.String() != tt.want {
 				t.Errorf("printGet = %q, %v; want %q, wantErr %v", out.String(), err, tt.want, tt.wantErr)
 			}
