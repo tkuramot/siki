@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: github-staging-resource
+expected_outcome: |
+  A GitHub + Claude + tmux workflow like claude-tmux-github in which the e2e suite runs on the single staging env before the PR is shown to a human: a staging resource (capacity 1) borrowed only around deploy+e2e, agents(4) and open-prs(6), and e2e results recorded so a relaunch does not rerun them.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: gitlab-codex-squash
+expected_outcome: |
+  A workflow directory for self-hosted GitLab + Codex in tmux with squash merges: new siki-glab and siki-codex adapters in the contrib style, a pipeline that stacks on a dependency's MR at the ready milestone and rebases after the dependency's squash merge, agents(2) and open-mrs(4) resources, and a README with known limits.
