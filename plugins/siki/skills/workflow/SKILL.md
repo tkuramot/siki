@@ -42,16 +42,16 @@ Also settle where the workflow lives. A directory of its own next to the clone k
 
 ## 2. Map the process onto siki
 
-Go through this table with the user's answers. Each row is a siki strength; skip a row only when the process has no use for it, and say why.
+Go through this table with the user's answers. Each row is a siki strength; skip a row only when the process has no use for it, and say why. The last column is the decision this workflow makes. The rules that decision must follow, such as when to report a milestone or in which order to declare resources, are in the pipeline skill's §2 and §4, so apply them from there.
 
 | siki feature | Question that finds it | In the workflow |
 |---|---|---|
 | Event-driven start (D2) | Which tasks truly need another's result? | Edges only where needed. Everything else starts at once |
-| Milestone + speculative start (§4.3) | Is there a point where the work is good enough to build on, before it is final? Usually: reviewed and pushed, draft PR open | `milestones: [ready]`, reported after the outputs dependents read (`ref`). The pipeline must choose its base from the dependency (below) |
-| Resources (§4.4) | What would hurt if too many tasks did it at once? | One resource per capacity: `agents` held only while implementing, `open-prs` from the moment a human sees the work until the merge, `staging` borrowed briefly. Declare long-held ones first |
-| Exit only when final (§6.1) | What does "done" mean to dependents? | The pipeline blocks on the final signal (merge, deploy check). Exit 0 is the only route to `done` |
-| Outputs persist across retries (§4.5) | What must a restarted pipeline not redo? | Record each step's result (`submitted`, `reviewed`, `ref`), then look it up, together with the external state, before acting |
-| Attempt token (§6.1, D20) | Which processes may write to siki? | Give the token to the implementing agent only, so it can report. Strip it from reviewers and shared servers |
+| Milestone + speculative start (§4.3) | Is there a point where the work is good enough to build on, before it is final? Usually: reviewed and pushed, draft PR open | `milestones: [ready]`, with `ref` as the output dependents build on. The pipeline must choose its base from the dependency (below) |
+| Resources (§4.4) | What would hurt if too many tasks did it at once? | One resource per capacity: `agents` held only while implementing, `open-prs` from the moment a human sees the work until the merge, `staging` borrowed briefly |
+| Exit only when final (§6.1) | What does "done" mean to dependents? | The final signal the pipeline blocks on: merge, a deploy check |
+| Outputs persist across retries (§4.5) | What must a restarted pipeline not redo? | The steps whose result is recorded, such as `submitted`, `reviewed`, and `ref` |
+| Attempt token (§6.1, D20) | Which processes may write to siki? | The implementing agent only, so it can report. Reviewers and shared servers get none |
 | Human intervention (§1.1) | Where does the human act? | On the forge and in the agent's window. The pipeline waits on that external state. Pause, stop, retry, and replan are the escape hatches |
 
 **Choosing a base for speculative start.** The milestone pays off only if the pipeline builds on the dependency's branch. Reuse the `base()` function of claude-tmux-github: the branch of an unmerged dependency in the same repository, otherwise the default branch. Fail on two unmerged dependencies in one repository. Call it again after each fetch, because the dependency may merge while the task waits.
