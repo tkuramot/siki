@@ -44,7 +44,7 @@ func Reached(id, milestone string) event.Event {
 	return event.New(event.MilestoneReached, id, event.MilestoneData{Milestone: milestone})
 }
 
-// OutputsSet is a task.outputs_set.
+// OutputsSet is an outputs.set.
 func OutputsSet(id string, outputs map[string]string) event.Event {
 	return event.New(event.OutputsSet, id, event.OutputsData{Outputs: outputs})
 }

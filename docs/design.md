@@ -265,7 +265,7 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 | type | Kind | Appended by | data |
 |---|---|---|---|
 | `plan.applied` | fact | `siki project apply` | `plan` |
-| `task.outputs_set` | fact | `siki task set` | `outputs` |
+| `outputs.set` | fact | `siki task set` | `outputs` |
 | `milestone.reached` | fact | `siki task milestone` | `milestone` |
 | `task.retried` | fact | `siki task retry` | — |
 | `project.paused` / `project.resumed` | fact | `siki project pause` / `resume` | — |
@@ -277,6 +277,8 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 | `resource.granted` | decision | run | `resources`, `request_seq` |
 | `task.done` | decision | run, when its pipeline exits 0 | — |
 | `task.failed` | decision | run, when its pipeline exits non-zero, is killed, or cannot be started | `exit_code` (absent if killed or not started) |
+
+A type is `<noun>.<past participle>`: what the event happened to, then what happened to it. A payload about that noun is under its name, plural for a list (`milestone.reached` → `milestone`, `resource.requested` → `resources`).
 
 Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
 

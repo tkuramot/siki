@@ -18,7 +18,7 @@ type Type string
 // Facts, appended by any command.
 const (
 	PlanApplied       Type = "plan.applied"
-	OutputsSet        Type = "task.outputs_set"
+	OutputsSet        Type = "outputs.set"
 	MilestoneReached  Type = "milestone.reached"
 	TaskRetried       Type = "task.retried"
 	ProjectPaused     Type = "project.paused"
@@ -85,7 +85,7 @@ type PlanData struct {
 	Plan plan.Plan `json:"plan"`
 }
 
-// OutputsData is the payload of task.outputs_set.
+// OutputsData is the payload of outputs.set.
 type OutputsData struct {
 	Outputs map[string]string `json:"outputs"`
 }

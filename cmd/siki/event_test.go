@@ -34,7 +34,7 @@ func TestEventList(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml") // seq 1: plan.applied
 	startTask(t, dir, "a")                        // seq 2: task.started
-	siki(t, dir, "task", "set", "ref=abc")        // seq 3: task.outputs_set
+	siki(t, dir, "task", "set", "ref=abc")        // seq 3: outputs.set
 	siki(t, dir, "task", "milestone", "ready")    // seq 4: milestone.reached
 
 	tests := []struct {
@@ -46,7 +46,7 @@ func TestEventList(t *testing.T) {
 		{name: "all", wantSeqs: []int64{1, 2, 3, 4}},
 		{name: "after", args: []string{"--after", "2"}, wantSeqs: []int64{3, 4}},
 		{name: "after the last", args: []string{"--after", "4"}},
-		{name: "type", args: []string{"--type", "task.outputs_set"}, wantSeqs: []int64{3}},
+		{name: "type", args: []string{"--type", "outputs.set"}, wantSeqs: []int64{3}},
 		{name: "types", args: []string{"--type", "task.started", "--type", "milestone.reached"}, wantSeqs: []int64{2, 4}},
 		{name: "limit", args: []string{"--limit", "2"}, wantSeqs: []int64{1, 2}},
 		{name: "limit counts matches", args: []string{"--type", "milestone.reached", "--limit", "1"}, wantSeqs: []int64{4}},
