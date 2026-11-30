@@ -12,6 +12,7 @@ import (
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
+	"github.com/tkuramot/siki/internal/lock"
 	"github.com/tkuramot/siki/internal/plan"
 	"github.com/tkuramot/siki/internal/project"
 	"github.com/tkuramot/siki/internal/store"
@@ -162,10 +163,17 @@ func TestRunKilledPipelineFails(t *testing.T) {
 func TestRunRefuses(t *testing.T) {
 	t.Run("second run", func(t *testing.T) {
 		p, st := newProject(t)
-		stop := background(t, p, st)
-		defer stop()
-		awaitBoard(t, st, "run.lock", func(*core.Board) bool { _, err := os.Stat(p.StateDir.RunLockFile()); return err == nil })
-		if err := Run(context.Background(), p, st, Options{PollInterval: time.Second}); err == nil {
+		// Hold run.lock directly: waiting for a background Run to create the file
+		// races with its flock, and the second Run could win the lock.
+		held, err := lock.TryAcquire(p.StateDir.RunLockFile())
+		if err != nil || held == nil {
+			t.Fatalf("TryAcquire = %v, %v", held, err)
+		}
+		defer held.Release()
+		// A Run that wrongly proceeds returns nil when ctx ends, instead of hanging the test.
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := Run(ctx, p, st, Options{PollInterval: time.Second}); err == nil {
 			t.Error("second Run succeeded")
 		}
 	})
