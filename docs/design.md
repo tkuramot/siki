@@ -280,7 +280,7 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 
 A type is `<noun>.<past participle>`: what the event happened to, then what happened to it. A payload about that noun is under its name, plural for a list (`milestone.reached` → `milestone`, `resource.requested` → `resources`).
 
-Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
+The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`, `deps`, and `vars` written as in the task JSON (§6.3), empty ones included. Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
 
 ### 5.4 Reading the log: `siki event list`
 

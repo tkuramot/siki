@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 )
@@ -62,5 +63,33 @@ tasks:
 	want := []Dep{{TaskID: "a"}, {TaskID: "a", Milestone: "ready"}}
 	if !slices.Equal(p.Tasks[1].Deps, want) {
 		t.Errorf("deps = %v, want %v", p.Tasks[1].Deps, want)
+	}
+}
+
+// The plan in plan.applied has the shape of a task in siki task show --json,
+// empty fields included (D14).
+func TestTaskJSON(t *testing.T) {
+	tests := []struct {
+		name string
+		task Task
+		want string
+	}{
+		{name: "empty", task: Task{ID: "a"}, want: `{"id":"a","title":"","deps":[],"vars":{}}`},
+		{
+			name: "full",
+			task: Task{ID: "b", Title: "B", Deps: []Dep{{TaskID: "a"}, {TaskID: "c", Milestone: "ready"}}, Vars: map[string]string{"repo": "x"}},
+			want: `{"id":"b","title":"B","deps":[{"task_id":"a"},{"task_id":"c","milestone":"ready"}],"vars":{"repo":"x"}}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := json.Marshal(tt.task)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(got) != tt.want {
+				t.Errorf("got %s, want %s", got, tt.want)
+			}
+		})
 	}
 }

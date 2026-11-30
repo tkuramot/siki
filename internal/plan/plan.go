@@ -6,6 +6,7 @@ package plan
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,9 +26,22 @@ type Plan struct {
 // Task is one task as the plan defines it.
 type Task struct {
 	ID    string            `json:"id" yaml:"id"`
-	Title string            `json:"title,omitempty" yaml:"title"`
-	Deps  []Dep             `json:"deps,omitempty" yaml:"deps"`
-	Vars  map[string]string `json:"vars,omitempty" yaml:"vars"`
+	Title string            `json:"title" yaml:"title"`
+	Deps  []Dep             `json:"deps" yaml:"deps"`
+	Vars  map[string]string `json:"vars" yaml:"vars"`
+}
+
+// MarshalJSON writes every field, empty ones as "", [], and {}, so the plan
+// in plan.applied has the shape of a task in siki task show --json (D14).
+func (t Task) MarshalJSON() ([]byte, error) {
+	type task Task
+	if t.Deps == nil {
+		t.Deps = []Dep{}
+	}
+	if t.Vars == nil {
+		t.Vars = map[string]string{}
+	}
+	return json.Marshal(task(t))
 }
 
 // Dep is a dependency edge. An empty Milestone waits for the dependency to be done (§4.3).
