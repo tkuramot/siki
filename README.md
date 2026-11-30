@@ -1,12 +1,88 @@
 # siki
 
-siki is a scheduler CLI that runs a project's tasks in parallel, starting each one as soon as its dependencies and resource limits allow. It was built for coding agents working through tickets side by side, but it knows nothing about agents, git, or GitHub: each task is run by a script you write (the *pipeline*), and siki decides when to start it.
+siki is a scheduler for coding agents working through tickets in parallel. It starts each task as soon as its dependencies allow, can start a task on an unmerged PR instead of waiting for the merge, and caps each bottleneck, such as review load or a shared environment, only at the step where it matters.
 
-- Starts tasks event by event, not in waves, and can start a task on a dependency's provisional result (e.g. an open but unmerged PR).
-- Caps shared capacity, such as review load or a staging environment, with named resources.
-- Keeps all state in an append-only event log, so a restart loses nothing.
+siki knows nothing about agents, git, or GitHub. Each task is run by a script you or your agent write (the *pipeline*), which calls whatever tools you use: Claude Code or Codex, GitHub or GitLab, tmux or zellij. siki decides when each task starts and records what the pipeline reports. It is not a general-purpose workflow engine, and it runs on one machine, on macOS or Linux.
 
-siki runs on macOS and Linux only.
+## Why siki
+
+Running five agents side by side is easy. Keeping them busy without burying yourself in PRs is not.
+
+- **Dependent tickets wait for merges.** Ticket B needs A's code, so a plain queue holds B until A is merged, which can take days of review. In siki, A's pipeline reports a *milestone* such as `ready` when its PR opens, and B starts on A's branch right away.
+- **The bottleneck moves during a task.** While an agent implements, agent sessions are scarce; once the PR is open, your review time is. A single parallelism limit gets one of them wrong. In siki, the pipeline acquires a *resource* for each step and releases it after, so an `agents` resource of capacity 3 bounds implementers and an `open-prs` resource of capacity 5 bounds what waits for your review.
+- **Long-running work gets interrupted.** Tasks run for hours or days, across reboots and crashes. siki keeps all state in an append-only event log, relaunches pipelines after a restart, and fences writes from stale processes.
+- **Plans change while work runs.** You can revise the plan, pause, stop a task, and retry it without restarting the others.
+
+## How it works
+
+```
+plan.yaml ──siki project apply──▶ event log ◀── siki task set / milestone, siki resource ...
+                                      │                      ▲
+                             siki project run ── starts ──▶ pipeline (one per attempt)
+                                                             │ calls adapters
+                                                             ▼
+                                                    worktree / tmux / claude / gh ...
+```
+
+| Term | Meaning |
+|---|---|
+| task | One unit of work in the plan, usually a ticket. Its state is `pending`, `active`, `done`, or `failed` |
+| pipeline | Your command that performs one task. Exit 0 means `done`; any other exit means `failed` |
+| vars | String inputs to a task, set by the plan |
+| outputs | String results written by the pipeline with `siki task set`; dependents read them |
+| milestone | A named point the pipeline reports reaching, such as `ready` when a PR opens. Dependents can start on it before the task is done |
+| resource | A named capacity declared in `siki.yaml`. The pipeline acquires and releases it |
+| attempt | One run of a task's pipeline. A retry starts a new attempt |
+
+There is no parallelism limit by default: every task whose dependencies are satisfied starts. To cap it, declare a resource such as `agents` first in `resources`, and acquire it at the top of the pipeline.
+
+## Milestones: start on unmerged work
+
+A milestone is a name declared in `siki.yaml` that the pipeline reports with `siki task milestone`, such as `ready` when the PR opens. A dependency waits either for the task to be `done` or for one of its milestones:
+
+```yaml
+tasks:
+  - id: add-orders-api
+    deps:
+      - {task_id: add-orders-table, milestone: ready}   # build on the open PR
+  - id: backfill-orders
+    deps: [add-orders-table]                            # wait for the merge
+```
+
+A dependent that starts on a milestone reads the dependency's outputs, such as its branch, and builds on them; choosing the base is the pipeline's job. If review changes the dependency later, the dependent may need to follow it, so stacking is bounded: `limits.max_speculation_depth` (default `1`) lets a task start on a dependency's milestone, but not on a milestone of a task that itself started that way. `0` turns off starting on milestones.
+
+## Resources: cap each bottleneck where it bites
+
+A resource is a named capacity declared in `siki.yaml`. The pipeline acquires it right before the step that needs it and releases it right after, so a task waiting days for review does not hold an `agents` unit. Anything scarce that tasks compete for at the same time can be a resource. A resource bounds how many tasks hold it at once; it does not express rates over time.
+
+| Kind | Examples | Typically held |
+|---|---|---|
+| People's attention | `open-prs` awaiting your review, a security reviewer, a QA owner | From opening the PR until it merges |
+| Agents and compute | `agents` (concurrent sessions), reviewer calls to `claude -p`, heavy builds or E2E runs on your machine, a GPU | While the agent works, or during one command |
+| Shared environments | The local dev server or compose stack, a test database, staging, a simulator or device | While verifying a change |
+| External services | Self-hosted CI runners, concurrent calls to a rate-limited API, a deploy slot | While calling the service |
+
+```yaml
+resources:                     # long-held first: a task may acquire only resources declared after those it holds
+  - {name: open-prs, capacity: 5}
+  - {name: local-env, capacity: 1}
+```
+
+```sh
+siki resource acquire open-prs   # blocks until a unit is free
+gh pr create --draft ...
+siki resource acquire local-env  # borrow the dev server while holding open-prs
+./scripts/e2e
+siki resource release local-env
+```
+
+Unlike a semaphore improvised in shell, siki guarantees that:
+
+- an `acquire` of several resources is granted all at once or not at all;
+- deadlock cannot happen, because the declaration order is enforced (§4.4 of the design);
+- holdings belong to the task, not the process, so they survive a relaunch of the pipeline, and are released when the task finishes.
+
+A resource counts units; it does not name them. For three interchangeable dev environments, declare `capacity: 3`; picking a free one, for example with a lock file per environment, is the job of the pipeline or an adapter. If each task can instead get its own environment, such as a port derived from its ID, the capacity just bounds how many run at once.
 
 ## Install
 
@@ -19,45 +95,43 @@ siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 
 ## Quick start
 
-This example runs three tickets with `sleep` standing in for the real work. `add-orders-table` runs first. `add-orders-api` starts once its PR is open (the `ready` milestone), building on the unmerged branch. `backfill-orders` waits until the table is merged (the task is done). Only one task at a time holds the `agents` resource, so the others wait for it. The whole run takes about 20 seconds.
+Three tickets, with `sleep` standing in for the agent and the review. `add-orders-api` starts as soon as `add-orders-table`'s PR is open; `backfill-orders` waits for the table to merge. Two agents may implement at once, but only one PR may wait for review. The run takes about 25 seconds.
 
-1. Create a project in an empty directory:
+1. Create a project and its files in an empty directory:
 
    ```sh
    mkdir demo && cd demo
-   siki project init            # writes siki.yaml (project name from the directory) and creates the state directory
+   siki project init            # writes siki.yaml and creates the state directory
    ```
 
-2. Edit `siki.yaml` to declare a milestone and a resource:
+   `siki.yaml`:
 
    ```yaml
    name: demo
-   pipeline: [./pipeline]       # command run once per task attempt, from this directory
+   pipeline: [./pipeline]       # run once per task attempt, from this directory
    milestones: [ready]
    resources:
-     - {name: agents, capacity: 1}
+     - {name: agents, capacity: 2}
+     - {name: open-prs, capacity: 1}
    ```
 
-3. Write the pipeline, `./pipeline`. siki runs it with `SIKI_TASK` set to the task's ID:
+   `pipeline` (then `chmod +x pipeline`):
 
    ```sh
    #!/bin/sh
    set -eu
-   echo "working on $SIKI_TASK: $(siki task get . vars.title)"   # "." is this task ($SIKI_TASK)
-   siki resource acquire agents         # blocks until the agents unit is free
-   sleep 5                              # write the code and open a PR
-   siki task set branch="siki/$SIKI_TASK"
-   siki task milestone ready            # the PR is open; tasks waiting for ready start now
+   siki resource acquire agents
+   echo "implementing: $(siki task get . vars.title)"   # "." is this task
+   sleep 5                                              # the agent writes the code
    siki resource release agents
-   sleep 5                              # wait for review and merge
-   # exit 0 → done; tasks waiting for this task to be done start now
+   siki resource acquire open-prs                       # wait until your review queue has room
+   siki task set branch="siki/$SIKI_TASK"               # $SIKI_TASK is this task's ID
+   siki task milestone ready                            # the PR is open: dependents on ready start
+   sleep 5                                              # review and merge
+   # exit 0: done, and dependents on done start
    ```
 
-   ```sh
-   chmod +x pipeline
-   ```
-
-4. Write the plan, `plan.yaml`, and apply it:
+   `plan.yaml`:
 
    ```yaml
    tasks:
@@ -65,88 +139,84 @@ This example runs three tickets with `sleep` standing in for the real work. `add
        vars: {title: Add the orders table}
      - id: add-orders-api
        deps:
-         - {task_id: add-orders-table, milestone: ready}   # starts once the table's PR is open
+         - {task_id: add-orders-table, milestone: ready}   # builds on the unmerged PR
        vars: {title: Add the orders API}
      - id: backfill-orders
-       deps: [add-orders-table]                            # waits until the table is merged
+       deps: [add-orders-table]                            # needs the table merged
        vars: {title: Backfill orders from the legacy store}
    ```
 
-   ```sh
-   siki project apply plan.yaml --dry-run   # show the changes without applying them
-   siki project apply plan.yaml
-   ```
-
-5. Start the scheduler, and watch it from another terminal in the same directory:
-
-   ```sh
-   siki project run              # stays in the foreground; Ctrl-C to stop
-   ```
+2. Apply the plan and run it:
 
    ```console
-   $ while sleep 1; do siki project status; done
-   ...
-   TASK              STATE   MILESTONES  WAITING FOR
-   add-orders-table  done    ready
-   add-orders-api    active  -
-   backfill-orders   active  -           waits for resource agents
+   $ siki project apply plan.yaml
+   add        add-orders-table
+   add        add-orders-api
+   add        backfill-orders
+   $ siki project run                        # stays in the foreground; comments added
+   start add-orders-table (attempt 1)
+   grant [agents] to add-orders-table
+   grant [open-prs] to add-orders-table
+   start add-orders-api (attempt 1)          # the table's PR is open; no merge needed
+   grant [agents] to add-orders-api
+   task.done add-orders-table
+   start backfill-orders (attempt 1)         # the table merged
+   grant [agents] to backfill-orders
+   grant [open-prs] to add-orders-api
+   task.done add-orders-api
+   grant [open-prs] to backfill-orders       # waited for the API's review to finish
+   task.done backfill-orders
    ```
 
-6. Read the results. Pipeline output goes to a log file, not the terminal; `siki task status` shows its path:
+   Press Ctrl-C once all three are done. While it runs, `siki project status` in another terminal shows what each task waits for.
+
+3. Read the results. Pipeline output goes to a log file, not the terminal:
 
    ```sh
    siki task get add-orders-table outputs.branch   # siki/add-orders-table
    siki task get add-orders-api                    # the whole task as JSON
    siki task status add-orders-api                 # deps, milestones, resources, outputs, log path
+   siki event list                                 # every event, as JSON lines
    ```
 
-To start over, stop `siki project run` and delete the project's state with `rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/siki/demo"`. Otherwise the finished tasks stay `done`, and a new `siki.yaml` named `demo` in another directory is refused.
+To start over, delete the project's state with `rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/siki/demo"`. Otherwise the finished tasks stay `done`, and a new `siki.yaml` named `demo` in another directory is refused.
 
-## Concepts
+## Using siki with your agents
 
-| Term | Meaning |
-|---|---|
-| task | One unit of work in the plan. Its state is `pending`, `active`, `done`, or `failed` |
-| pipeline | Your command that performs one task. Exit 0 means `done`; any other exit means `failed` |
-| vars | String inputs to a task, set by the plan |
-| outputs | String results written by the pipeline with `siki task set`; dependents read them |
-| milestone | A named point the pipeline reports reaching, such as `ready` when a PR opens. Dependents can start on it before the task is done |
-| resource | A named capacity declared in `siki.yaml`. The pipeline acquires and releases it |
-| attempt | One run of a task's pipeline. A retry starts a new attempt |
+A real pipeline creates a worktree, starts an agent, opens a PR, and waits for the merge. You rarely write it from scratch:
 
-There is no parallelism limit by default: every task whose dependencies are satisfied starts. To cap parallelism, declare a resource such as `agents: 4` and acquire it at the top of the pipeline, as in the quick start.
+- **Ask your agent.** The `siki` Claude Code plugin has skills that write and review a pipeline for your repository and tools (`workflow`), turn tickets into a plan (`plan`), and diagnose a stuck project (`troubleshoot`). The `workflow` skill also writes adapters for tools the examples don't cover, such as GitLab, Codex, or zellij:
 
-`limits.max_speculation_depth` in `siki.yaml` (default `1`) limits how deep tasks can stack on provisional results. With the default, a task may start on a dependency's milestone but not on a milestone of a task that itself started that way. `0` turns off starting on milestones.
+  ```
+  /plugin marketplace add tkuramot/siki
+  /plugin install siki@siki
+  ```
 
-## Writing a pipeline
+- **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, and you review the draft PR before it auto-merges. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
 
-siki runs the pipeline in the directory of `siki.yaml`. It sets three environment variables: `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN`. Because child processes inherit them, any script or adapter the pipeline calls can run `siki` without passing `--project` or a task ID. Everything else is read through the CLI:
+### Writing a pipeline
+
+siki runs the pipeline in the directory of `siki.yaml` with `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN` set. Child processes inherit them, so any script or agent the pipeline starts can call `siki` without passing a project or task ID. A pipeline reads anything through the CLI, and writes only to its own task:
 
 ```sh
 siki task get . vars.repo                    # "." is this task
 siki task get add-orders-table outputs.ref   # a dependency's output
-siki task get . | jq -r '.deps[].task_id'    # this task's dependencies
+siki task set key=value ...                  # outputs; only while the task is active
+siki task milestone <name>                   # must be declared in siki.yaml
+siki resource acquire <name>...              # all at once or nothing; blocks
+siki resource release <name>...              # all holdings are released when the task finishes
 ```
 
-A pipeline writes only to its own task:
+When a task is retried, siki rejects writes from processes of the earlier attempt, because they carry an old `SIKI_ATTEMPT_TOKEN`. See [§6 of the design](docs/design.md#6-pipelines) for the full contract.
 
-```sh
-siki task set key=value ...                 # outputs; only while the task is active
-siki task milestone <name>                  # must be declared in siki.yaml
-siki resource acquire <name>...             # all at once or nothing; blocks
-siki resource release <name>...             # all holdings are released when the task finishes
-```
+### Reviewing a pipeline
 
-When a task is retried, siki rejects writes from processes of the earlier attempt, because they carry an old `SIKI_ATTEMPT_TOKEN`.
-
-A pipeline must follow these rules, because siki depends on them to survive restarts:
+Whoever writes the pipeline, these are the rules to check, because siki depends on them to survive restarts:
 
 - **Exit 0 only when the work is final** (e.g. the PR is merged). Exiting is the only way a task becomes `done`. If the pipeline hands work to tmux or another detached process, it must wait for the result instead of exiting.
 - **Be safe to re-run.** Stopping `siki project run` kills the pipelines, and starting it again relaunches them. A relaunched pipeline must continue the work, not redo it: reuse the worktree, don't open a second PR. Outputs persist across relaunches and retries, so record progress with `siki task set`.
-- **Acquire resources in the order they are declared** in `siki.yaml`. A task that holds a resource may request only resources declared after it. `acquire` rejects a request that breaks this order, which is what rules out deadlock.
+- **Acquire resources in the order they are declared** in `siki.yaml`. A task that holds a resource may request only resources declared after it. `acquire` rejects a request that breaks this order.
 - **Don't leak the variables into a shared tmux server.** If the pipeline may be the one that starts the server, start it with `env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux ...`.
-
-See [§6 of the design](docs/design.md#6-pipelines) for the full contract.
 
 ## Operating a project
 
@@ -158,7 +228,7 @@ See [§6 of the design](docs/design.md#6-pipelines) for the full contract.
 | Stop starting new tasks (running pipelines continue) | `siki project pause` / `siki project resume` |
 | Stop a running task | `siki task status <task>` to find the pipeline's PID, then `kill <pid>`; the task becomes `failed` |
 | Run a failed task again | `siki task retry <task>` |
-| Change the plan | Edit `plan.yaml`, then `siki project apply plan.yaml` |
+| Change the plan | Edit `plan.yaml`, review the changes with `siki project apply plan.yaml --dry-run`, then apply it without `--dry-run` |
 
 A failed task stays failed, and tasks that depend on it wait, until you retry it or change the plan. siki never retries on its own.
 
@@ -186,7 +256,7 @@ If you move `siki.yaml`, run `siki project init --force` in its new directory. s
 
 ## Further reading
 
-- [docs/design.md](docs/design.md): the full specification, including the [event log](docs/design.md#5-event-log), [guarantees](docs/design.md#9-guarantees), and [known limits](docs/design.md#12-open-questions-and-known-limits).
+- [docs/design.md](docs/design.md): the full specification, including [resources](docs/design.md#44-resources), the [event log](docs/design.md#5-event-log), [guarantees](docs/design.md#9-guarantees), and [known limits](docs/design.md#12-open-questions-and-known-limits).
 - `siki <command> --help` for each command's flags.
 
 ## Development
