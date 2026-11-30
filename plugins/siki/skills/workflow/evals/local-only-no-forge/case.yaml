@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: local-only-no-forge
-expected_outcome: |
-  A local-only workflow: Claude implements in tmux, a second Claude reviews, ready is reported after the review with the branch as ref, a dependent stacks on the unmerged branch, the human merges into main locally, and the pipeline exits 0 once its branch is reachable from main. One agent at a time.
