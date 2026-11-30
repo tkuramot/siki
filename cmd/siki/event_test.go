@@ -56,6 +56,9 @@ func TestEventList(t *testing.T) {
 		{name: "matches all", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`, "--match", `milestone`}, wantSeqs: []int64{4}},
 		{name: "match and type", args: []string{"--type", "task.started", "--match", `"ref"`}},
 		{name: "limit counts match", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`, "--limit", "1"}, wantSeqs: []int64{2}},
+		{name: "match with a comma", args: []string{"--match", `"seq":[1-9],`}, wantSeqs: []int64{1, 2, 3, 4}},
+		{name: "match with a quantifier", args: []string{"--match", `"seq":3{1,2},`}, wantSeqs: []int64{3}},
+		{name: "types are not split on commas", args: []string{"--type", "task.started,milestone.reached"}, wantErr: true},
 		{name: "bad match", args: []string{"--match", "("}, wantErr: true},
 		{name: "unknown type", args: []string{"--type", "task.faild"}, wantErr: true},
 		{name: "zero limit", args: []string{"--limit", "0"}, wantErr: true},
@@ -96,11 +99,11 @@ func TestEventListFollow(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml") // seq 1
 
-	t.Run("waits for the next event", func(t *testing.T) {
+	t.Run("waits for the next matching event", func(t *testing.T) {
 		var out bytes.Buffer
 		done := make(chan error)
 		go func() {
-			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after-seq", "1", "--limit", "1"})
+			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after-seq", "1", "--match", `"project.resumed"`, "--limit", "1"})
 		}()
 		time.Sleep(30 * time.Millisecond)
 		// Whether the first read has happened yet is not observable here; the
@@ -110,7 +113,8 @@ func TestEventListFollow(t *testing.T) {
 			t.Fatalf("follow returned before any event: %v", err)
 		default:
 		}
-		siki(t, dir, "project", "pause") // seq 2
+		siki(t, dir, "project", "pause")  // seq 2, not matched
+		siki(t, dir, "project", "resume") // seq 3
 		select {
 		case err := <-done:
 			if err != nil {
@@ -119,8 +123,8 @@ func TestEventListFollow(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("follow did not return after the event")
 		}
-		if got := eventSeqs(t, out.String()); !slices.Equal(got, []int64{2}) {
-			t.Errorf("seqs %v, want [2]", got)
+		if got := eventSeqs(t, out.String()); !slices.Equal(got, []int64{3}) {
+			t.Errorf("seqs %v, want [3]", got)
 		}
 	})
 

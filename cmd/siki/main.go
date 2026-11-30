@@ -162,6 +162,8 @@ func (a *app) command() *cli.Command {
 							jsonFlag(),
 						},
 						Action: a.eventList,
+						// A --match regexp may hold commas, so repeating a flag is the only list.
+						DisableSliceFlagSeparator: true,
 					},
 				},
 			},
