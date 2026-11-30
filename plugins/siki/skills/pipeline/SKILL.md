@@ -23,7 +23,7 @@ Read them the same way, by changing the chapter numbers.
   - `siki task get . vars.<key>` for inputs.
   - `siki task get <dep> outputs.<key>` for dependencies' results. A key not yet set is an error.
   - `siki task get . attempt` for the attempt number.
-  - For an output that may not be set yet, read the object: `o=$(siki task get . outputs)`, then `jq -r '.<key> // ""'`. Don't use `|| echo …`: it also hides a mistyped task ID.
+  - For an output that may not be set yet, read the object into a variable, then look the key up: `o=$(siki task get . outputs)`, then `printf '%s\n' "$o" | jq -r --arg k <key> '.[$k] // ""'`. `.[$k]` also works for keys such as `pr-url` that jq cannot parse bare. Assigning first makes a failing `siki` fail the pipeline; in a pipe or inside `[ "$(...)" ]` the shell ignores it. Don't use `|| echo …`: it hides every error.
 
 ## 2. Design `siki.yaml` with the pipeline
 

@@ -8,7 +8,8 @@ issue=$(siki task get . vars.issue)
 branch="siki/$SIKI_PROJECT/$SIKI_TASK"
 
 reached() { siki task get . milestones | jq -e --arg m "$1" 'index($m)' >/dev/null; }
-# output prints an output of this task, or nothing if it is not set; a failing siki still fails.
+# output prints an output of this task, or nothing if it is not set. Assign its result to a variable
+# so that a failing siki fails the pipeline; inside [ ] the shell ignores it.
 output() { o=$(siki task get . outputs) && printf '%s\n' "$o" | jq -r --arg k "$1" '.[$k] // ""'; }
 
 # base prints the branch to build on: that of an unmerged dependency in this repository, if any (§4.3).
@@ -63,12 +64,14 @@ if ! reached ready; then
 	round=1
 	while :; do
 		# Sent here rather than after the review, so that a relaunch resends a message lost with the pipeline.
-		if [ -z "$(output submitted)" ] && [ -f "$findings" ]; then
+		submitted=$(output submitted)
+		if [ -z "$submitted" ] && [ -f "$findings" ]; then
 			siki-tmux send "A reviewer left findings in $findings. Address them, then report as before."
 		fi
 		siki-claude wait
 		head=$(git rev-parse HEAD)
-		[ "$(output reviewed)" = "$head" ] && break
+		reviewed=$(output reviewed)
+		[ "$reviewed" = "$head" ] && break
 
 		siki-worktree fetch
 		b=$(base)

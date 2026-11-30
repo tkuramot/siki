@@ -362,12 +362,12 @@ Each entry of the project's `resources`:
 ```sh
 siki task get . vars.repo                    # frontend
 siki task get add-orders-table outputs.ref   # pick a base
-siki task get . outputs | jq -r '.pr // ""'  # an output that may not be set yet
+siki task get . outputs | jq -r '.pr // ""'  # an output that may not be set yet; see below
 siki task get . | jq -r '.deps[].task_id'    # list dependencies
 siki project get | jq -r '.tasks[] | select(.state == "failed") | .id'
 ```
 
-There is no default for a missing path. A pipeline checking for an output that may not be set yet reads the `outputs` object and applies jq's `//`; a failing `siki` still fails, unlike `... || echo`, and a mistyped path fails on the first test run.
+There is no default for a missing path, so a mistyped path fails on the first test run. For an output that may not be set yet, a pipeline reads the `outputs` object and looks the key up with jq (`.[$k] // ""` for keys such as `pr-url`, which jq cannot parse bare). To fail when `siki` fails, it assigns the object to a variable first; in a pipe or inside `[ "$(...)" ]` the shell ignores the exit status. A mistyped key in that lookup reads as unset, and only a test that sets the output catches it.
 
 `tasks` is a list so that it keeps the plan order, which decides priority (§4.4).
 
