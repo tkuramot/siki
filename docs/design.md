@@ -290,9 +290,11 @@ The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`
 |---|---|
 | `--after-seq <seq>` | Only events after that `seq` |
 | `--type <type>` | Only events of that type; repeat for several. A type siki does not define is an error, since a typo would otherwise wait forever |
-| `--match <regexp>` | Only events whose committed line matches the regular expression (Go RE2, unanchored); repeat to require all. Flags combine with AND |
+| `--match <regexp>` | Only events whose committed line matches the regular expression (Go RE2, unanchored); repeat to require all. With or without `--json`, the pattern is matched against the JSON line, not the summary for people |
 | `--limit <n>` | Exit after printing `n` events |
 | `--follow` | After the existing events, keep printing new ones as they are appended. An interrupted follow exits non-zero |
+
+An event is printed when it passes every flag given: one of the `--type`s and all of the `--match`es. `--limit` counts printed events.
 
 To run a command on each event of one type, wait for the next one in a loop. The reader keeps its own cursor; `last_seq` in `siki project show --json` starts it from now:
 
@@ -650,7 +652,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Decision:** The log is already an ordered, append-only stream. `siki event list` exposes it, and readers keep their own cursor with `--after-seq` (§5.4). The core takes what glue gets wrong: printing committed lines only, and the plumbing a shell loop needs to act on one event at a time (`--type`, `--match`, `--limit`, a non-zero exit when interrupted, `last_seq`). Filtering with `jq` behind `--follow` needs `--unbuffered` and still leaves a loop that ignores Ctrl-C.
 - **The cursor stays with the reader:** storing who has read what would bring back the delivery service above.
 - **For observing, not driving:** a reader notifies or records. A loop that starts a task's next step on an event rebuilds the hook chains D3 rejects, and one that decides for the project competes with run (D7).
-- **Filters:** `--type` matches exactly and rejects types siki does not define, for the common loop that waits on one type. `--match` takes a regular expression on the committed line, so a reader can filter on any field without `jq` behind `--follow`. Rejected: replacing `--type` with `--match`, which would make the common loop depend on bytes that are not a contract; and a flag per field (`--task`, ...), which grows with every field and still cannot reach a payload.
+- **Filters:** `--type` matches exactly and rejects types siki does not define, for the common loop that waits on one type. `--match` takes a regular expression on the committed line, so a reader can filter on any field without `jq` behind `--follow`. Unlike `--type`, a `--match` that can never match is not caught, and a follow on it waits forever; that is the cost of matching any field, left to whoever writes the pattern. Rejected: replacing `--type` with `--match`, which would make the common loop depend on bytes that are not a contract; and a flag per field (`--task`, ...), which grows with every field and still cannot reach a payload.
 - **Naming:** `event` is one of the four things the core handles (§1), so it gets a noun of its own (D16).
 - **Rejected:** `siki project watch`, which reads as watching state and would need a second command for a one-shot read; `siki log` at the top level (D16); `siki project log`, since "log" also names a pipeline's output (`pipeline.log`, §6.1); `siki project show --follow`, whose snapshots miss transitions between polls, such as a failure retried at once; `--until`, which reads as printing everything up to a match; cleanup on events, which races the next attempt (D19).
 
