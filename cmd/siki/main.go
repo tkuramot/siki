@@ -137,6 +137,25 @@ func (a *app) command() *cli.Command {
 					{Name: "list", Usage: "show each resource's holders and waiters", ArgsUsage: " ", Action: a.resourceList},
 				},
 			},
+			{
+				Name:   "event",
+				Usage:  "read the event log",
+				Action: noVerb,
+				Commands: []*cli.Command{
+					{
+						Name:      "list",
+						Usage:     "print events as JSON lines",
+						ArgsUsage: " ",
+						Flags: []cli.Flag{
+							&cli.Int64Flag{Name: "after", Usage: "print only events after `seq`"},
+							&cli.StringSliceFlag{Name: "type", Usage: "print only events of `type`; repeat for several"},
+							&cli.IntFlag{Name: "limit", Usage: "exit after printing `n` events"},
+							&cli.BoolFlag{Name: "follow", Usage: "keep printing events as they are appended"},
+						},
+						Action: a.eventList,
+					},
+				},
+			},
 		},
 	}
 	setUsageError(root)

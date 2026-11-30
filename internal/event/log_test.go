@@ -2,8 +2,10 @@ package event
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -108,5 +110,83 @@ func TestUpdateErrorAppendsNothing(t *testing.T) {
 	}
 	if events, _ := l.Read(); len(events) != 0 {
 		t.Errorf("%d events appended after a rejected write", len(events))
+	}
+}
+
+// Scan with follow emits each committed event once, in order, including across a
+// partial line that a later append drops (§5.4).
+func TestScanFollow(t *testing.T) {
+	l, path := newTestLog(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for range 2 {
+		if err := appendOne(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	seqs := make(chan int64)
+	done := make(chan error)
+	go func() {
+		done <- l.Scan(ctx, 1, true, time.Millisecond, func(e Event, _ []byte) error {
+			seqs <- e.Seq
+			return nil
+		})
+	}()
+	next := func(want int64) {
+		t.Helper()
+		select {
+		case got := <-seqs:
+			if got != want {
+				t.Fatalf("got seq %d, want %d", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("seq %d was not emitted", want)
+		}
+	}
+
+	next(2)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"seq":3,"type":"proj`); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	time.Sleep(10 * time.Millisecond) // let Scan poll, likely while the partial line is there
+	if err := appendOne(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	next(3)
+	if err := appendOne(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	next(4)
+
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("Scan returned %v, want context.Canceled", err)
+	}
+}
+
+// Scan passes each line as committed, so fields this version does not know
+// reach the reader (§11.1).
+func TestScanKeepsLines(t *testing.T) {
+	l, path := newTestLog(t)
+	lines := []string{
+		`{"seq":1,"time":"2026-11-29T16:40:00+09:00","type":"project.paused"}`,
+		`{"seq":2,"time":"2026-11-29T16:40:00.5+09:00","type":"some.future_type","later":true}`,
+	}
+	if err := os.WriteFile(path, []byte(lines[0]+"\n"+lines[1]+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	err := l.Scan(context.Background(), 0, false, time.Millisecond, func(_ Event, line []byte) error {
+		got = append(got, string(line))
+		return nil
+	})
+	if err != nil || !slices.Equal(got, lines) {
+		t.Errorf("Scan = %q, %v; want %q", got, err, lines)
 	}
 }

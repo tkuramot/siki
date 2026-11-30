@@ -154,6 +154,7 @@ See [§6 of the design](docs/design.md#6-pipelines) for the full contract.
 |---|---|
 | See what is running and what each task waits for | `siki project status` |
 | See resource holders and waiters | `siki resource list` |
+| Read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after <seq>] [--type <type>] [--limit <n>] [--follow]` |
 | Stop starting new tasks (running pipelines continue) | `siki project pause` / `siki project resume` |
 | Stop a running task | `siki task status <task>` to find the pipeline's PID, then `kill <pid>`; the task becomes `failed` |
 | Run a failed task again | `siki task retry <task>` |

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"os"
 	"time"
 
@@ -103,6 +104,63 @@ func (l *Log) Update(ctx context.Context, write func([]Event) ([]Event, error)) 
 		return nil, fmt.Errorf("sync event log: %w", err)
 	}
 	return added, nil
+}
+
+// Scan passes emit every committed event with a seq greater than after, in
+// order, with its line exactly as committed (without the newline), so a reader
+// sees envelope fields this version does not know (§5.4, §11.1). With follow,
+// it then keeps polling for new events until ctx is done.
+func (l *Log) Scan(ctx context.Context, after int64, follow bool, poll time.Duration, emit func(Event, []byte) error) error {
+	// offset only ever advances to just past a newline. Update truncates only
+	// bytes after the last newline, so the file never shrinks below offset.
+	var offset int64
+	for {
+		data, err := l.readFrom(offset)
+		if err != nil {
+			return err
+		}
+		n := completeLen(data)
+		for line := range bytes.SplitSeq(bytes.TrimSuffix(data[:n], []byte("\n")), []byte("\n")) {
+			if len(line) == 0 {
+				continue
+			}
+			var e Event
+			if err := json.Unmarshal(line, &e); err != nil {
+				return fmt.Errorf("event log: %w", err)
+			}
+			if e.Seq > after {
+				if err := emit(e, line); err != nil {
+					return err
+				}
+			}
+		}
+		offset += int64(n)
+		if !follow {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(poll):
+		}
+	}
+}
+
+// readFrom returns the log's bytes from offset on. A missing log is empty.
+func (l *Log) readFrom(offset int64) ([]byte, error) {
+	f, err := os.Open(l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read event log: %w", err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.NewSectionReader(f, offset, math.MaxInt64-offset))
+	if err != nil {
+		return nil, fmt.Errorf("read event log: %w", err)
+	}
+	return data, nil
 }
 
 // completeLen is the length of data up to and including its last newline.

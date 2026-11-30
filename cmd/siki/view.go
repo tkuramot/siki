@@ -34,6 +34,7 @@ type projectJSON struct {
 	Name      string         `json:"name"`
 	Paused    bool           `json:"paused"`
 	PlanSeq   int64          `json:"plan_seq"`
+	LastSeq   int64          `json:"last_seq"`
 	Tasks     []taskJSON     `json:"tasks"`
 	Resources []resourceJSON `json:"resources"`
 }
@@ -75,6 +76,7 @@ func projectView(cfg *config.Config, b *core.Board) projectJSON {
 		Name:      cfg.Name,
 		Paused:    b.Paused,
 		PlanSeq:   b.PlanSeq,
+		LastSeq:   b.LastSeq,
 		Tasks:     []taskJSON{},
 		Resources: []resourceJSON{},
 	}

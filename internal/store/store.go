@@ -49,6 +49,12 @@ func (s *Store) Update(ctx context.Context, write func(*core.Board) ([]event.Eve
 	})
 }
 
+// Scan passes emit each committed event after the seq after, with its line as
+// committed; with follow, it keeps passing new ones until ctx is done (§5.4).
+func (s *Store) Scan(ctx context.Context, after int64, follow bool, poll time.Duration, emit func(event.Event, []byte) error) error {
+	return s.log.Scan(ctx, after, follow, poll, emit)
+}
+
 // AwaitGrant polls until the resource request appended at seq is settled and
 // reports whether it was granted rather than dropped (§4.4). If ctx is done
 // first, it withdraws the request; a grant that won the race still counts.

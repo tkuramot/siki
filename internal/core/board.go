@@ -20,6 +20,7 @@ import (
 type Board struct {
 	Paused  bool
 	PlanSeq int64 // seq of the last plan.applied (§4.6)
+	LastSeq int64 // seq of the last event, where a reader of the log starts from now (§5.4)
 	Tasks   Tasks
 	granted map[int64]bool // seqs of the resource requests that were granted
 }
@@ -132,6 +133,7 @@ func Reduce(events []event.Event) (*Board, error) {
 		if err := b.reduce(e); err != nil {
 			return nil, err
 		}
+		b.LastSeq = e.Seq
 	}
 	return b, nil
 }

@@ -37,6 +37,17 @@ const (
 	TaskFailed      Type = "task.failed"
 )
 
+// Known reports whether this version of siki defines the type.
+func (t Type) Known() bool {
+	switch t {
+	case PlanApplied, OutputsSet, MilestoneReached, TaskRetried, ProjectPaused, ProjectResumed,
+		ResourceRequested, ResourceReleased, ResourceWithdrawn,
+		TaskStarted, TaskRelaunched, ResourceGranted, TaskDone, TaskFailed:
+		return true
+	}
+	return false
+}
+
 // Event is one line of events.jsonl. Seq and Time are assigned by Log.Update.
 type Event struct {
 	Seq     int64           `json:"seq"`

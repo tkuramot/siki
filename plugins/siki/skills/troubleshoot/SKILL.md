@@ -95,14 +95,13 @@ The pid file of a crashed run may be stale. Then the fix is in the pipeline: its
 
 ## 3. Read the history when the board is not enough
 
-The state directory is `${XDG_STATE_HOME:-$HOME/.local/state}/siki/<project>/`. The log path in `siki task status` points into it.
-
 ```sh
-log=${XDG_STATE_HOME:-$HOME/.local/state}/siki/<project>/events.jsonl
-jq -c 'select(.task_id == "<task>")' "$log"                              # one task's history
-jq -c 'select(.type == "task.failed")' "$log"                              # every failure and exit code
-jq -c 'select(.type | startswith("resource.")) | select(.task_id == "<task>")' "$log"
+siki event list | jq -c 'select(.task_id == "<task>")'                          # one task's history
+siki event list --type task.failed                                              # every failure and exit code
+siki event list | jq -c 'select(.type | startswith("resource.")) | select(.task_id == "<task>")'
 ```
+
+The pipeline's output is at the log path that `siki task status` shows.
 
 Typical findings: a `task.relaunched` that dropped a waiting request, a `task.retried` after which old writes started failing, or a `plan.applied` that changed deps.
 

@@ -1,0 +1,117 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// eventSeqs parses JSON lines of events and returns their seqs.
+func eventSeqs(t *testing.T, out string) []int64 {
+	t.Helper()
+	var seqs []int64
+	for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		var e struct {
+			Seq int64 `json:"seq"`
+		}
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("line %q: %v", line, err)
+		}
+		seqs = append(seqs, e.Seq)
+	}
+	return seqs
+}
+
+func TestEventList(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml") // seq 1: plan.applied
+	startTask(t, dir, "a")                        // seq 2: task.started
+	siki(t, dir, "task", "set", "ref=abc")        // seq 3: task.outputs_set
+	siki(t, dir, "task", "milestone", "ready")    // seq 4: milestone.reached
+
+	tests := []struct {
+		name     string
+		args     []string
+		wantSeqs []int64
+		wantErr  bool
+	}{
+		{name: "all", wantSeqs: []int64{1, 2, 3, 4}},
+		{name: "after", args: []string{"--after", "2"}, wantSeqs: []int64{3, 4}},
+		{name: "after the last", args: []string{"--after", "4"}},
+		{name: "type", args: []string{"--type", "task.outputs_set"}, wantSeqs: []int64{3}},
+		{name: "types", args: []string{"--type", "task.started", "--type", "milestone.reached"}, wantSeqs: []int64{2, 4}},
+		{name: "limit", args: []string{"--limit", "2"}, wantSeqs: []int64{1, 2}},
+		{name: "limit counts matches", args: []string{"--type", "milestone.reached", "--limit", "1"}, wantSeqs: []int64{4}},
+		{name: "follow returns at the limit", args: []string{"--follow", "--after", "1", "--limit", "1"}, wantSeqs: []int64{2}},
+		{name: "unknown type", args: []string{"--type", "task.faild"}, wantErr: true},
+		{name: "zero limit", args: []string{"--limit", "0"}, wantErr: true},
+		{name: "negative after", args: []string{"--after", "-1"}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			out, err := sikiErr(dir, append([]string{"event", "list"}, tt.args...)...)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
+			}
+			if got := eventSeqs(t, out); !slices.Equal(got, tt.wantSeqs) {
+				t.Errorf("seqs %v, want %v", got, tt.wantSeqs)
+			}
+		})
+	}
+
+	if got := siki(t, dir, "project", "get", "last_seq"); got != "4\n" {
+		t.Errorf("last_seq = %q, want 4", got)
+	}
+}
+
+// A follow waits for an event appended later, and an interrupted follow
+// exits non-zero so that a shell loop around it stops (§5.4).
+func TestEventListFollow(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml") // seq 1
+
+	t.Run("waits for the next event", func(t *testing.T) {
+		var out bytes.Buffer
+		done := make(chan error)
+		go func() {
+			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--follow", "--after", "1", "--limit", "1"})
+		}()
+		time.Sleep(30 * time.Millisecond)
+		// Whether the first read has happened yet is not observable here; the
+		// waiting itself is covered by TestScanFollow in internal/event.
+		select {
+		case err := <-done:
+			t.Fatalf("follow returned before any event: %v", err)
+		default:
+		}
+		siki(t, dir, "project", "pause") // seq 2
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("follow did not return after the event")
+		}
+		if got := eventSeqs(t, out.String()); !slices.Equal(got, []int64{2}) {
+			t.Errorf("seqs %v, want [2]", got)
+		}
+	})
+
+	t.Run("interrupted", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		err := newApp(dir, io.Discard, io.Discard).dispatch(ctx, []string{"event", "list", "--follow", "--type", "task.failed"})
+		if err == nil || err.Error() != "interrupted" {
+			t.Errorf("err = %v, want interrupted", err)
+		}
+	})
+}

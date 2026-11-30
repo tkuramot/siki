@@ -49,7 +49,7 @@ The core handles four things: **tasks, dependencies, resources, and events**. Al
 | Term | Meaning |
 |---|---|
 | project | A `siki.yaml` plus its event log. The unit of configuration, the board, and `siki project run` |
-| board | Everything the event log says about a project now, such as its tasks (history included) with their states, holdings, and waiting requests, whether it is paused, and the seq of the last plan. A replay of the log; never stored |
+| board | Everything the event log says about a project now, such as its tasks (history included) with their states, holdings, and waiting requests, whether it is paused, the seq of the last plan, and the seq of the last event. A replay of the log; never stored |
 | task | The unit of work. Has an ID, dependencies, vars, outputs, reached milestones, and the resources it currently holds |
 | state | Where a task is in its lifecycle: `pending`, `active`, `done`, or `failed`. Decided by the core |
 | finished | A task that is `done` or `failed` |
@@ -280,6 +280,32 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 
 Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
 
+### 5.4 Reading the log: `siki event list`
+
+`siki event list` prints the events in `seq` order, one JSON object per line, in the envelope of §5.1.
+
+| Flag | Effect |
+|---|---|
+| `--after <seq>` | Only events after that `seq` |
+| `--type <type>` | Only events of that type; repeat for several. A type siki does not define is an error, since a typo would otherwise wait forever |
+| `--limit <n>` | Exit after printing `n` events |
+| `--follow` | After the existing events, keep printing new ones as they are appended. An interrupted follow exits non-zero |
+
+To run a command on each event of one type, wait for the next one in a loop. The reader keeps its own cursor; `siki project get last_seq` starts it from now:
+
+```sh
+after=$(cat cursor 2>/dev/null || siki project get last_seq)
+while e=$(siki event list --follow --after "$after" --type task.failed --limit 1); do
+  notify "$(jq -r .task_id <<<"$e")" || exit 1
+  after=$(jq -r .seq <<<"$e"); echo "$after" > cursor
+done
+```
+
+- **Committed events only.** A line is printed once it is complete. An append that crashed halfway leaves a partial last line, which the next append drops; a reader of the raw file, such as `tail -F`, can glue it onto the next line.
+- **The reader owns its cursor.** siki records nothing about who has read what. A reader that saves the last `seq` it handled, after handling it, sees every event at least once across its own restarts.
+- **Each call reads the log from the start**, skipping to `--after`; the log has no index from `seq` to position (§12).
+- The output is a public contract (§11.1), unlike `siki resource list`, which is for people (D14). While following, the log is re-read every second (§12), whether or not run is running.
+
 ## 6. Pipelines
 
 ### 6.1 Contract
@@ -340,7 +366,7 @@ siki observes only its own children: a pipeline is alive while run is waiting fo
 |---|---|
 | `siki task get <task>` | The task as JSON. `.` means `$SIKI_TASK` |
 | `siki task get <task> <path>` | The value at a dot-separated path. Strings print raw; objects and arrays print as JSON. A missing path is an error |
-| `siki project get [path]` | The project as JSON: `name`, `paused`, `plan_seq` (§4.6), `tasks` (a list in plan order, each as above, history last), and `resources`. With a path, the value there, e.g. `paused` |
+| `siki project get [path]` | The project as JSON: `name`, `paused`, `plan_seq` (§4.6), `last_seq` (the `seq` of the last event, §5.4), `tasks` (a list in plan order, each as above, history last), and `resources`. With a path, the value there, e.g. `paused` |
 
 ```json
 {"id": "orders-page", "title": "", "in_plan": true, "state": "active", "attempt": 1,
@@ -377,7 +403,7 @@ The JSON is a public contract (§11.1). A task's JSON does not embed its depende
 
 ## 7. CLI
 
-Every command sits under the noun it acts on — `project`, `task`, or `resource` — and each group's subcommands are verbs (D16).
+Every command sits under the noun it acts on — `project`, `task`, `resource`, or `event` — and each group's subcommands are verbs (D16).
 
 | Command | Used by | Description |
 |---|---|---|
@@ -394,6 +420,7 @@ Every command sits under the noun it acts on — `project`, `task`, or `resource
 | `siki task retry <task>...` | human | Return failed tasks to `pending` (§4.2) |
 | `siki resource acquire\|release <name>...` | pipeline | Acquire (all at once, blocking) or release resources for its own task |
 | `siki resource list` | human | Each resource's capacity, holders (task, attempt, held since), and waiters (in grant order, waiting since) |
+| `siki event list [--after <seq>] [--type <type>]... [--limit <n>] [--follow]` | scripts, human | Print the event log as JSON lines, or wait for events to act on (§5.4) |
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
@@ -554,7 +581,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### D16. CLI grouped by noun, with nothing at the top level
 - **Context:** A flat command set mixed targets: `siki pause [task]` and `siki status [task]` switched between the project and one task on an optional argument, and project, task, and resource commands sat side by side.
-- **Decision:** Every command goes under the noun it acts on — `siki project`, `siki task`, `siki resource` — with verbs as subcommands. No command changes its target on an optional argument.
+- **Decision:** Every command goes under the noun it acts on — `siki project`, `siki task`, `siki resource`, `siki event` — with verbs as subcommands. No command changes its target on an optional argument.
 - **Rejected:** Keeping the everyday commands (`init`, `apply`, `run`, `status`) at the top level. It saved typing but split project commands between two places.
 
 ### D17. A thin core, with glue written by agents
@@ -584,14 +611,22 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **Rejected: the token in `task.started`.** A pre-release build stored it there, which made every reader of the log responsible for leaving it out. Logs from those builds are not migrated: their `active` tasks have no `token_hash` and fail at relaunch.
 - **Consequence:** retries start without waiting, the attempt lock and descriptor 3 are gone, and the rule "agents must not call siki" becomes unnecessary: an agent may write if given the token, and loses the ability when the task is retried.
 
+### D21. Events are read by subscribing, not delivered by hooks
+- **Context:** The human wants to hear when a task fails or finishes. A pipeline cannot report its own death (killed, out of memory, never started), so glue inside it cannot do this reliably. Hooks run by run, as earlier drafts had them, would also have to deliver facts appended while run is down, so run would keep a cursor, retry deliveries, and record `hook.failed`: a delivery service inside the one decider, which a slow hook could stall.
+- **Decision:** The log is already an ordered, append-only stream. `siki event list` exposes it, and readers keep their own cursor with `--after` (§5.4). The core takes what glue gets wrong: printing committed lines only, and the plumbing a shell loop needs to act on one event at a time (`--type`, `--limit`, a non-zero exit when interrupted, `last_seq`). Filtering with `jq` behind `--follow` needs `--unbuffered` and still leaves a loop that ignores Ctrl-C.
+- **The cursor stays with the reader:** storing who has read what would bring back the delivery service above.
+- **For observing, not driving:** a reader notifies or records. A loop that starts a task's next step on an event rebuilds the hook chains D3 rejects, and one that decides for the project competes with run (D7).
+- **Naming:** `event` is one of the four things the core handles (§1), so it gets a noun of its own (D16).
+- **Rejected:** `siki project watch`, which reads as watching state and would need a second command for a one-shot read; `siki log` at the top level (D16); `siki project log`, since "log" also names a pipeline's output (`pipeline.log`, §6.1); `siki project get --follow`, whose snapshots miss transitions between polls, such as a failure retried at once; `--until`, which reads as printing everything up to a match; cleanup on events, which races the next attempt (D19).
+
 ## 11. Later features and compatibility
 
 ### 11.1 Compatibility rules
 
 v1 commits to these rules so that later versions can add features without breaking pipelines, scripts, or logs:
 
-1. **Values may be added.** Task `state` and event `type` may gain new values (e.g. `canceled`). Readers of `siki task get`, `siki project get`, and `events.jsonl` must tolerate values they do not know.
-2. **JSON only grows.** Fields of the task, project, and event JSON are only ever added, never renamed or removed.
+1. **Values may be added.** Task `state` and event `type` may gain new values (e.g. `canceled`). Readers of `siki task get`, `siki project get`, `siki event list`, and `events.jsonl` must tolerate values they do not know. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
+2. **JSON only grows.** Fields of the task, project, and event JSON are only ever added, never renamed or removed. `siki event list` prints each event as committed, so fields added later reach readers through an older siki.
 3. **New features default to v1 behavior.** A new `siki.yaml` key, when absent, behaves exactly like v1.
 4. **New checks are opt-in.** A check that could reject what v1 accepts applies only when the caller provides the new input.
 5. **Reserved names.** `canceled`, `siki task cancel`, `siki task pause`, `hooks`, and `retry` are reserved for the features below.
@@ -602,12 +637,12 @@ v1 commits to these rules so that later versions can add features without breaki
 |---|---|---|
 | Cancel (`siki task cancel`) | A `canceled` state, a cooperative stop with a grace period, and cleanup | New state value (rule 1). The races found in earlier drafts must be resolved first: a cancel must not race a retry or the cleanup of the next attempt |
 | Automatic retry (`retry.max_attempts`) | Retrying a failed task without the human | Absent means no automatic retry (rule 3) |
-| Hooks (`hooks`) | Commands run on events: notification, cleanup | Absent means no hooks (rule 3). Brings at-least-once delivery, a cursor, and `hook.failed` |
+| Hooks (`hooks`) | Commands run on events, declared in `siki.yaml` | Absent means no hooks (rule 3). Runs in a process apart from run, reading `siki event list` with its own cursor (D21). Cleanup hooks must first resolve the race with the next attempt (D19) |
 | Per-task pause (`siki task pause`) | Holding back one task | New command and event; no change to project pause |
 | `siki project stop`, `siki task suspend` | Stopping every pipeline at once; pausing a running task | New commands |
 | Answering agents through siki (`answer`, `needs-input`) | A channel for headless setups | New commands and events |
 | Dependencies across projects (`project/task`) | Cross-project plans | New dependency form; `task_id` is joined by `project_id` (D14) |
-| `siki task deps`, `siki project list`, `siki log` | Conveniences | New commands |
+| `siki task deps`, `siki project list` | Conveniences | New commands |
 
 ## 12. Open questions and known limits
 
@@ -618,7 +653,7 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Verifying agent-written pipelines:** pipelines must be idempotent, and an agent usually writes them (D17), so siki should help check this. A test mode that kills run and pipelines at random points and lets run relaunch them would expose duplicate PRs or lost progress before a real crash does. The `workflow` skill of the plugin (§13) gives an agent the contract (§6) as a checklist and a manual relaunch-and-retry test; a test mode would automate the latter.
 - **Failure after a milestone:** dependents that started speculatively keep running on the failed result. The human can stop them (§4.2) if that waste matters.
 - **Final milestones and speculation depth:** every milestone edge counts toward `max_speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
-- **Log growth:** snapshots and compaction when needed.
+- **Log growth:** snapshots and compaction when needed. `siki event list` reads the log from the start on every call, so a long log slows a loop that waits for one event at a time. Compaction must keep `--after` working, or fail for a `seq` compacted away; it must never skip events silently.
 - **Change detection:** poll every second; fsnotify if load matters.
 - **Explicit priority:** resource requests are granted in plan order (§4.4). Add a per-task priority if plan order is not enough.
 - **Starvation:** because grantable requests overtake ones that cannot be granted yet, a request for several resources can wait indefinitely while smaller ones keep taking units. Add aging, or stop overtaking, if it bites.
@@ -627,7 +662,7 @@ v1 commits to these rules so that later versions can add features without breaki
 
 | Phase | Scope | Done when |
 |---|---|---|
-| M1 | Core: event log, Reduce / Decide, milestones and speculation depth, resources, pipeline processes and attempt tokens, `project` / `task` / `resource` commands | The guarantees in §9 hold in scenario tests, including one for each point at which run stops or crashes (§6.2), using a dummy pipeline that sleeps and calls `siki task set` / `milestone` and `siki resource acquire` / `release`. Explicit scenarios rather than random ones, so that every failure reproduces; stopping at random points is for checking a project's own pipelines, whose stop points siki cannot list (§12) |
+| M1 | Core: event log, Reduce / Decide, milestones and speculation depth, resources, pipeline processes and attempt tokens, `project` / `task` / `resource` / `event` commands | The guarantees in §9 hold in scenario tests, including one for each point at which run stops or crashes (§6.2), using a dummy pipeline that sleeps and calls `siki task set` / `milestone` and `siki resource acquire` / `release`. Explicit scenarios rather than random ones, so that every failure reproduces; stopping at random points is for checking a project's own pipelines, whose stop points siki cannot list (§12) |
 | M2 | `contrib/`: git worktree + tmux + claude adapters | One task is implemented in a worktree, and the human can attach and intervene |
 | M3 | `contrib/`: check, independent review session, gh | One task goes from implementation to PR to merge detection |
 | M4 | Planner and replanning in the pipeline | A plan is generated from tickets and revised before dependents of each merged task start |
