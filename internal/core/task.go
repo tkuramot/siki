@@ -259,16 +259,16 @@ func (t *Task) reach(milestone string) {
 }
 
 // changedFields returns which of title, deps, and vars pt changes.
-func (t *Task) changedFields(pt plan.Task) []string {
-	var fields []string
+func (t *Task) changedFields(pt plan.Task) []ChangeField {
+	var fields []ChangeField
 	if t.Title != pt.Title {
-		fields = append(fields, "title")
+		fields = append(fields, FieldTitle)
 	}
 	if !slices.Equal(t.Deps, pt.Deps) {
-		fields = append(fields, "deps")
+		fields = append(fields, FieldDeps)
 	}
 	if !maps.Equal(t.Vars, pt.Vars) {
-		fields = append(fields, "vars")
+		fields = append(fields, FieldVars)
 	}
 	return fields
 }

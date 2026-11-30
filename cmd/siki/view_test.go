@@ -114,7 +114,7 @@ func TestApplyViewContract(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			data, err := json.Marshal(applyView(6, []core.Change{
 				{TaskID: "a", Kind: core.ChangeAdded},
-				{TaskID: "b", Kind: core.ChangeModified, Fields: []string{"deps"}},
+				{TaskID: "b", Kind: core.ChangeModified, Fields: []core.ChangeField{core.FieldDeps}},
 			}, tt.planSeq))
 			if err != nil {
 				t.Fatal(err)

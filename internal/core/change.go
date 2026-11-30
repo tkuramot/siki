@@ -19,9 +19,20 @@ const (
 	ChangeRemoved  ChangeKind = "remove" // dropped from the plan after it started: kept as history (§4.6)
 )
 
+// ChangeField is a part of a task that applying a plan changes.
+type ChangeField string
+
+// Change fields.
+const (
+	FieldTitle ChangeField = "title"
+	FieldDeps  ChangeField = "deps"
+	FieldVars  ChangeField = "vars"
+	FieldOrder ChangeField = "order" // the task moved among the tasks that stay in the plan, so its priority changed (§4.4)
+)
+
 // Change is what applying a plan does to one task: one entry of the diff apply prints.
 type Change struct {
 	TaskID string
 	Kind   ChangeKind
-	Fields []string // for Modified and Restored: which of title, deps, vars, order differ
+	Fields []ChangeField // for Modified and Restored
 }

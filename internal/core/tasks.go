@@ -167,7 +167,7 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 		default:
 			f := t.changedFields(pt)
 			if moved[pt.ID] {
-				f = append(f, "order")
+				f = append(f, FieldOrder)
 			}
 			if len(f) > 0 {
 				changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeModified, Fields: f})

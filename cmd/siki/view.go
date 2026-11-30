@@ -13,10 +13,10 @@ import (
 // The views below are built once per command and rendered either as JSON,
 // the public contract (§6.3, §11.1), or as text for people, so the text never
 // shows what the JSON lacks (D14). Fields are only added, and the attempt
-// token is never among them. Wire values of states and kinds are mapped here
-// rather than taken from core, so renaming a core constant cannot break the
-// contract. Deps, title, and vars keep the plan file's shape, so a plan read
-// from project show can be applied again.
+// token is never among them. Wire values of states, kinds, and fields are
+// mapped here rather than taken from core, so renaming a core constant cannot
+// break the contract. Deps, title, and vars keep the plan file's shape, so a
+// plan read from project show can be applied again.
 
 type taskJSON struct {
 	ID          string            `json:"id"`
@@ -195,9 +195,27 @@ func resourceViews(p *project.Project, b *core.Board) []resourceJSON {
 func applyView(base int64, changes []core.Change, planSeq *int64) applyJSON {
 	v := applyJSON{Base: base, PlanSeq: planSeq, Changes: []changeJSON{}}
 	for _, ch := range changes {
-		v.Changes = append(v.Changes, changeJSON{TaskID: ch.TaskID, Kind: changeKind(ch.Kind), Fields: nonNil(ch.Fields)})
+		cv := changeJSON{TaskID: ch.TaskID, Kind: changeKind(ch.Kind), Fields: []string{}}
+		for _, f := range ch.Fields {
+			cv.Fields = append(cv.Fields, changeField(f))
+		}
+		v.Changes = append(v.Changes, cv)
 	}
 	return v
+}
+
+func changeField(f core.ChangeField) string {
+	switch f {
+	case core.FieldTitle:
+		return "title"
+	case core.FieldDeps:
+		return "deps"
+	case core.FieldVars:
+		return "vars"
+	case core.FieldOrder:
+		return "order"
+	}
+	return string(f)
 }
 
 func changeKind(k core.ChangeKind) string {
