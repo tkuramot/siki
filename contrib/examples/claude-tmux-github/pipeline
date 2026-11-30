@@ -8,6 +8,7 @@ issue=$(siki task get . vars.issue)
 branch="siki/$SIKI_PROJECT/$SIKI_TASK"
 
 reached() { siki task get . milestones | jq -e --arg m "$1" 'index($m)' >/dev/null; }
+holds() { siki task get . resources | jq -e --arg r "$1" 'index($r)' >/dev/null; }
 # output prints an output of this task, or nothing if it is not set. Assign its result to a variable
 # so that a failing siki fails the pipeline; inside [ ] the shell ignores it.
 output() { o=$(siki task get . outputs) && printf '%s\n' "$o" | jq -r --arg k "$1" '.[$k] // ""'; }
@@ -47,9 +48,9 @@ cd "$repo"
 # A relaunch after the merge only cleans up.
 if [ "$(siki-gh state "$branch")" = MERGED ]; then finish; fi
 
-# Acquire before Claude starts, so that agents bounds implementers. Once ready, the task holds
-# open-prs instead, and acquiring agents after it would break the declaration order (§4.4).
-reached ready || siki resource acquire agents
+# Acquire before Claude starts, so that agents bounds implementers. Once the task holds open-prs,
+# which it keeps across a relaunch, acquiring agents would break the declaration order (§4.4).
+holds open-prs || siki resource acquire agents
 
 siki-worktree fetch
 b=$(base) # an assignment, so that a failure stops the pipeline (set -e ignores it inside arguments)
