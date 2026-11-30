@@ -31,12 +31,16 @@ func Token(id string, attempt int) string { return id + "-token-" + strconv.Itoa
 
 // Started is a task.started of the attempt, with Token as its token.
 func Started(id string, attempt int) event.Event {
-	return event.New(event.TaskStarted, id, event.StartedData{Attempt: attempt, TokenHash: event.HashToken(Token(id, attempt))})
+	e := event.New(event.TaskStarted, id, event.StartedData{TokenHash: event.HashToken(Token(id, attempt))})
+	e.Attempt = attempt
+	return e
 }
 
 // Relaunched is a task.relaunched of the attempt.
 func Relaunched(id string, attempt int) event.Event {
-	return event.New(event.TaskRelaunched, id, event.RelaunchedData{Attempt: attempt})
+	e := event.New(event.TaskRelaunched, id, nil)
+	e.Attempt = attempt
+	return e
 }
 
 // Reached is a milestone.reached.

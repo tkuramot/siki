@@ -248,7 +248,7 @@ One JSON object per line in `events.jsonl`. Envelope fields are fixed; the paylo
 {"seq":42,"time":"2026-11-29T16:40:00+09:00","type":"milestone.reached","task_id":"add-orders-table","attempt":1,"data":{"milestone":"ready"}}
 ```
 
-`task_id` is present on task events. `attempt` is present on events written with an attempt token, so an audit can tell which attempt wrote what.
+`task_id` and `attempt` are present on task events. `attempt` is the attempt the event belongs to: the one `task.started` starts, the one a pipeline wrote for, the one that finished or is retried. A reader acting on one event, such as a notifier of `task.failed`, can name the attempt and its `tasks/<task>/<n>/pipeline.log` without replaying the log, even after a retry has moved the task on. Which events were written with an attempt token follows from their type (§6.1).
 
 ### 5.2 Write rules
 
@@ -272,8 +272,8 @@ Decisions may depend on things outside the log, such as an exit code, but the de
 | `resource.requested` | fact | `siki resource acquire` | `resources` |
 | `resource.released` | fact | `siki resource release` | `resources` |
 | `resource.withdrawn` | fact | `siki resource acquire`, when interrupted while waiting (§4.4) | `resources`, `request_seq` |
-| `task.started` | decision | run | `attempt`, `token_hash` |
-| `task.relaunched` | decision | run (§6.2) | `attempt` |
+| `task.started` | decision | run | `token_hash` |
+| `task.relaunched` | decision | run (§6.2) | — |
 | `resource.granted` | decision | run | `resources`, `request_seq` |
 | `task.done` | decision | run, when its pipeline exits 0 | — |
 | `task.failed` | decision | run, when its pipeline exits non-zero, is killed, or cannot be started | `exit_code` (absent if killed or not started) |

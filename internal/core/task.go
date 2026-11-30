@@ -93,8 +93,8 @@ func (t *Task) authorize(token string) error {
 	return nil
 }
 
-// fact returns an event for the task, stamped with the attempt it is written for (§5.1).
-func (t *Task) fact(typ event.Type, data any) []event.Event {
+// event returns an event for the task's current attempt (§5.1).
+func (t *Task) event(typ event.Type, data any) []event.Event {
 	e := event.New(typ, t.ID, data)
 	e.Attempt = t.Attempt
 	return []event.Event{e}
@@ -110,7 +110,7 @@ func (t *Task) SetOutputs(token string, outputs map[string]string) ([]event.Even
 			return nil, fmt.Errorf("output key %q must match [a-z0-9_-]+", k)
 		}
 	}
-	return t.fact(event.OutputsSet, event.OutputsData{Outputs: outputs}), nil
+	return t.event(event.OutputsSet, event.OutputsData{Outputs: outputs}), nil
 }
 
 // ReachMilestone validates siki task milestone. Reaching a milestone again appends nothing.
@@ -124,7 +124,7 @@ func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]ev
 	if slices.Contains(t.Milestones, milestone) {
 		return nil, nil
 	}
-	return t.fact(event.MilestoneReached, event.MilestoneData{Milestone: milestone}), nil
+	return t.event(event.MilestoneReached, event.MilestoneData{Milestone: milestone}), nil
 }
 
 // Acquire validates siki resource acquire. Resources the task already holds
@@ -154,7 +154,7 @@ func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]
 			}
 		}
 	}
-	return t.fact(event.ResourceRequested, event.ResourcesData{Resources: need}), nil
+	return t.event(event.ResourceRequested, event.ResourcesData{Resources: need}), nil
 }
 
 // Release validates siki resource release. Releasing resources the task does
@@ -175,7 +175,7 @@ func (t *Task) Release(cfg *config.Config, token string, resources []string) ([]
 	if len(held) == 0 {
 		return nil, nil
 	}
-	return t.fact(event.ResourceReleased, event.ResourcesData{Resources: held}), nil
+	return t.event(event.ResourceReleased, event.ResourcesData{Resources: held}), nil
 }
 
 // Retry validates siki task retry for this task: it must be failed and in the plan (§4.2).
@@ -186,7 +186,7 @@ func (t *Task) Retry() ([]event.Event, error) {
 	case t.State != Failed:
 		return nil, fmt.Errorf("task %s (attempt %d) is %s, not failed", t.ID, t.Attempt, t.State)
 	}
-	return []event.Event{event.New(event.TaskRetried, t.ID, nil)}, nil
+	return t.event(event.TaskRetried, nil), nil
 }
 
 // DecideExit returns run's decision for the exit of the task's pipeline: done on
@@ -198,9 +198,9 @@ func (t *Task) DecideExit(attempt int, exitCode *int) []event.Event {
 		return nil
 	}
 	if exitCode != nil && *exitCode == 0 {
-		return []event.Event{event.New(event.TaskDone, t.ID, nil)}
+		return t.event(event.TaskDone, nil)
 	}
-	return []event.Event{event.New(event.TaskFailed, t.ID, event.FailedData{ExitCode: exitCode})}
+	return t.event(event.TaskFailed, event.FailedData{ExitCode: exitCode})
 }
 
 // ErrNotFound is returned for a task ID that is in neither the plan nor history.

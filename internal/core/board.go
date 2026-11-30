@@ -33,7 +33,8 @@ func (b *Board) Decide(cfg *config.Config, newToken func(taskID string) string) 
 	var decisions []event.Event
 	for _, t := range b.Tasks.All() {
 		if t.State == Pending && t.InPlan && len(b.Blockers(cfg, t)) == 0 {
-			e := event.New(event.TaskStarted, t.ID, event.StartedData{Attempt: t.Attempt + 1, TokenHash: event.HashToken(newToken(t.ID))})
+			e := event.New(event.TaskStarted, t.ID, event.StartedData{TokenHash: event.HashToken(newToken(t.ID))})
+			e.Attempt = t.Attempt + 1
 			decisions = append(decisions, e)
 		}
 	}
@@ -70,7 +71,7 @@ func (b *Board) DecideRelaunches() []event.Event {
 	var decisions []event.Event
 	for _, t := range b.Tasks.All() {
 		if t.State == Active {
-			decisions = append(decisions, event.New(event.TaskRelaunched, t.ID, event.RelaunchedData{Attempt: t.Attempt}))
+			decisions = append(decisions, t.event(event.TaskRelaunched, nil)...)
 		}
 	}
 	return decisions
@@ -123,7 +124,7 @@ func (b *Board) Withdraw(seq int64) []event.Event {
 	if t == nil {
 		return nil
 	}
-	return t.fact(event.ResourceWithdrawn, event.ResourcesData{Resources: t.WaitingRequest.Resources, RequestSeq: seq})
+	return t.event(event.ResourceWithdrawn, event.ResourcesData{Resources: t.WaitingRequest.Resources, RequestSeq: seq})
 }
 
 // Reduce replays events into a Board. Event types it does not know are
@@ -168,7 +169,7 @@ func (b *Board) reduce(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		t.begin(d.Attempt, d.TokenHash)
+		t.begin(e.Attempt, d.TokenHash)
 	case event.TaskRelaunched:
 		t.relaunch()
 	case event.TaskDone:

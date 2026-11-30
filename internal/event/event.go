@@ -49,6 +49,7 @@ func (t Type) Known() bool {
 }
 
 // Event is one line of events.jsonl. Seq and Time are assigned by Log.Update.
+// Every task event carries TaskID and Attempt, the attempt it belongs to (§5.1).
 type Event struct {
 	Seq     int64           `json:"seq"`
 	Time    time.Time       `json:"time"`
@@ -105,7 +106,6 @@ type ResourcesData struct {
 // StartedData is the payload of task.started. The log holds only the hash of
 // the attempt token; run keeps the token itself in the attempt's directory (§6.1).
 type StartedData struct {
-	Attempt   int    `json:"attempt"`
 	TokenHash string `json:"token_hash"`
 }
 
@@ -114,11 +114,6 @@ type StartedData struct {
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-// RelaunchedData is the payload of task.relaunched.
-type RelaunchedData struct {
-	Attempt int `json:"attempt"`
 }
 
 // FailedData is the payload of task.failed. ExitCode is nil when the pipeline

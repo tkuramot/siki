@@ -140,11 +140,7 @@ func (r *runner) decide(ctx context.Context) error {
 			if e.Type != event.TaskStarted {
 				continue
 			}
-			var d event.StartedData
-			if err := e.Decode(&d); err != nil {
-				return nil, err
-			}
-			if err := r.p.StateDir.WriteToken(e.TaskID, d.Attempt, tokens[e.TaskID]); err != nil {
+			if err := r.p.StateDir.WriteToken(e.TaskID, e.Attempt, tokens[e.TaskID]); err != nil {
 				return nil, err
 			}
 		}
@@ -156,12 +152,8 @@ func (r *runner) decide(ctx context.Context) error {
 	for _, e := range decisions {
 		switch e.Type {
 		case event.TaskStarted:
-			var d event.StartedData
-			if err := e.Decode(&d); err != nil {
-				return err
-			}
-			r.logf("start %s (attempt %d)", e.TaskID, d.Attempt)
-			if err := r.start(ctx, e.TaskID, d.Attempt, tokens[e.TaskID]); err != nil {
+			r.logf("start %s (attempt %d)", e.TaskID, e.Attempt)
+			if err := r.start(ctx, e.TaskID, e.Attempt, tokens[e.TaskID]); err != nil {
 				return err
 			}
 		case event.ResourceGranted:

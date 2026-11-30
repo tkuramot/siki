@@ -232,8 +232,8 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 	if err := got[0].Decode(&d); err != nil {
 		t.Fatal(err)
 	}
-	if d.Attempt != 2 || d.TokenHash != event.HashToken("new-token") {
-		t.Errorf("started %+v, want attempt 2 with the new token", d)
+	if got[0].Attempt != 2 || d.TokenHash != event.HashToken("new-token") {
+		t.Errorf("started attempt %d %+v, want attempt 2 with the new token", got[0].Attempt, d)
 	}
 }
 
@@ -385,5 +385,58 @@ func TestBoardApply(t *testing.T) {
 	changes, events, err = b.Apply(plan.Plan{Tasks: []plan.Task{coretest.Task("a")}}, core.ApplyOptions{Base: &base})
 	if err != nil || len(changes) != 0 || len(events) != 0 {
 		t.Errorf("unchanged Apply = %v, %v, %v; want nothing", changes, coretest.TypesAndTaskIDs(events), err)
+	}
+}
+
+// Every task event names the attempt it belongs to, so a reader of the log can
+// tell which attempt finished or was granted without replaying it (§5.1).
+func TestTaskEventsCarryAttempt(t *testing.T) {
+	c := coretest.Config(1, config.Resource{Name: "agents", Capacity: 1})
+	exit1 := 1
+	tests := []struct {
+		name   string
+		events []event.Event
+		decide func(b *core.Board) []event.Event
+	}{
+		{
+			name:   "relaunched",
+			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2)},
+			decide: func(b *core.Board) []event.Event { return b.DecideRelaunches() },
+		},
+		{
+			name:   "granted",
+			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2), coretest.Requested("a", "agents")},
+			decide: func(b *core.Board) []event.Event { return b.Decide(c, coretest.FixedToken) },
+		},
+		{
+			name:   "done",
+			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2)},
+			decide: func(b *core.Board) []event.Event { return b.Tasks.Get("a").DecideExit(2, new(int)) },
+		},
+		{
+			name:   "failed",
+			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2)},
+			decide: func(b *core.Board) []event.Event { return b.Tasks.Get("a").DecideExit(2, &exit1) },
+		},
+		{
+			name:   "retried",
+			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2), coretest.Failed("a")},
+			decide: func(b *core.Board) []event.Event {
+				events, err := b.Retry([]string{"a"})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return events
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, _ := coretest.Replay(t, tt.events...)
+			got := tt.decide(b)
+			if len(got) != 1 || got[0].Attempt != 2 {
+				t.Errorf("events = %+v, want one with attempt 2", got)
+			}
+		})
 	}
 }
