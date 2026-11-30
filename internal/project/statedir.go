@@ -25,9 +25,14 @@ func (d StateDir) RunLockFile() string { return d.join("run.lock") }
 // TaskDir is the directory of one task, created when it first starts.
 func (d StateDir) TaskDir(taskID string) string { return d.join("tasks", taskID) }
 
-// AttemptLogFile is the path where the pipeline of a task's attempt writes its output.
-func (d StateDir) AttemptLogFile(taskID string, attempt int) string {
-	return filepath.Join(d.TaskDir(taskID), "attempt-"+strconv.Itoa(attempt)+".log")
+// AttemptDir is the directory of one attempt of a task, created when the attempt first starts.
+func (d StateDir) AttemptDir(taskID string, attempt int) string {
+	return filepath.Join(d.TaskDir(taskID), strconv.Itoa(attempt))
+}
+
+// PipelineLogFile is the path where the pipeline of a task's attempt writes its output.
+func (d StateDir) PipelineLogFile(taskID string, attempt int) string {
+	return filepath.Join(d.AttemptDir(taskID, attempt), "pipeline.log")
 }
 
 // WritePID records the PID of a task's running pipeline. It is only for siki

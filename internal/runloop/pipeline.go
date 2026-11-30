@@ -38,13 +38,14 @@ func checkPipelineExecutable(p *project.Project) error {
 
 // spawn starts the pipeline of a task's attempt as §6.1 describes: in the
 // directory of siki.yaml, stdin from /dev/null, output appended to the
-// attempt's log, and the three SIKI_ variables added to the environment.
+// attempt's pipeline log, and the three SIKI_ variables added to the environment.
 func spawn(p *project.Project, taskID string, attempt int, token string) (*pipeline, error) {
 	dir := p.StateDir
-	if err := os.MkdirAll(dir.TaskDir(taskID), 0o755); err != nil {
+	// The task directory also holds the pid file, so it is created with the attempt's.
+	if err := os.MkdirAll(dir.AttemptDir(taskID, attempt), 0o755); err != nil {
 		return nil, fmt.Errorf("task %s: %w", taskID, err)
 	}
-	out, err := os.OpenFile(dir.AttemptLogFile(taskID, attempt), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
+	out, err := os.OpenFile(dir.PipelineLogFile(taskID, attempt), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("task %s: open log: %w", taskID, err)
 	}

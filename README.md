@@ -178,7 +178,7 @@ State lives outside the project directory, in `$XDG_STATE_HOME/siki/<name>/` (de
 
 ```
 events.jsonl                  # the event log; the source of truth
-tasks/<task>/attempt-<n>.log  # pipeline stdout and stderr
+tasks/<task>/<n>/pipeline.log # pipeline stdout and stderr, per attempt
 ```
 
 If you move `siki.yaml`, run `siki project init --force` in its new directory. siki refuses to work with a `siki.yaml` other than the one registered for that name.

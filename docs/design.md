@@ -284,7 +284,7 @@ Vars changes are recorded only in `plan.applied` (D6). `request_seq` is the `seq
 
 ### 6.1 Contract
 
-run starts each attempt's pipeline as its own child process, in the directory of `siki.yaml`, with stdin from `/dev/null` and stdout and stderr to `tasks/<task>/attempt-<n>.log` (a relaunch appends to the same file). The pipeline inherits siki's environment, and siki adds three variables:
+run starts each attempt's pipeline as its own child process, in the directory of `siki.yaml`, with stdin from `/dev/null` and stdout and stderr to `tasks/<task>/<n>/pipeline.log`, where `<n>` is the attempt (a relaunch appends to the same file). The pipeline inherits siki's environment, and siki adds three variables:
 
 | Variable | Content |
 |---|---|
@@ -432,7 +432,7 @@ $XDG_STATE_HOME/siki/<project>/       # default ~/.local/state/siki/<project>/
   events.jsonl
   events.lock                         # serializes appends to events.jsonl
   run.lock
-  tasks/<task>/attempt-<n>.log
+  tasks/<task>/<n>/pipeline.log       # stdout and stderr of attempt <n>'s pipeline
   tasks/<task>/pid                    # PID of the running pipeline, for siki task status; not state
 ```
 

@@ -71,7 +71,7 @@ func (a *app) taskStatus(_ context.Context, cmd *cli.Command) error {
 		}
 	}
 	if t.Attempt > 0 {
-		fmt.Fprintf(w, "log:        %s\n", p.StateDir.AttemptLogFile(t.ID, t.Attempt))
+		fmt.Fprintf(w, "log:        %s\n", p.StateDir.PipelineLogFile(t.ID, t.Attempt))
 	}
 	fmt.Fprintln(w, "deps:")
 	for _, d := range t.Deps {

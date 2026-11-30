@@ -77,7 +77,7 @@ The authority is §6 of the design. This section is that contract as a checklist
 
 ### What siki gives the pipeline
 
-- It runs `pipeline` from `siki.yaml` as an argument list, without a shell. It runs in the directory of `siki.yaml`, with stdin from `/dev/null` and output to `tasks/<task>/attempt-<n>.log` in the state directory. Nothing can prompt interactively.
+- It runs `pipeline` from `siki.yaml` as an argument list, without a shell. It runs in the directory of `siki.yaml`, with stdin from `/dev/null` and output to `tasks/<task>/<n>/pipeline.log` in the state directory. Nothing can prompt interactively.
 - It sets three environment variables: `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN`. Child processes inherit them, so any adapter can call `siki` with no arguments.
 - Everything else is read through the CLI:
   - `siki task get . vars.<key>` for inputs.
@@ -180,7 +180,7 @@ Check the real CLI before relying on a flag (`glab mr create --help`, `codex --h
    1. **Relaunch.** Start `siki project run`, let a task get past a side effect (for example, the PR opened), stop run with Ctrl-C, and start it again. The relaunched pipeline must continue: the same worktree, no second PR, and `siki task status` showing the same attempt.
    2. **Retry.** Make a task fail after some progress (`kill <pid>` from `siki task status`), then run `siki task retry <task>`. The new attempt must pick up from the recorded outputs. A process of the old attempt that calls `siki task set` must be rejected.
    3. **Every step boundary.** Repeat the relaunch with a stop right after each side effect. The pipeline is idempotent only if every boundary is.
-   4. **Read the log** at `tasks/<task>/attempt-<n>.log` for every attempt you ran. Relaunches append to the same file.
+   4. **Read the log** at `tasks/<task>/<n>/pipeline.log` for every attempt you ran. Relaunches append to the same file.
 4. If you could not run something, for example because a tool is not installed here, say exactly what was not run, and give the user the commands to run it.
 
 Then hand over, according to the request:

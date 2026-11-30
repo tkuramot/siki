@@ -11,7 +11,8 @@ func TestStateDirLayout(t *testing.T) {
 		{d.EventsFile(), "/state/checkout/events.jsonl"},
 		{d.EventsLockFile(), "/state/checkout/events.lock"},
 		{d.RunLockFile(), "/state/checkout/run.lock"},
-		{d.AttemptLogFile("orders-page", 2), "/state/checkout/tasks/orders-page/attempt-2.log"},
+		{d.AttemptDir("orders-page", 2), "/state/checkout/tasks/orders-page/2"},
+		{d.PipelineLogFile("orders-page", 2), "/state/checkout/tasks/orders-page/2/pipeline.log"},
 		{d.pidFile("orders-page"), "/state/checkout/tasks/orders-page/pid"},
 		{d.configPathFile(), "/state/checkout/config-path"},
 	}
