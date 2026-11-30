@@ -641,7 +641,8 @@ internal/name/       # name and key patterns (§4, §8)
 internal/runloop/    # appending decisions, pipeline processes, relaunching
 internal/lock/       # file locks for run.lock and appends (the OS-specific piece)
 internal/project/    # project resolution, state directory
-contrib/             # reference adapters (shell scripts)
+contrib/adapters/    # reference adapters (shell scripts), one per tool, acting on the current task
+contrib/examples/    # pipelines that combine them, named for the adapters they use, e.g. claude-tmux-github/
 .claude-plugin/      # marketplace.json: this repository is a Claude Code plugin marketplace
 plugins/siki/        # the siki plugin: skills/{plan,pipeline,troubleshoot}; docs/ links to ../../docs so skills cite this design instead of copying it
 ```

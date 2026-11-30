@@ -1,0 +1,106 @@
+#!/bin/sh
+# pipeline: one GitHub issue, from implementation to merge. See README.md.
+set -eu
+
+here=$(pwd)
+repo=$(cd "$(siki task get . vars.repo)" && pwd)
+issue=$(siki task get . vars.issue)
+branch="siki/$SIKI_PROJECT/$SIKI_TASK"
+
+reached() { siki task get . milestones | jq -e --arg m "$1" 'index($m)' >/dev/null; }
+output() { siki task get . "outputs.$1" --default ''; }
+
+# base prints the branch to build on: that of an unmerged dependency in this repository, if any (§4.3).
+# Call it again before each use, after a fetch: the dependency may merge while this task waits.
+base() {
+	ref=
+	deps=$(siki task get . | jq -r '.deps[] | select(.milestone) | .task_id')
+	for dep in $deps; do
+		[ "$(siki task get "$dep" vars.repo)" = "$(siki task get . vars.repo)" ] || continue
+		[ "$(siki task get "$dep" state)" = "done" ] && continue
+		r=$(siki task get "$dep" outputs.ref)
+		# GitHub deletes the branch on merge, possibly before the dependency's pipeline notices.
+		git show-ref --verify --quiet "refs/remotes/origin/$r" || continue
+		if [ -n "$ref" ]; then
+			echo "$SIKI_TASK: two unmerged dependencies in $repo; cannot pick a base" >&2
+			return 1
+		fi
+		ref=$r
+	done
+	if [ -z "$ref" ]; then
+		ref=$(git symbolic-ref --short refs/remotes/origin/HEAD)
+		ref=${ref#origin/}
+	fi
+	echo "$ref"
+}
+
+finish() {
+	cd "$repo"
+	siki-tmux kill
+	siki-worktree remove
+	exit 0
+}
+
+cd "$repo"
+# A relaunch after the merge only cleans up.
+if [ "$(siki-gh state "$branch")" = MERGED ]; then finish; fi
+
+# Acquire before Claude starts, so that agents bounds implementers. Once ready, the task holds
+# open-prs instead, and acquiring agents after it would break the declaration order (§4.4).
+reached ready || siki resource acquire agents
+
+siki-worktree fetch
+b=$(base) # an assignment, so that a failure stops the pipeline (set -e ignores it inside arguments)
+wt=$(siki-worktree ensure "$b")
+cd "$wt"
+findings=$(git rev-parse --path-format=absolute --git-path siki-review.md)
+siki-claude start "$(cat "$here/prompts/implement.md")
+
+Issue: #$issue"
+
+if ! reached ready; then
+	round=1
+	while :; do
+		# Sent here rather than after the review, so that a relaunch resends a message lost with the pipeline.
+		if [ -z "$(output submitted)" ] && [ -f "$findings" ]; then
+			siki-tmux send "A reviewer left findings in $findings. Address them, then report as before."
+		fi
+		siki-claude wait
+		head=$(git rev-parse HEAD)
+		[ "$(output reviewed)" = "$head" ] && break
+
+		siki-worktree fetch
+		b=$(base)
+		git diff "origin/$b...HEAD" >"$findings.diff"
+		verdict=0
+		siki-claude review "$(cat "$here/prompts/review.md")" <"$findings.diff" >"$findings.new" || verdict=$?
+		[ "$verdict" -le 1 ] || exit 1 # the reviewer itself failed
+		mv "$findings.new" "$findings"
+
+		# reviewed marks a commit whose review is over: it passed, or 3 rounds were spent on it.
+		# After the last round the human reads the findings with the rest of the draft.
+		if [ "$verdict" -eq 0 ] || [ "$round" -ge 3 ]; then
+			siki task set reviewed="$head"
+			break
+		fi
+		round=$((round + 1))
+		siki task set submitted= # wait for a new report, even if the agent changes nothing
+	done
+	siki resource release agents
+
+	# Bound open PRs before one appears: a draft PR is the human's cue to review.
+	siki resource acquire open-prs
+	git push --quiet -u origin "$branch"
+fi
+
+siki-worktree fetch
+b=$(base)
+pr=$(siki-gh ensure-draft "$branch" "$b" "$issue")
+siki task set ref="$branch" # before the milestone, which dependents read it after
+siki task milestone ready   # does nothing on a relaunch after ready
+
+siki-gh wait "$pr" ready      # the human reviews, instructs Claude in its window, and clicks Ready for review
+siki-gh wait "$pr" retargeted # a stacked PR waits until its dependency merges and GitHub retargets it
+siki-gh auto-merge "$pr"
+siki-gh wait "$pr" merged
+finish

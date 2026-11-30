@@ -1,0 +1,52 @@
+#!/bin/sh
+# siki-worktree: one git worktree per task, reused across relaunches and retries.
+#
+#   siki-worktree ensure <base>   create the task's worktree from origin/<base> unless it exists; print its path
+#   siki-worktree fetch           fetch and prune origin; a failure only warns
+#   siki-worktree remove          remove the worktree and its local branch, if present
+#
+# Run from the main clone or a worktree of it. The worktree is named by project and task, never by attempt (§6.1).
+set -eu
+
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/siki-contrib/worktrees/$SIKI_PROJECT/$SIKI_TASK"
+branch="siki/$SIKI_PROJECT/$SIKI_TASK"
+
+# Tasks fetch the same clone at once and can collide on ref locks; one retry, then go on with what we have.
+fetch() {
+	git fetch --quiet --prune origin ||
+		{ sleep 5 && git fetch --quiet --prune origin; } ||
+		echo "siki-worktree: fetch failed; continuing with the last fetched state" >&2
+}
+
+case "${1:-}" in
+ensure)
+	base=$2
+	git worktree prune # forget worktrees whose directory is gone
+	if [ ! -d "$dir" ]; then
+		fetch
+		mkdir -p "$(dirname "$dir")"
+		if git show-ref --verify --quiet "refs/heads/$branch"; then
+			git worktree add --quiet "$dir" "$branch"
+		elif git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+			git worktree add --quiet -b "$branch" "$dir" "origin/$branch"
+		else
+			git worktree add --quiet --no-track -b "$branch" "$dir" "origin/$base"
+		fi
+	fi
+	echo "$dir"
+	;;
+fetch)
+	fetch
+	;;
+remove)
+	if [ -d "$dir" ]; then
+		git worktree remove --force "$dir"
+	fi
+	git worktree prune
+	git branch -D "$branch" >/dev/null 2>&1 || true
+	;;
+*)
+	echo "usage: siki-worktree ensure <base> | fetch | remove" >&2
+	exit 2
+	;;
+esac

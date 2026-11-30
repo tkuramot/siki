@@ -1,0 +1,55 @@
+#!/bin/sh
+# siki-tmux: one tmux window per task, in a session per project (siki-<project>).
+#
+#   siki-tmux ensure <command>...   start <command> in the task's window, in the current directory,
+#                                   unless the window already runs this attempt
+#   siki-tmux send <text>           type <text> into the window and press Enter
+#   siki-tmux exists                exit 0 if the window exists
+#   siki-tmux kill                  close the window, if present
+#
+# The window gets the siki variables of the current attempt, so the command can write to its task.
+# A window of an earlier attempt holds a stale token, so ensure replaces it (§6.1).
+set -eu
+
+session="siki-$SIKI_PROJECT"
+window="=$session:=$SIKI_TASK" # = asks for an exact match: issue-1 must not match issue-12
+
+# Every call strips the variables: the call that starts the server copies its environment
+# into every later window of every task (§6.1).
+t() { env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux "$@"; }
+
+exists() { t list-windows -t "=$session" -F '#{window_name}' 2>/dev/null | grep -Fqx "$SIKI_TASK"; }
+
+case "${1:-}" in
+ensure)
+	shift
+	attempt=$(siki task get . attempt)
+	if exists; then
+		[ "$(t show-options -wqv -t "$window" @siki_attempt)" = "$attempt" ] && exit 0
+		t kill-window -t "$window"
+	fi
+	# Two pipelines may create the session at once; the loser finds it created.
+	t new-session -d -s "$session" 2>/dev/null || t has-session -t "=$session"
+	# A window gets the server's environment, not ours: pass what siki needs to find the project.
+	t new-window -d -t "=$session:" -n "$SIKI_TASK" -c "$PWD" \
+		-e "SIKI_PROJECT=$SIKI_PROJECT" -e "SIKI_TASK=$SIKI_TASK" -e "SIKI_ATTEMPT_TOKEN=$SIKI_ATTEMPT_TOKEN" \
+		-e "PATH=$PATH" -e "XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}" \
+		-- "$@"
+	t set-option -w -t "$window" @siki_attempt "$attempt"
+	;;
+send)
+	t send-keys -t "$window" -l "$2"
+	sleep 1 # an Enter right after the text can arrive as part of a paste and not submit it
+	t send-keys -t "$window" Enter
+	;;
+exists)
+	exists
+	;;
+kill)
+	if exists; then t kill-window -t "$window"; fi
+	;;
+*)
+	echo "usage: siki-tmux ensure <command>... | send <text> | exists | kill" >&2
+	exit 2
+	;;
+esac

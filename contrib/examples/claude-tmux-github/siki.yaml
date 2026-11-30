@@ -1,0 +1,6 @@
+name: myapp
+pipeline: [./pipeline]
+milestones: [ready]
+resources:
+  - {name: agents, capacity: 3}
+  - {name: open-prs, capacity: 5}

@@ -1,0 +1,45 @@
+#!/bin/sh
+# siki-claude: Claude Code as the implementer (interactive, in tmux) and as an independent reviewer.
+#
+#   siki-claude start <prompt>    run an interactive claude in the task's window (siki-tmux ensure)
+#   siki-claude wait              block until outputs.submitted equals HEAD and the tree is clean;
+#                                 exit 1 if the window is gone
+#   siki-claude review <prompt>   review the diff on stdin and print the findings;
+#                                 exit 0 on PASS, 1 on CHANGES, 2 if the reviewer failed
+#
+# Run from the worktree. The implementer reports with `siki task set submitted=<sha>`; it may not
+# mark the PR ready or merge it, since those are the human's and the pipeline's.
+set -eu
+
+case "${1:-}" in
+start)
+	# The git directory holds the review findings, outside the worktree so that they are never committed.
+	exec siki-tmux ensure claude "$2" \
+		--add-dir "$(git rev-parse --path-format=absolute --git-dir)" \
+		--allowedTools 'Bash(siki task set *)' 'Bash(gh issue view *)' \
+		--disallowedTools 'Bash(gh pr ready *)' 'Bash(gh pr merge *)'
+	;;
+wait)
+	until [ "$(siki task get . outputs.submitted --default '')" = "$(git rev-parse HEAD)" ] &&
+		[ -z "$(git status --porcelain)" ]; do
+		siki-tmux exists || { echo "siki-claude: the window of $SIKI_TASK is gone" >&2; exit 1; }
+		sleep "${POLL_SECONDS:-10}"
+	done
+	;;
+review)
+	# Without the variables the reviewer cannot write to the task.
+	out=$(env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN claude -p "$2") ||
+		{ echo "siki-claude: the reviewer failed" >&2; exit 2; }
+	printf '%s\n' "$out"
+	verdict=$(printf '%s\n' "$out" | tr -d '`*' | awk '{ gsub(/^[ \t]+|[ \t]+$/, "") } NF { last = $0 } END { print last }')
+	case $verdict in
+	"VERDICT: PASS") exit 0 ;;
+	"VERDICT: CHANGES") exit 1 ;;
+	*) echo "siki-claude: the review ends without a verdict" >&2; exit 2 ;;
+	esac
+	;;
+*)
+	echo "usage: siki-claude start <prompt> | wait | review <prompt>" >&2
+	exit 2
+	;;
+esac

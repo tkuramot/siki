@@ -1,0 +1,68 @@
+#!/bin/sh
+# siki-gh: the task's pull request on GitHub, found by its branch.
+#
+#   siki-gh state <branch>                 print OPEN, MERGED, or CLOSED for the newest PR of <branch>, or nothing
+#   siki-gh ensure-draft <branch> <base> <issue>
+#                                          print the number of the open or merged PR of <branch>,
+#                                          opening a draft if there is none (a closed one is left behind)
+#   siki-gh wait <pr> ready|retargeted|merged
+#                                          block until the PR is out of draft, targets the default branch,
+#                                          or is merged; exit 1 if it is closed unmerged
+#   siki-gh auto-merge <pr>                enable auto-merge with a merge commit, unless enabled or merged
+#
+# Run from a clone of the repository, or a worktree of it.
+set -eu
+
+# Reads are retried, so that a relaunch while the network is down does not fail every task.
+# Writes are not: a lost response to `gh pr create` would open a second PR.
+read_gh() { gh "$@" || { sleep 10 && gh "$@"; } || { sleep 30 && gh "$@"; }; }
+
+default=$(git symbolic-ref --short refs/remotes/origin/HEAD)
+default=${default#origin/}
+
+case "${1:-}" in
+state)
+	read_gh pr list --head "$2" --state all --limit 1 --json state --jq '.[].state'
+	;;
+ensure-draft)
+	branch=$2 base=$3 issue=$4
+	# Look on GitHub first, not only in outputs: a crash between create and set would open a second PR.
+	pr=$(read_gh pr list --head "$branch" --state all --json number,state \
+		--jq '[.[] | select(.state != "CLOSED")][0].number // empty')
+	if [ -z "$pr" ]; then
+		title=$(read_gh issue view "$issue" --json title --jq .title)
+		url=$(gh pr create --draft --head "$branch" --base "$base" --title "$title" --body "Closes #$issue")
+		pr=${url##*/}
+	fi
+	echo "$pr"
+	;;
+wait)
+	pr=$2 cond=$3
+	while :; do
+		# A failure is logged and polled again; expired auth shows up in the pipeline's log.
+		if s=$(gh pr view "$pr" --json state,isDraft,baseRefName \
+			--jq '"\(.state) \(.isDraft) \(.baseRefName)"'); then
+			read -r state draft base <<EOF
+$s
+EOF
+			[ "$state" = CLOSED ] && { echo "PR #$pr was closed without merging" >&2; exit 1; }
+			case $cond in
+			ready) [ "$draft" = false ] && exit 0 ;;
+			retargeted) [ "$base" = "$default" ] && exit 0 ;;
+			merged) [ "$state" = MERGED ] && exit 0 ;;
+			esac
+		fi
+		sleep "${POLL_SECONDS:-60}"
+	done
+	;;
+auto-merge)
+	s=$(read_gh pr view "$2" --json state,autoMergeRequest --jq '"\(.state) \(.autoMergeRequest != null)"')
+	case $s in MERGED* | *true) exit 0 ;; esac
+	# GitHub refuses auto-merge on a PR that is already mergeable; merge it directly then.
+	gh pr merge "$2" --auto --merge || gh pr merge "$2" --merge
+	;;
+*)
+	echo "usage: siki-gh state|ensure-draft|wait|auto-merge ..." >&2
+	exit 2
+	;;
+esac

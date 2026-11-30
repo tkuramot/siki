@@ -1,0 +1,10 @@
+tasks:
+  - id: issue-12
+    vars: {repo: ../myapp, issue: "12"}
+  - id: issue-13
+    deps:
+      - {task_id: issue-12, milestone: ready}   # stacked on #12's draft PR
+    vars: {repo: ../myapp, issue: "13"}
+  - id: issue-14
+    deps: [issue-12]                            # waits until #12 is merged
+    vars: {repo: ../myapp, issue: "14"}
