@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Status
 
-siki is a Go CLI scheduler, specified in `docs/design.md` and not yet implemented. The design is the source of truth: read the relevant sections before writing code, cite them (`§4.4`, `D20`) when a reason lives there, and update the design in the same change if the code must diverge. A change must keep the guarantees in §9 or say which one it gives up.
+siki is a Go CLI scheduler, specified in `docs/design.md` and implemented in `cmd/siki` and `internal/`. The design is the source of truth: read the relevant sections before writing code, cite them (`§4.4`, `D20`) when a reason lives there, and update the design in the same change if the code must diverge. A change must keep the guarantees in §9 or say which one it gives up.
 
 ## Commands
 
