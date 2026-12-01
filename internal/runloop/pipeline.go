@@ -75,15 +75,15 @@ func (pl *pipeline) wait() exit {
 	err := pl.cmd.Wait()
 	ex := exit{taskID: pl.taskID, attempt: pl.attempt}
 	var exitErr *exec.ExitError
-	switch {
-	case err != nil && !errors.As(err, &exitErr):
+	if err != nil && !errors.As(err, &exitErr) {
 		ex.errText = err.Error()
-	case pl.cmd.ProcessState.ExitCode() < 0:
+		return ex
+	}
+	if code := pl.cmd.ProcessState.ExitCode(); code >= 0 {
+		ex.exitCode = &code
+	} else {
 		// A signal ended the process; the state names it, e.g. "signal: killed".
 		ex.errText = pl.cmd.ProcessState.String()
-	default:
-		code := pl.cmd.ProcessState.ExitCode()
-		ex.exitCode = &code
 	}
 	return ex
 }
