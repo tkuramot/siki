@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 
@@ -16,7 +14,7 @@ import (
 )
 
 // candidate is one suggestion for a positional argument, with an optional
-// description the shell shows beside it.
+// description zsh shows beside it.
 type candidate struct {
 	value, desc string
 }
@@ -51,7 +49,7 @@ func (a *app) printCandidates(given []string, candidates func(*cli.Command) ([]c
 		if slices.Contains(given, c.value) {
 			continue
 		}
-		// The shell scripts split each line at its first ":" into value and description.
+		// The zsh script splits each line at its first ":" into value and description.
 		if c.desc != "" {
 			fmt.Fprintf(a.stdout, "%s:%s\n", c.value, strings.Join(strings.Fields(c.desc), " "))
 		} else {
@@ -170,54 +168,25 @@ func eventTypeCandidates(*cli.Command) ([]candidate, error) {
 }
 
 // configureCompletion adjusts the completion command that cli adds: shown in
-// help, since it is how users install completion; without PowerShell, since
-// siki is Unix only (§1.2); and failing like the other commands on a missing
-// shell or an extra argument.
+// help, since it is how users install completion; for zsh only, the one shell
+// siki supports; and failing like the other commands on a missing shell or an
+// extra argument.
 func configureCompletion(cmd *cli.Command) {
 	cmd.Hidden = false
-	cmd.Usage = "print the shell completion script for bash, zsh, or fish"
-	cmd.Description = completionDescription
+	cmd.Usage = "print the shell completion script for zsh"
+	cmd.Description = "Add this line to ~/.zshrc, after compinit:\n\n  source <(siki completion zsh)"
 	cmd.Action = noVerb
-	cmd.Commands = slices.DeleteFunc(cmd.Commands, func(c *cli.Command) bool { return c.Name == "pwsh" })
+	cmd.Commands = slices.DeleteFunc(cmd.Commands, func(c *cli.Command) bool { return c.Name != "zsh" })
 	for _, sh := range cmd.Commands {
-		sh.Usage = "print the " + sh.Name + " completion script"
+		sh.Usage = "print the zsh completion script"
 		sh.ArgsUsage = " "
-		sh.Action = fixScript(sh.Name, sh.Action)
+		print := sh.Action
+		sh.Action = func(ctx context.Context, cmd *cli.Command) error {
+			if _, err := positional(cmd, 0, 0); err != nil {
+				return err
+			}
+			return print(ctx, cmd)
+		}
 	}
 	setUsageError(cmd)
-}
-
-const completionDescription = `Print the shell completion script for bash, zsh, or fish:
-
-  source <(siki completion bash)                              # ~/.bashrc; needs bash-completion
-  source <(siki completion zsh)                               # ~/.zshrc, after compinit
-  siki completion fish > ~/.config/fish/completions/siki.fish`
-
-// fishNameFilter is the line of cli's fish script that drops every suggestion
-// starting with the program's name, such as a project or task named siki-x.
-const fishNameFilter = `if not string match -q -- "siki*" $line`
-
-// fixScript wraps the action that prints cli's script for shell: it rejects
-// arguments and, for fish, keeps suggestions that start with "siki".
-func fixScript(shell string, print cli.ActionFunc) cli.ActionFunc {
-	return func(ctx context.Context, cmd *cli.Command) error {
-		if _, err := positional(cmd, 0, 0); err != nil {
-			return err
-		}
-		root := cmd.Root()
-		out := root.Writer
-		var script bytes.Buffer
-		root.Writer = &script
-		err := print(ctx, cmd)
-		root.Writer = out
-		if err != nil {
-			return err
-		}
-		s := script.String()
-		if shell == "fish" {
-			s = strings.Replace(s, fishNameFilter, "if true", 1)
-		}
-		_, err = io.WriteString(out, s)
-		return err
-	}
 }

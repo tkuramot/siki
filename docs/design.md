@@ -478,7 +478,7 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 | `siki resource acquire\|release <name>...` | pipeline | Acquire (all at once, blocking) or release resources for its own task (§4.4) |
 | `siki resource list [--json]` | human, scripts | Each resource's capacity, holders, and waiters in grant order (§6.3) |
 | `siki event list [--after-seq <seq>] [--type <type>]... [--match <regexp>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
-| `siki completion bash\|zsh\|fish` | human | Print the shell completion script. It completes commands and flags, task IDs for `task show` and `task retry` (failed tasks only), declared resources for `resource acquire` / `release`, initialized projects for `--project`, and event types for `--type` (D16) |
+| `siki completion zsh` | human | Print the zsh completion script, the one shell supported. It completes commands and flags, task IDs for `task show` and `task retry` (failed tasks in the plan only), declared resources for `resource acquire` / `release`, initialized projects for `--project`, and event types for `--type` (D16) |
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
@@ -645,7 +645,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 ### D16. CLI grouped by noun, with nothing at the top level
 - **Context:** A flat command set mixed targets: `siki pause [task]` and `siki status [task]` switched between the project and one task on an optional argument.
 - **Decision:** Every command goes under the noun it acts on, with verbs as subcommands. No command changes its target on an optional argument.
-- **The one exception is `siki completion <shell>`:** like `--help`, it acts on no target and only describes the CLI itself, so no noun fits it.
+- **The one exception is `siki completion zsh`:** like `--help`, it acts on no target and only describes the CLI itself, so no noun fits it.
 - **Rejected:** Keeping the everyday commands (`init`, `apply`, `run`, `show`) at the top level. It saved typing but split project commands between two places.
 
 ### D17. A thin core, with glue written by agents

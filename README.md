@@ -93,15 +93,11 @@ go install github.com/tkuramot/siki/cmd/siki@latest
 siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 ```
 
-Shell completion covers commands, flags, task IDs, resource names, project names, and event types:
+zsh completion covers commands, flags, task IDs, resource names, project names, and event types. Add this line to `~/.zshrc`, after `compinit`:
 
 ```sh
-source <(siki completion bash)                              # ~/.bashrc; needs the bash-completion package
-source <(siki completion zsh)                               # ~/.zshrc, after compinit
-siki completion fish > ~/.config/fish/completions/siki.fish
+source <(siki completion zsh)
 ```
-
-Flag values complete only in the `--project <name>` form, not `--project=<name>`.
 
 To try the examples in `contrib/`, install from a clone instead, as the quick start does, so that the binary matches them.
 
