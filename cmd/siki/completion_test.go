@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -70,6 +71,21 @@ func suggestions(out string) []string {
 
 // TestCompletionOutsideProject checks that a failed lookup suggests nothing
 // instead of printing an error into the command line.
+// TestCompletionRetryOmitsHistory checks that retry suggests only the failed
+// tasks it accepts: a failed task removed from the plan is history (§4.6).
+func TestCompletionRetryOmitsHistory(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml")
+	appendEvents(t, dir, coretest.Started("a", 1), coretest.Failed("a"), coretest.Started("b", 1), coretest.Failed("b"))
+	writeFile(t, filepath.Join(dir, "rest.yaml"), "tasks:\n  - id: b\n", 0o644)
+	siki(t, dir, "project", "apply", "--allow-remove", "rest.yaml")
+
+	out := siki(t, dir, "task", "retry", "--generate-shell-completion")
+	if got := suggestions(out); !slices.Equal(got, []string{"b"}) {
+		t.Errorf("suggestions = %q, want [b]", got)
+	}
+}
+
 func TestCompletionOutsideProject(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("SIKI_PROJECT", "")

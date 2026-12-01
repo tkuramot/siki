@@ -136,7 +136,7 @@ func (a *app) command() *cli.Command {
 						Usage:         "return failed tasks to pending",
 						ArgsUsage:     "<task>...",
 						Action:        a.taskRetry,
-						ShellComplete: a.completeArgs(-1, a.taskCandidates(func(t *core.Task) bool { return t.State == core.Failed })),
+						ShellComplete: a.completeArgs(-1, a.taskCandidates(retryable)),
 					},
 				},
 			},

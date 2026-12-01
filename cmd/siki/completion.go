@@ -79,6 +79,10 @@ func (a *app) taskCandidates(keep func(*core.Task) bool) func(*cli.Command) ([]c
 	}
 }
 
+// retryable reports whether task retry accepts the task: failed and in the
+// plan, since a history task must be added back first (§4.2).
+func retryable(t *core.Task) bool { return t.State == core.Failed && t.InPlan }
+
 // resourceCandidates suggests the resources declared in siki.yaml.
 func (a *app) resourceCandidates(cmd *cli.Command) ([]candidate, error) {
 	p, _, err := a.open(cmd)
