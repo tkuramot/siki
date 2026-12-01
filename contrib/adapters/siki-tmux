@@ -30,12 +30,14 @@ ensure)
 		t kill-window -t "$window"
 	fi
 	# Two pipelines may create the session at once; the loser finds it created.
-	t new-session -d -s "$session" 2>/dev/null || t has-session -t "=$session"
+	# A session starts with a shell window; the creator closes it once the task's window keeps the session alive.
+	first=$(t new-session -d -s "$session" -P -F '#{window_id}' 2>/dev/null) || t has-session -t "=$session"
 	# A window gets the server's environment, not ours: pass what siki needs to find the project.
 	t new-window -d -t "=$session:" -n "$SIKI_TASK" -c "$PWD" \
 		-e "SIKI_PROJECT=$SIKI_PROJECT" -e "SIKI_TASK=$SIKI_TASK" -e "SIKI_ATTEMPT_TOKEN=$SIKI_ATTEMPT_TOKEN" \
 		-e "PATH=$PATH" -e "XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}" \
 		-- "$@"
+	[ -z "$first" ] || t kill-window -t "$first"
 	t set-option -w -t "$window" @siki_attempt "$attempt"
 	;;
 send)
