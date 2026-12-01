@@ -13,7 +13,7 @@
 set -eu
 
 session="siki-$SIKI_PROJECT"
-window="=$session:=$SIKI_TASK" # = asks for an exact match: issue-1 must not match issue-12
+window="=$session:=$SIKI_TASK" # = asks for an exact match: myapp-1 must not match myapp-12
 
 # Every call strips the variables: the call that starts the server copies its environment
 # into every later window of every task (§6.1).

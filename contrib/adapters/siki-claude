@@ -2,13 +2,16 @@
 # siki-claude: Claude Code as the implementer (interactive, in tmux) and as an independent reviewer.
 #
 #   siki-claude start <prompt>    run an interactive claude in the task's window (siki-tmux ensure)
-#   siki-claude wait              block until outputs.submitted equals HEAD and the tree is clean;
-#                                 exit 1 if the window is gone
+#   siki-claude idle              exit 0 if outputs.submitted equals HEAD and the tree is clean: Claude
+#                                 waits for its next instruction; 1 if it is working, 2 if its window is gone,
+#                                 3 if siki fails
+#   siki-claude wait              block until idle; exit 1 if the window is gone
 #   siki-claude review <prompt>   review the diff on stdin and print the findings;
 #                                 exit 0 on PASS, 1 on CHANGES, 2 if the reviewer failed
 #
-# Run from the worktree. The implementer reports with `siki task set submitted=<sha>`; it may not
-# mark the PR ready or merge it, since those are the human's and the pipeline's.
+# Run from the worktree. The implementer reports with `siki task set submitted=<sha>` and replies on the
+# PR with `siki-gh reply`. It may not mark the PR ready, merge it, or comment on it otherwise: the first
+# two are the human's and the pipeline's, and a comment not marked as Claude's would be relayed back to it.
 set -eu
 
 case "${1:-}" in
@@ -16,16 +19,22 @@ start)
 	# The git directory holds the review findings, outside the worktree so that they are never committed.
 	exec siki-tmux ensure claude "$2" \
 		--add-dir "$(git rev-parse --path-format=absolute --git-dir)" \
-		--allowedTools 'Bash(siki task set *)' 'Bash(gh issue view *)' \
-		--disallowedTools 'Bash(gh pr ready *)' 'Bash(gh pr merge *)'
+		--allowedTools 'Bash(siki task set *)' 'Bash(gh issue view *)' 'Bash(gh pr view *)' 'Bash(siki-gh reply *)' \
+		--disallowedTools 'Bash(gh pr ready *)' 'Bash(gh pr merge *)' 'Bash(gh pr comment *)' 'Bash(gh pr review *)'
+	;;
+idle)
+	# A failing siki must not read as working, which would wait forever.
+	submitted=$(siki task show . --json | jq -er '.outputs.submitted // ""') || exit 3
+	[ "$submitted" = "$(git rev-parse HEAD)" ] && [ -z "$(git status --porcelain)" ] && exit 0
+	siki-tmux exists || { echo "siki-claude: the window of $SIKI_TASK is gone" >&2; exit 2; }
+	exit 1
 	;;
 wait)
 	while :; do
-		# An assignment fails the wait if siki fails, which a test inside until would hide.
-		submitted=$(siki task show . --json | jq -er '.outputs.submitted // ""')
-		[ "$submitted" = "$(git rev-parse HEAD)" ] &&
-			[ -z "$(git status --porcelain)" ] && break
-		siki-tmux exists || { echo "siki-claude: the window of $SIKI_TASK is gone" >&2; exit 1; }
+		s=0
+		"$0" idle || s=$?
+		[ "$s" -eq 0 ] && break
+		[ "$s" -eq 1 ] || exit 1
 		sleep "${POLL_SECONDS:-10}"
 	done
 	;;
@@ -42,7 +51,7 @@ review)
 	esac
 	;;
 *)
-	echo "usage: siki-claude start <prompt> | wait | review <prompt>" >&2
+	echo "usage: siki-claude start <prompt> | idle | wait | review <prompt>" >&2
 	exit 2
 	;;
 esac

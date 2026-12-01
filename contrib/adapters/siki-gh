@@ -5,18 +5,27 @@
 #   siki-gh ensure-draft <branch> <base> <issue>
 #                                          print the number of the open or merged PR of <branch>,
 #                                          opening a draft if there is none (a closed one is left behind)
-#   siki-gh wait <pr> ready|retargeted|merged
-#                                          block until the PR is out of draft, targets the default branch,
-#                                          or is merged; exit 1 if it is closed unmerged
-#   siki-gh auto-merge <pr>                enable auto-merge with a merge commit, unless enabled or merged
+#   siki-gh status <pr>                    print "<state> <draft> <retargeted> <approved> <head>": state as above;
+#                                          draft, retargeted (the base is the default branch), and approved
+#                                          (a teammate approved the head commit, and nobody requests changes)
+#                                          as true or false; head is the head commit
+#   siki-gh reviews <pr> <after> <file>    write to <file> your submitted reviews of the PR with an ID above
+#                                          <after> (empty for all), leaving out replies posted with siki-gh reply;
+#                                          print the newest ID seen, or nothing if there is none. IDs from
+#                                          that of a review you are still writing on are left for a later call
+#   siki-gh reply <pr> <comment>|- <text>  reply to a review comment, or comment on the PR for -, marked as
+#                                          Claude's so that reviews leaves it out
+#   siki-gh merge <pr> <sha>               merge the PR with a merge commit if its head is still <sha>
 #
-# Run from a clone of the repository, or a worktree of it.
+# Run from a clone of the repository, or a worktree of it. "You" is the user gh is logged in as, who also
+# authors the PR, so your reviews are comments: GitHub lets nobody approve their own PR.
 set -eu
 
 # Reads are retried, so that a relaunch while the network is down does not fail every task.
 # Writes are not: a lost response to `gh pr create` would open a second PR.
 read_gh() { gh "$@" || { sleep 10 && gh "$@"; } || { sleep 30 && gh "$@"; }; }
 
+marker="[from Claude]"
 default=$(git symbolic-ref --short refs/remotes/origin/HEAD)
 default=${default#origin/}
 
@@ -36,33 +45,59 @@ ensure-draft)
 	fi
 	echo "$pr"
 	;;
-wait)
-	pr=$2 cond=$3
-	while :; do
-		# A failure is logged and polled again; expired auth shows up in the pipeline's log.
-		if s=$(gh pr view "$pr" --json state,isDraft,baseRefName \
-			--jq '"\(.state) \(.isDraft) \(.baseRefName)"'); then
-			read -r state draft base <<EOF
-$s
-EOF
-			[ "$state" = CLOSED ] && { echo "PR #$pr was closed without merging" >&2; exit 1; }
-			case $cond in
-			ready) [ "$draft" = false ] && exit 0 ;;
-			retargeted) [ "$base" = "$default" ] && exit 0 ;;
-			merged) [ "$state" = MERGED ] && exit 0 ;;
-			esac
-		fi
-		sleep "${POLL_SECONDS:-60}"
-	done
+status)
+	# A reviewer's verdict is their last review that approves, requests changes, or was dismissed;
+	# a later plain comment does not take an approval back.
+	# An assignment, so that a failing gh fails the command instead of feeding jq nothing.
+	s=$(read_gh pr view "$2" --json state,isDraft,baseRefName,headRefOid,reviews)
+	printf '%s\n' "$s" | jq -er --arg default "$default" '
+		. as $pr
+		| [.reviews[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+		| group_by(.author.login) | map(last)
+		| (any(.state == "APPROVED" and .commit.oid == $pr.headRefOid) and all(.state != "CHANGES_REQUESTED")) as $approved
+		| "\($pr.state) \($pr.isDraft) \($pr.baseRefName == $default) \($approved) \($pr.headRefOid)"'
 	;;
-auto-merge)
-	s=$(read_gh pr view "$2" --json state,autoMergeRequest --jq '"\(.state) \(.autoMergeRequest != null)"')
-	case $s in MERGED* | *true) exit 0 ;; esac
-	# GitHub refuses auto-merge on a PR that is already mergeable; merge it directly then.
-	gh pr merge "$2" --auto --merge || gh pr merge "$2" --merge
+reviews)
+	pr=$2 after=${3:-0} file=$4
+	me=$(read_gh api user --jq .login)
+	mine=$(read_gh api --paginate --slurp "repos/{owner}/{repo}/pulls/$pr/reviews")
+	# A pending review keeps the ID it got when you started it, so stop below it: moving past it now
+	# would skip it once you submit it.
+	ids=$(printf '%s\n' "$mine" | jq -r --arg me "$me" --argjson after "$after" '
+		[add // [] | .[] | select(.user.login == $me and .id > $after)] as $r
+		| ([$r[] | select(.state == "PENDING") | .id] | min) as $pending
+		| $r[] | select(.state != "PENDING" and ($pending == null or .id < $pending)) | .id')
+	: >"$file"
+	last=
+	for id in $ids; do
+		last=$id
+		r=$(read_gh api "repos/{owner}/{repo}/pulls/$pr/reviews/$id")
+		c=$(read_gh api --paginate --slurp "repos/{owner}/{repo}/pulls/$pr/reviews/$id/comments")
+		# Replying to a review comment creates a review too; one that holds only Claude's replies is left out.
+		jq -nr --argjson r "$r" --argjson pages "$c" --arg m "$marker" '
+			($pages | add // []) as $c
+			| [$r.body, $c[].body] | map(select(. != null and . != "")) as $texts
+			| if $texts == [] or ($texts | all(startswith($m))) then empty else
+				"## Review \($r.id)\n",
+				($r.body // "" | select(. != "") | . + "\n"),
+				($c[] | "### \(.path):\(.line // .original_line // "?") (comment \(.id))\n\n\(.body)\n")
+			end' >>"$file"
+	done
+	echo "$last"
+	;;
+reply)
+	pr=$2 comment=$3 text="$marker $4"
+	if [ "$comment" = - ]; then
+		gh pr comment "$pr" --body "$text"
+	else
+		gh api --silent -X POST "repos/{owner}/{repo}/pulls/$pr/comments/$comment/replies" -f body="$text"
+	fi
+	;;
+merge)
+	gh pr merge "$2" --merge --match-head-commit "$3"
 	;;
 *)
-	echo "usage: siki-gh state|ensure-draft|wait|auto-merge ..." >&2
+	echo "usage: siki-gh state|ensure-draft|status|reviews|reply|merge ..." >&2
 	exit 2
 	;;
 esac

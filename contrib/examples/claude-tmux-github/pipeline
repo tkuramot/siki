@@ -1,5 +1,5 @@
 #!/bin/sh
-# pipeline: one GitHub issue, from implementation to merge. See README.md.
+# pipeline: one GitHub issue, from implementation through three reviews to merge. See README.md.
 set -eu
 
 here=$(pwd)
@@ -20,6 +20,17 @@ holds() {
 # output prints an output of this task, or nothing if it is not set. Assign its result to a variable
 # so that a failing siki fails the pipeline; inside [ ] the shell ignores it.
 output() { siki task show . --json | jq -er --arg k "$1" '.outputs[$k] // ""'; }
+# turn records whose turn it is, for people reading siki task show. It writes only on a change,
+# since the poll loop calls it every round.
+turn() {
+	current=$(output waiting_on)
+	[ "$current" = "$1" ] || siki task set waiting_on="$1"
+}
+
+default_branch() {
+	d=$(git symbolic-ref --short refs/remotes/origin/HEAD)
+	echo "${d#origin/}"
+}
 
 # base prints the branch to build on: that of an unmerged dependency in this repository, if any (§4.3).
 # Call it again before each use, after a fetch: the dependency may merge while this task waits.
@@ -43,11 +54,19 @@ base() {
 		fi
 		ref=$r
 	done
-	if [ -z "$ref" ]; then
-		ref=$(git symbolic-ref --short refs/remotes/origin/HEAD)
-		ref=${ref#origin/}
-	fi
+	[ -n "$ref" ] || ref=$(default_branch)
 	echo "$ref"
+}
+
+# tell gives Claude an instruction and waits for a new report, even if Claude changes nothing.
+# Extra arguments are outputs to set with it, in the same event. The instruction is kept in a file
+# until Claude reports, so that a relaunch resends one lost with the pipeline.
+tell() {
+	msg=$1
+	shift
+	printf '%s\n' "$msg" >"$instruction"
+	siki task set submitted= waiting_on=claude "$@"
+	siki-tmux send "$msg"
 }
 
 finish() {
@@ -61,28 +80,33 @@ cd "$repo"
 # A relaunch after the merge only cleans up.
 if [ "$(siki-gh state "$branch")" = MERGED ]; then finish; fi
 
-# Acquire before Claude starts, so that agents bounds implementers. Once the task holds open-prs,
-# which it keeps across a relaunch, acquiring agents would break the declaration order (§4.4).
-holds open-prs || siki resource acquire agents
+# Acquire before Claude starts, so that in-flight bounds implementers. Once the task holds open-prs,
+# which it keeps across a relaunch, acquiring in-flight would break the declaration order (§4.4).
+holds open-prs || siki resource acquire in-flight
 
 siki-worktree fetch
 b=$(base) # an assignment, so that a failure stops the pipeline (set -e ignores it inside arguments)
 wt=$(siki-worktree ensure "$b")
 cd "$wt"
+# Kept in the git directory, outside the worktree, so that they are never committed.
 findings=$(git rev-parse --path-format=absolute --git-path siki-review.md)
+feedback=$(git rev-parse --path-format=absolute --git-path siki-feedback.md)
+instruction=$(git rev-parse --path-format=absolute --git-path siki-instruction)
 siki-claude start "$(cat "$here/prompts/implement.md")
 
 Issue: #$issue"
+submitted=$(output submitted)
+if [ -z "$submitted" ] && [ -f "$instruction" ]; then
+	siki-tmux send "$(cat "$instruction")"
+fi
 
-if ! reached ready; then
+# Gate 1: an independent Claude reviews each report, up to 3 rounds, before any human sees the work.
+if ! reached drafted; then
+	turn claude
 	round=1
 	while :; do
-		# Sent here rather than after the review, so that a relaunch resends a message lost with the pipeline.
-		submitted=$(output submitted)
-		if [ -z "$submitted" ] && [ -f "$findings" ]; then
-			siki-tmux send "A reviewer left findings in $findings. Address them, then report as before."
-		fi
 		siki-claude wait
+		rm -f "$instruction"
 		head=$(git rev-parse HEAD)
 		reviewed=$(output reviewed)
 		[ "$reviewed" = "$head" ] && break
@@ -102,9 +126,9 @@ if ! reached ready; then
 			break
 		fi
 		round=$((round + 1))
-		siki task set submitted= # wait for a new report, even if the agent changes nothing
+		tell "A reviewer left findings in $findings. Address them, commit, then report as before."
 	done
-	siki resource release agents
+	siki resource release in-flight
 
 	# Bound open PRs before one appears: a draft PR is the human's cue to review.
 	siki resource acquire open-prs
@@ -115,10 +139,72 @@ siki-worktree fetch
 b=$(base)
 pr=$(siki-gh ensure-draft "$branch" "$b" "$issue")
 siki task set ref="$branch" # before the milestone, which dependents read it after
-siki task milestone ready   # does nothing on a relaunch after ready
+siki task milestone drafted # does nothing on a relaunch after drafted
 
-siki-gh wait "$pr" ready      # the human reviews, instructs Claude in its window, and clicks Ready for review
-siki-gh wait "$pr" retargeted # a stacked PR waits until its dependency merges and GitHub retargets it
-siki-gh auto-merge "$pr"
-siki-gh wait "$pr" merged
-finish
+# Gates 2 and 3: poll the PR until it merges. While it is a draft you review it, and Ready for review
+# ends your review; then teammates review it, and their approval of the head commit merges it. Claude
+# gets your reviews and the dependency's new commits whenever it is idle, in either gate.
+while :; do
+	if ! s=$(siki-gh status "$pr"); then
+		sleep "${POLL_SECONDS:-60}"
+		continue # a network failure must not fail a task that waits for days; the log shows it
+	fi
+	read -r state draft retargeted approved pr_head <<EOF
+$s
+EOF
+	case $state in
+	OPEN) ;;
+	MERGED) finish ;;
+	CLOSED) echo "PR #$pr was closed without merging" >&2; exit 1 ;;
+	*)
+		echo "$SIKI_TASK: unexpected status of PR #$pr: $s" >&2
+		sleep "${POLL_SECONDS:-60}"
+		continue
+		;;
+	esac
+
+	idle=0
+	siki-claude idle || idle=$?
+	[ "$idle" -le 1 ] || exit 1
+	if [ "$idle" -eq 0 ]; then
+		rm -f "$instruction"
+		siki-worktree fetch
+		b=$(base)
+		sent=$(output sent_review)
+		head=$(git rev-parse HEAD)
+		# Empty if the PR merged since the status above; the next round finishes.
+		pushed=$(git rev-parse --verify --quiet "origin/$branch" || true)
+		if [ -n "$pushed" ] && ! git merge-base --is-ancestor "$pushed" HEAD; then
+			# Someone else pushed to the PR, say by committing a suggestion on GitHub.
+			tell "origin/$branch has commits this branch lacks. Merge it (git merge origin/$branch), resolve any conflicts, commit, then report as before."
+		elif [ -n "$pushed" ] && [ "$pushed" != "$head" ]; then
+			# Publish what Claude reported. The status above predates the push, so this round merges nothing.
+			git push --quiet origin "$branch" || echo "$SIKI_TASK: pushing failed; trying again" >&2
+		elif [ "$b" != "$(default_branch)" ] && ! git merge-base --is-ancestor "origin/$b" HEAD; then
+			# The dependency changed after this task started on it, say after its own review fixes.
+			# A merge, not a rebase: pushed commits and the comments on them stay as they are.
+			tell "The branch this one builds on, origin/$b, has new commits. Merge it (git merge origin/$b), resolve any conflicts, commit, then report as before."
+		elif ! last=$(siki-gh reviews "$pr" "$sent" "$feedback.new"); then
+			: # a network failure; poll again
+		elif [ -s "$feedback.new" ]; then
+			mv "$feedback.new" "$feedback"
+			tell "You have new review comments on PR #$pr in $feedback. Address them, commit, then report as before." sent_review="$last"
+		elif [ -n "$last" ]; then
+			siki task set sent_review="$last" # only Claude's own replies
+		elif [ "$draft" = true ]; then
+			turn you
+		else
+			reached self-reviewed || siki task milestone self-reviewed
+			if [ "$approved" = false ] || [ "$pr_head" != "$head" ]; then
+				turn team
+			elif [ "$retargeted" = false ]; then
+				turn dependency # a stacked PR merges only into the default branch, after its dependency
+			elif ! siki-gh merge "$pr" "$pr_head"; then
+				# GitHub merges only the approved commit. A refused merge, say for failing checks, is tried again.
+				echo "$SIKI_TASK: merging PR #$pr failed; trying again" >&2
+				turn blocked
+			fi
+		fi
+	fi
+	sleep "${POLL_SECONDS:-60}"
+done

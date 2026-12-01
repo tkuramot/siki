@@ -1,6 +1,6 @@
 name: myapp
 pipeline: [./pipeline]
-milestones: [ready]
+milestones: [drafted, self-reviewed]
 resources:
-  - {name: agents, capacity: 3}
+  - {name: in-flight, capacity: 3}
   - {name: open-prs, capacity: 5}

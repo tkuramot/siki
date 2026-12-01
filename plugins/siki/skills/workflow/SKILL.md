@@ -111,7 +111,7 @@ The authority is §6 of the design. This section is that contract as a checklist
 
 **Retrying from scratch** instead of resuming: the human bumps a var such as `vars.restart`. The pipeline records the value it ran with (`siki task set restart=…`), and when that differs from the var, it ignores the other outputs (§4.5).
 
-**Following a provisional dependency.** If the task started on a dependency's milestone, that dependency may publish a new `ref` after review fixes, and later merge. Rebasing onto it is this pipeline's job (§4.3), as in "How a stack lands" above.
+**Following a provisional dependency.** If the task started on a dependency's milestone, that dependency may get new commits after review fixes, and later merge. Bringing them into the task is this pipeline's job (§4.3). With merge commits, merge the dependency's branch whenever the agent is idle (`git merge-base --is-ancestor` tells whether it is needed), as claude-tmux-github does; this rewrites nothing already pushed or commented on. Otherwise see "How a stack lands" above.
 
 ## 4. Write the files
 
@@ -153,11 +153,11 @@ pr=$(siki-gh ensure-draft "$branch" "$b" "$issue")   # looks on the forge first,
 siki task set ref="$branch"
 siki task milestone ready                   # after the outputs dependents read
 
-siki-gh wait "$pr" merged                   # poll; may take days
+until [ "$(siki-gh state "$branch")" = MERGED ]; do sleep 60; done   # poll; may take days
 exit 0                                      # the only way the task becomes done
 ```
 
-The example's pipeline adds what this sketch leaves out: `base()`, the push, a relaunch after the milestone skipping straight to the wait, and review rounds.
+The example's pipeline adds what this sketch leaves out: `base()`, the push, a relaunch after the milestone skipping straight to the wait, review rounds, relaying the human's PR reviews to the agent, following the dependency, and merging on approval.
 
 **Writing a new adapter** for a tool contrib does not cover, such as `glab`, `codex`, or `zellij`: copy the adapter for the closest tool and keep its conventions. The rules of §3 apply to adapters as much as to the pipeline. In addition:
 

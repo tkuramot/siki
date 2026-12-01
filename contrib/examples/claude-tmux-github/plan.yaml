@@ -1,39 +1,40 @@
-# One task per GitHub issue. The pipeline reads two vars: repo, the clone's path relative to
-# siki.yaml, and issue, the issue number in that repository. title is shown by siki task show only.
-# Check with siki project apply --dry-run plan.yaml before applying.
+# One task per GitHub issue, named <repository>-<issue number>. The pipeline reads two vars: repo, the
+# clone's path relative to siki.yaml, and issue, the issue number in that repository. title is shown
+# by siki task show only. Check with siki project apply --dry-run plan.yaml before applying.
 tasks:
-  # No deps: both start at once, bounded by the agents resource.
-  - id: issue-12
+  # No deps: both start at once, bounded by the in-flight resource.
+  - id: myapp-12
     title: Add the users table
     vars: {repo: ../myapp, issue: "12"}
-  - id: issue-15
+  - id: myapp-15
     title: Fix the date format in the footer
     vars: {repo: ../myapp, issue: "15"}
 
-  # Stacked on #12's draft PR: branches from #12 and targets its branch until #12 merges.
-  - id: issue-13
+  # Stacked on #12 once its draft PR is open, before you review #12: the earliest start, at the risk
+  # of following more fixes. Branches from #12 and targets its branch until #12 merges.
+  - id: myapp-13
     title: Add the sign-up API
     deps:
-      - {task_id: issue-12, milestone: ready}
+      - {task_id: myapp-12, milestone: drafted}
     vars: {repo: ../myapp, issue: "13"}
 
-  # Waits until #13 is merged. A milestone dependency on #13 would also wait for done until #12
-  # merges: it would rest on #13, which rests on #12, and limits.speculation_depth defaults to 1 (§4.3).
-  - id: issue-14
+  # Waits until #13 is merged. A milestone dependency on #13 would count as waiting for #13's done
+  # until #12 merges, since #13 rests on #12 and limits.speculation_depth defaults to 1 (§4.3).
+  - id: myapp-14
     title: Add the sign-up page
-    deps: [issue-13]
+    deps: [myapp-13]
     vars: {repo: ../myapp, issue: "14"}
 
   # Fan-in waits for done: two unmerged dependencies in one repository leave no single base.
-  - id: issue-16
+  - id: myapp-16
     title: Show the user's local time in the footer
-    deps: [issue-12, issue-15]
+    deps: [myapp-12, myapp-15]
     vars: {repo: ../myapp, issue: "16"}
 
-  # Another repository: starts on #12's draft PR, but branches from its own default branch,
-  # since the pipeline bases only on dependencies in the same repository.
-  - id: docs-4
+  # Another repository, once you have reviewed #12: documents a table whose design you accepted.
+  # Branches from its own default branch, since the pipeline bases only on dependencies in the same repository.
+  - id: myapp-docs-4
     title: Document the users table
     deps:
-      - {task_id: issue-12, milestone: ready}
+      - {task_id: myapp-12, milestone: self-reviewed}
     vars: {repo: ../myapp-docs, issue: "4"}

@@ -726,7 +726,7 @@ v1 commits to these rules so that later versions can add features without breaki
 | M2 | `contrib/`: git worktree + tmux + claude adapters | One task is implemented in a worktree, and the human can attach and intervene |
 | M3 | `contrib/`: check, independent review session, gh | One task goes from implementation to PR to merge detection |
 | M4 | Planner and replanning in the pipeline | A plan is generated from tickets and revised before dependents of each merged task start |
-| M5 | Speculative start in `contrib/`: base selection and rebase | Depth-1 speculation follows its dependency through review fixes and merge |
+| M5 | Speculative start in `contrib/`: base selection, and following the dependency (a merge, or a rebase where squash merges are required) | Depth-1 speculation follows its dependency through review fixes and merge |
 
 ```
 cmd/siki/            # CLI entry point; the views that --json prints, the public contract (D14)
