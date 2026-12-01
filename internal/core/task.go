@@ -111,7 +111,7 @@ func (t *Task) SetOutputs(token string, outputs map[string]string) ([]event.Even
 			return nil, fmt.Errorf("output key %q must match [a-z0-9_-]+", k)
 		}
 	}
-	return t.event(event.OutputsSet, event.OutputsData{Outputs: outputs}), nil
+	return t.event(event.OutputsSet, event.OutputsSetData{Outputs: outputs}), nil
 }
 
 // ReachMilestone validates siki task milestone. Reaching a milestone again appends nothing.
@@ -125,7 +125,7 @@ func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]ev
 	if slices.Contains(t.Milestones, milestone) {
 		return nil, nil
 	}
-	return t.event(event.MilestoneReached, event.MilestoneData{Milestone: milestone}), nil
+	return t.event(event.MilestoneReached, event.MilestoneReachedData{Milestone: milestone}), nil
 }
 
 // Acquire validates siki resource acquire. Resources the task already holds
@@ -155,7 +155,7 @@ func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]
 			}
 		}
 	}
-	return t.event(event.ResourceRequested, event.ResourcesData{Resources: need}), nil
+	return t.event(event.ResourceRequested, event.ResourceRequestedData{Resources: need}), nil
 }
 
 // Release validates siki resource release. Releasing resources the task does
@@ -176,7 +176,7 @@ func (t *Task) Release(cfg *config.Config, token string, resources []string) ([]
 	if len(held) == 0 {
 		return nil, nil
 	}
-	return t.event(event.ResourceReleased, event.ResourcesData{Resources: held}), nil
+	return t.event(event.ResourceReleased, event.ResourceReleasedData{Resources: held}), nil
 }
 
 // Retry validates siki task retry for this task: it must be failed and in the plan (§4.2).
@@ -202,7 +202,7 @@ func (t *Task) DecideExit(attempt int, exitCode *int, errText string) []event.Ev
 	if exitCode != nil && *exitCode == 0 {
 		return t.event(event.TaskDone, nil)
 	}
-	return t.event(event.TaskFailed, event.FailedData{ExitCode: exitCode, Error: errText})
+	return t.event(event.TaskFailed, event.TaskFailedData{ExitCode: exitCode, Error: errText})
 }
 
 // ErrNotFound is returned for a task ID that is in neither the plan nor history.
@@ -219,8 +219,8 @@ func (t *Task) begin(attempt int, tokenHash string) {
 // pipeline; holdings belong to the task and stay (§4.4).
 func (t *Task) relaunch() { t.WaitingRequest = nil }
 
-func (t *Task) finish(state TaskState, d event.FailedData) {
-	t.State, t.ExitCode, t.Error = state, d.ExitCode, d.Error
+func (t *Task) finish(state TaskState) {
+	t.State = state
 	t.Holdings, t.WaitingRequest = nil, nil
 }
 

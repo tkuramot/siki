@@ -7,12 +7,12 @@ import (
 )
 
 func TestNewAndDecode(t *testing.T) {
-	e := New(TaskStarted, "a", StartedData{TokenHash: "h"})
-	var d StartedData
+	e := New(TaskStarted, "a", TaskStartedData{TokenHash: "h"})
+	var d TaskStartedData
 	if err := e.Decode(&d); err != nil {
 		t.Fatal(err)
 	}
-	if d != (StartedData{TokenHash: "h"}) {
+	if d != (TaskStartedData{TokenHash: "h"}) {
 		t.Errorf("decoded %+v", d)
 	}
 }
@@ -35,7 +35,7 @@ func TestEnvelope(t *testing.T) {
 
 func TestDecodeErrorNamesEvent(t *testing.T) {
 	e := Event{Seq: 7, Type: MilestoneReached, Data: json.RawMessage(`{"milestone":1}`)}
-	var d MilestoneData
+	var d MilestoneReachedData
 	if err := e.Decode(&d); err == nil || !strings.Contains(err.Error(), "event 7") {
 		t.Errorf("Decode = %v, want an error naming event 7", err)
 	}

@@ -23,7 +23,7 @@ func OnMilestone(id, milestone string) plan.Dep { return plan.Dep{TaskID: id, Mi
 
 // Applied is a plan.applied of the tasks.
 func Applied(tasks ...plan.Task) event.Event {
-	return event.New(event.PlanApplied, "", event.PlanData{Plan: plan.Plan{Tasks: tasks}})
+	return event.New(event.PlanApplied, "", event.PlanAppliedData{Plan: plan.Plan{Tasks: tasks}})
 }
 
 // Token is the attempt token Started gives the attempt.
@@ -31,7 +31,7 @@ func Token(id string, attempt int) string { return id + "-token-" + strconv.Itoa
 
 // Started is a task.started of the attempt, with Token as its token.
 func Started(id string, attempt int) event.Event {
-	e := event.New(event.TaskStarted, id, event.StartedData{TokenHash: event.HashToken(Token(id, attempt))})
+	e := event.New(event.TaskStarted, id, event.TaskStartedData{TokenHash: event.HashToken(Token(id, attempt))})
 	e.Attempt = attempt
 	return e
 }
@@ -45,19 +45,19 @@ func Relaunched(id string, attempt int) event.Event {
 
 // Reached is a milestone.reached.
 func Reached(id, milestone string) event.Event {
-	return event.New(event.MilestoneReached, id, event.MilestoneData{Milestone: milestone})
+	return event.New(event.MilestoneReached, id, event.MilestoneReachedData{Milestone: milestone})
 }
 
 // OutputsSet is an outputs.set.
 func OutputsSet(id string, outputs map[string]string) event.Event {
-	return event.New(event.OutputsSet, id, event.OutputsData{Outputs: outputs})
+	return event.New(event.OutputsSet, id, event.OutputsSetData{Outputs: outputs})
 }
 
 // Done is a task.done.
 func Done(id string) event.Event { return event.New(event.TaskDone, id, nil) }
 
 // Failed is a task.failed of a killed pipeline.
-func Failed(id string) event.Event { return event.New(event.TaskFailed, id, event.FailedData{}) }
+func Failed(id string) event.Event { return event.New(event.TaskFailed, id, event.TaskFailedData{}) }
 
 // Retried is a task.retried.
 func Retried(id string) event.Event { return event.New(event.TaskRetried, id, nil) }
@@ -70,22 +70,22 @@ func Resumed() event.Event { return event.New(event.ProjectResumed, "", nil) }
 
 // Requested is a resource.requested.
 func Requested(id string, resources ...string) event.Event {
-	return event.New(event.ResourceRequested, id, event.ResourcesData{Resources: resources})
+	return event.New(event.ResourceRequested, id, event.ResourceRequestedData{Resources: resources})
 }
 
 // Granted is a resource.granted of the request appended at requestSeq.
 func Granted(id string, requestSeq int64, resources ...string) event.Event {
-	return event.New(event.ResourceGranted, id, event.ResourcesData{Resources: resources, RequestSeq: requestSeq})
+	return event.New(event.ResourceGranted, id, event.ResourceGrantedData{Resources: resources, RequestSeq: requestSeq})
 }
 
 // Withdrawn is a resource.withdrawn of the request appended at requestSeq.
 func Withdrawn(id string, requestSeq int64, resources ...string) event.Event {
-	return event.New(event.ResourceWithdrawn, id, event.ResourcesData{Resources: resources, RequestSeq: requestSeq})
+	return event.New(event.ResourceWithdrawn, id, event.ResourceWithdrawnData{Resources: resources, RequestSeq: requestSeq})
 }
 
 // Released is a resource.released.
 func Released(id string, resources ...string) event.Event {
-	return event.New(event.ResourceReleased, id, event.ResourcesData{Resources: resources})
+	return event.New(event.ResourceReleased, id, event.ResourceReleasedData{Resources: resources})
 }
 
 // Replay numbers the events as the log would and reduces them.

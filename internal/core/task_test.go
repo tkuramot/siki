@@ -101,7 +101,7 @@ func TestTaskAcquire(t *testing.T) {
 			}
 			var res []string
 			if len(got) == 1 {
-				var d event.ResourcesData
+				var d event.ResourceRequestedData
 				if err := got[0].Decode(&d); err != nil {
 					t.Fatal(err)
 				}

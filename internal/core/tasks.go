@@ -129,7 +129,7 @@ func (ts *Tasks) decideGrants(cfg *config.Config) []event.Event {
 			granting[name]++
 		}
 		decisions = append(decisions, t.event(event.ResourceGranted,
-			event.ResourcesData{Resources: r.Resources, RequestSeq: r.Seq})...)
+			event.ResourceGrantedData{Resources: r.Resources, RequestSeq: r.Seq})...)
 	}
 	return decisions
 }

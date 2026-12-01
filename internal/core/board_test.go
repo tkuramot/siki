@@ -228,7 +228,7 @@ func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("Decide = %v, want one start", coretest.TypesAndTaskIDs(got))
 	}
-	var d event.StartedData
+	var d event.TaskStartedData
 	if err := got[0].Decode(&d); err != nil {
 		t.Fatal(err)
 	}

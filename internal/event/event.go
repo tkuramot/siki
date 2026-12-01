@@ -85,31 +85,43 @@ func (e Event) Decode(v any) error {
 	return nil
 }
 
-// PlanData is the payload of plan.applied.
-type PlanData struct {
+// PlanAppliedData is the payload of plan.applied.
+type PlanAppliedData struct {
 	Plan plan.Plan `json:"plan"`
 }
 
-// OutputsData is the payload of outputs.set.
-type OutputsData struct {
+// OutputsSetData is the payload of outputs.set.
+type OutputsSetData struct {
 	Outputs map[string]string `json:"outputs"`
 }
 
-// MilestoneData is the payload of milestone.reached.
-type MilestoneData struct {
+// MilestoneReachedData is the payload of milestone.reached.
+type MilestoneReachedData struct {
 	Milestone string `json:"milestone"`
 }
 
-// ResourcesData is the payload of the resource.* events. RequestSeq names the
-// resource.requested event that a grant or withdrawal settles.
-type ResourcesData struct {
-	Resources  []string `json:"resources"`
-	RequestSeq int64    `json:"request_seq,omitempty"`
+// ResourceRequestedData is the payload of resource.requested.
+type ResourceRequestedData struct {
+	Resources []string `json:"resources"`
 }
 
-// StartedData is the payload of task.started. The log holds only the hash of
+// ResourceReleasedData is the payload of resource.released.
+type ResourceReleasedData = ResourceRequestedData
+
+// ResourceGrantedData is the payload of resource.granted. RequestSeq names the
+// resource.requested event that the grant settles.
+type ResourceGrantedData struct {
+	Resources  []string `json:"resources"`
+	RequestSeq int64    `json:"request_seq"`
+}
+
+// ResourceWithdrawnData is the payload of resource.withdrawn, settling the
+// request that RequestSeq names.
+type ResourceWithdrawnData = ResourceGrantedData
+
+// TaskStartedData is the payload of task.started. The log holds only the hash of
 // the attempt token; run keeps the token itself in the attempt's directory (§6.1).
-type StartedData struct {
+type TaskStartedData struct {
 	TokenHash string `json:"token_hash"`
 }
 
@@ -120,10 +132,10 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// FailedData is the payload of task.failed. Exactly one of ExitCode and Error
+// TaskFailedData is the payload of task.failed. Exactly one of ExitCode and Error
 // is set: Error says why there is no exit code, such as a signal or a failed
 // spawn (§6.2).
-type FailedData struct {
+type TaskFailedData struct {
 	ExitCode *int   `json:"exit_code,omitempty"`
 	Error    string `json:"error,omitempty"`
 }

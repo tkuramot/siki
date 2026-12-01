@@ -33,7 +33,7 @@ func (b *Board) Decide(cfg *config.Config, newToken func(taskID string) string) 
 	var decisions []event.Event
 	for _, t := range b.Tasks.All() {
 		if t.State == Pending && t.InPlan && len(b.Blockers(cfg, t)) == 0 {
-			e := event.New(event.TaskStarted, t.ID, event.StartedData{TokenHash: event.HashToken(newToken(t.ID))})
+			e := event.New(event.TaskStarted, t.ID, event.TaskStartedData{TokenHash: event.HashToken(newToken(t.ID))})
 			e.Attempt = t.Attempt + 1
 			decisions = append(decisions, e)
 		}
@@ -88,7 +88,7 @@ func (b *Board) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, 
 		// An unchanged plan appends nothing, so it does not make other planners' --base-seq stale.
 		return changes, nil, err
 	}
-	return changes, []event.Event{event.New(event.PlanApplied, "", event.PlanData{Plan: p})}, nil
+	return changes, []event.Event{event.New(event.PlanApplied, "", event.PlanAppliedData{Plan: p})}, nil
 }
 
 // Retry validates siki task retry: every named task must be failed and in the plan.
@@ -124,7 +124,7 @@ func (b *Board) Withdraw(seq int64) []event.Event {
 	if t == nil {
 		return nil
 	}
-	return t.event(event.ResourceWithdrawn, event.ResourcesData{Resources: t.WaitingRequest.Resources, RequestSeq: seq})
+	return t.event(event.ResourceWithdrawn, event.ResourceWithdrawnData{Resources: t.WaitingRequest.Resources, RequestSeq: seq})
 }
 
 // Reduce replays events into a Board. Event types it does not know are
@@ -143,7 +143,7 @@ func Reduce(events []event.Event) (*Board, error) {
 func (b *Board) reduce(e event.Event) error {
 	switch e.Type {
 	case event.PlanApplied:
-		var d event.PlanData
+		var d event.PlanAppliedData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ func (b *Board) reduce(e event.Event) error {
 	}
 	switch e.Type {
 	case event.TaskStarted:
-		var d event.StartedData
+		var d event.TaskStartedData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
@@ -173,43 +173,44 @@ func (b *Board) reduce(e event.Event) error {
 	case event.TaskRelaunched:
 		t.relaunch()
 	case event.TaskDone:
-		t.finish(Done, event.FailedData{})
+		t.finish(Done)
 	case event.TaskFailed:
-		var d event.FailedData
+		var d event.TaskFailedData
 		if len(e.Data) > 0 {
 			if err := e.Decode(&d); err != nil {
 				return err
 			}
 		}
-		t.finish(Failed, d)
+		t.finish(Failed)
+		t.ExitCode, t.Error = d.ExitCode, d.Error
 	case event.TaskRetried:
 		t.reset()
 	case event.OutputsSet:
-		var d event.OutputsData
+		var d event.OutputsSetData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
 		t.mergeOutputs(d.Outputs)
 	case event.MilestoneReached:
-		var d event.MilestoneData
+		var d event.MilestoneReachedData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
 		t.reach(d.Milestone)
 	case event.ResourceRequested:
-		var d event.ResourcesData
+		var d event.ResourceRequestedData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
 		t.WaitingRequest = &Request{Seq: e.Seq, TaskID: t.ID, Attempt: t.Attempt, Resources: d.Resources, Since: e.Time}
 	case event.ResourceWithdrawn:
-		var d event.ResourcesData
+		var d event.ResourceWithdrawnData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
 		t.settle(d.RequestSeq)
 	case event.ResourceGranted:
-		var d event.ResourcesData
+		var d event.ResourceGrantedData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
@@ -220,7 +221,7 @@ func (b *Board) reduce(e event.Event) error {
 		}
 		b.granted[d.RequestSeq] = true
 	case event.ResourceReleased:
-		var d event.ResourcesData
+		var d event.ResourceReleasedData
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
