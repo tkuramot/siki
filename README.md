@@ -154,22 +154,26 @@ Three tickets, with `sleep` standing in for the agent and the review. `add-order
    add        add-orders-table
    add        add-orders-api
    add        backfill-orders
-   $ siki project run                        # stays in the foreground; comments added
-   start add-orders-table (attempt 1)
-   grant [agents] to add-orders-table
-   grant [open-prs] to add-orders-table
-   start add-orders-api (attempt 1)          # the table's PR is open; no merge needed
-   grant [agents] to add-orders-api
-   task.done add-orders-table
-   start backfill-orders (attempt 1)         # the table merged
-   grant [agents] to backfill-orders
-   grant [open-prs] to add-orders-api
-   task.done add-orders-api
-   grant [open-prs] to backfill-orders       # waited for the API's review to finish
-   task.done backfill-orders
+   plan_seq 0 -> 1
+   $ siki project run                        # stays in the foreground and prints nothing
    ```
 
-   Press Ctrl-C once all three are done. While it runs, `siki project show` in another terminal shows what each task waits for.
+   Watch what happens from another terminal. Everything run decides is in the event log (hashes shortened, comments added):
+
+   ```console
+   $ siki event list --follow --type task.started --type milestone.reached --type task.done
+   2  2026-12-02 02:59:31  task.started  add-orders-table  (attempt 1)  {"token_hash":"9dadde83…"}
+   9  2026-12-02 02:59:38  milestone.reached  add-orders-table  (attempt 1)  {"milestone":"ready"}
+   10  2026-12-02 02:59:39  task.started  add-orders-api  (attempt 1)  {"token_hash":"46bc25d8…"}   # the table's PR is open; no merge needed
+   13  2026-12-02 02:59:43  task.done  add-orders-table  (attempt 1)
+   14  2026-12-02 02:59:43  task.started  backfill-orders  (attempt 1)  {"token_hash":"4a6fe28e…"}  # the table merged
+   21  2026-12-02 02:59:46  milestone.reached  add-orders-api  (attempt 1)  {"milestone":"ready"}
+   24  2026-12-02 02:59:51  task.done  add-orders-api  (attempt 1)
+   27  2026-12-02 02:59:51  milestone.reached  backfill-orders  (attempt 1)  {"milestone":"ready"}   # waited for open-prs until the API merged
+   28  2026-12-02 02:59:56  task.done  backfill-orders  (attempt 1)
+   ```
+
+   Press Ctrl-C in both terminals once all three are done. Meanwhile, `siki project show` shows what each task waits for, and `siki event list` without `--type` shows every resource request and grant too.
 
 3. Read the results. Pipeline output goes to a log file, not the terminal:
 
@@ -192,7 +196,7 @@ A real pipeline creates a worktree, starts an agent, opens a PR, and waits for t
   /plugin install siki@siki
   ```
 
-- **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, and you review the draft PR before it auto-merges. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
+- **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, you review the draft PR, and teammates review it after you; the pipeline merges it once a teammate approves. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
 
 ### Writing a pipeline
 
@@ -224,7 +228,7 @@ Whoever writes the pipeline, these are the rules to check, because siki depends 
 |---|---|
 | See what is running and what each task waits for | `siki project show` |
 | See resource holders and waiters | `siki resource list` |
-| Read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after-seq <seq>] [--type <type>] [--match <regexp>] [--limit <n>] [--follow] [--json]` |
+| Watch what run starts and grants, read the event log, or wait for an event to act on (e.g. a failure) | `siki event list [--after-seq <seq>] [--type <type>] [--match <regexp>] [--limit <n>] [--follow] [--json]` |
 | Stop starting new tasks (running pipelines continue) | `siki project pause` / `siki project resume` |
 | Stop a running task | `siki task show <task>` to find the pipeline's PID, then `kill <pid>`; the task becomes `failed` |
 | Run a failed task again | `siki task retry <task>` |

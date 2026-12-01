@@ -58,9 +58,9 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 
 ### A failed task
 
-`siki task show <task>` shows `exit code` and the log path. Read the end of the log.
+`siki task show <task>` shows `exit code`, or `error` when there is none, and the log path. Read the end of the log.
 
-- **No exit code**: the pipeline was killed (by hand, or out of memory), or could not be started. A missing or non-executable `pipeline[0]` is refused before the first start.
+- **`error` instead of an exit code**: the pipeline was killed (by hand, or out of memory: the signal is named), could not be started, or could not be continued after run restarted, because its attempt's token file was missing or did not match (§6.2). A missing or non-executable `pipeline[0]` is refused before the first start. A failure recorded by an older siki may carry neither.
 - **A non-zero exit**: the pipeline's own error. Fix the cause before proposing `siki task retry <task>`. The retry starts a new attempt with a new token, keeps outputs, and clears milestones and holdings.
 
 ### A write that was rejected
@@ -99,7 +99,7 @@ The pid file of a crashed run may be stale. Stop the orphan, close the duplicate
 
 ```sh
 siki event list --json | jq -c 'select(.task_id == "<task>")'                   # one task's history
-siki event list --type task.failed                                              # every failure and exit code
+siki event list --type task.failed                                              # every failure, with its exit code or error
 siki event list --json | jq -c 'select(.type | startswith("resource.")) | select(.task_id == "<task>")'
 ```
 
