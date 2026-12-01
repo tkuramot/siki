@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,9 +103,19 @@ func TestCompletionScript(t *testing.T) {
 		if err != nil || !strings.Contains(out, "siki") {
 			t.Errorf("completion %s: out = %.40q, err = %v", shell, out, err)
 		}
+		// fish would otherwise hide a project or task whose name starts with siki.
+		if shell == "fish" && strings.Contains(out, `"siki*"`) {
+			t.Errorf("completion fish still filters suggestions starting with siki:\n%s", out)
+		}
 	}
-	if _, err := sikiErr(t.TempDir(), "completion", "pwsh"); err == nil {
-		t.Error("completion pwsh succeeded; siki is Unix only")
+	for _, args := range [][]string{{"completion"}, {"completion", "pwsh"}, {"completion", "zsh", "extra"}} {
+		if _, err := sikiErr(t.TempDir(), args...); !errors.Is(err, errUsage) {
+			t.Errorf("siki %s: err = %v, want a usage error", strings.Join(args, " "), err)
+		}
+	}
+	help := siki(t, t.TempDir(), "completion", "--help")
+	if strings.Contains(strings.ToLower(help), "powershell") {
+		t.Errorf("completion --help mentions PowerShell; siki is Unix only:\n%s", help)
 	}
 }
 

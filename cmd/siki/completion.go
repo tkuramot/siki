@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -169,11 +171,53 @@ func eventTypeCandidates(*cli.Command) ([]candidate, error) {
 
 // configureCompletion adjusts the completion command that cli adds: shown in
 // help, since it is how users install completion; without PowerShell, since
-// siki is Unix only (§1.2); and failing like the nouns on a missing shell.
+// siki is Unix only (§1.2); and failing like the other commands on a missing
+// shell or an extra argument.
 func configureCompletion(cmd *cli.Command) {
 	cmd.Hidden = false
 	cmd.Usage = "print the shell completion script for bash, zsh, or fish"
-	cmd.Commands = slices.DeleteFunc(cmd.Commands, func(c *cli.Command) bool { return c.Name == "pwsh" })
+	cmd.Description = completionDescription
 	cmd.Action = noVerb
+	cmd.Commands = slices.DeleteFunc(cmd.Commands, func(c *cli.Command) bool { return c.Name == "pwsh" })
+	for _, sh := range cmd.Commands {
+		sh.Usage = "print the " + sh.Name + " completion script"
+		sh.ArgsUsage = " "
+		sh.Action = fixScript(sh.Name, sh.Action)
+	}
 	setUsageError(cmd)
+}
+
+const completionDescription = `Print the shell completion script for bash, zsh, or fish:
+
+  source <(siki completion bash)                              # ~/.bashrc; needs bash-completion
+  source <(siki completion zsh)                               # ~/.zshrc, after compinit
+  siki completion fish > ~/.config/fish/completions/siki.fish`
+
+// fishNameFilter is the line of cli's fish script that drops every suggestion
+// starting with the program's name, such as a project or task named siki-x.
+const fishNameFilter = `if not string match -q -- "siki*" $line`
+
+// fixScript wraps the action that prints cli's script for shell: it rejects
+// arguments and, for fish, keeps suggestions that start with "siki".
+func fixScript(shell string, print cli.ActionFunc) cli.ActionFunc {
+	return func(ctx context.Context, cmd *cli.Command) error {
+		if _, err := positional(cmd, 0, 0); err != nil {
+			return err
+		}
+		root := cmd.Root()
+		out := root.Writer
+		var script bytes.Buffer
+		root.Writer = &script
+		err := print(ctx, cmd)
+		root.Writer = out
+		if err != nil {
+			return err
+		}
+		s := script.String()
+		if shell == "fish" {
+			s = strings.Replace(s, fishNameFilter, "if true", 1)
+		}
+		_, err = io.WriteString(out, s)
+		return err
+	}
 }
