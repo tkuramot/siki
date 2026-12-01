@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/urfave/cli/v3"
+
+	"github.com/tkuramot/siki/internal/core"
 )
 
 // errUsage reports a malformed command line; main exits 2 for it.
@@ -68,8 +70,11 @@ func (a *app) command() *cli.Command {
 			"then the nearest siki.yaml.",
 		Flags:           []cli.Flag{&cli.StringFlag{Name: "project", Usage: "project `name`"}},
 		HideHelpCommand: true,
-		Writer:          a.stdout,
-		ErrWriter:       a.stderr,
+		// completion sits beside the nouns, like --help: it acts on no target (D16).
+		EnableShellCompletion:           true,
+		ConfigureShellCompletionCommand: configureCompletion,
+		Writer:                          a.stdout,
+		ErrWriter:                       a.stderr,
 		// main reports errors and picks the exit code; cli must not exit.
 		ExitErrHandler: func(context.Context, *cli.Command, error) {},
 		Action:         noVerb,
@@ -117,15 +122,22 @@ func (a *app) command() *cli.Command {
 				Action: noVerb,
 				Commands: []*cli.Command{
 					{
-						Name:      "show",
-						Usage:     "show one task in detail, or as JSON; . is $SIKI_TASK",
-						ArgsUsage: "<task>",
-						Flags:     []cli.Flag{jsonFlag()},
-						Action:    a.taskShow,
+						Name:          "show",
+						Usage:         "show one task in detail, or as JSON; . is $SIKI_TASK",
+						ArgsUsage:     "<task>",
+						Flags:         []cli.Flag{jsonFlag()},
+						Action:        a.taskShow,
+						ShellComplete: a.completeArgs(1, a.taskCandidates(func(*core.Task) bool { return true })),
 					},
 					{Name: "set", Usage: "write its own task's outputs", ArgsUsage: "<key=value>...", Action: a.taskSet},
 					{Name: "milestone", Usage: "record that its own task reached a milestone", ArgsUsage: "<name>", Action: a.taskMilestone},
-					{Name: "retry", Usage: "return failed tasks to pending", ArgsUsage: "<task>...", Action: a.taskRetry},
+					{
+						Name:          "retry",
+						Usage:         "return failed tasks to pending",
+						ArgsUsage:     "<task>...",
+						Action:        a.taskRetry,
+						ShellComplete: a.completeArgs(-1, a.taskCandidates(func(t *core.Task) bool { return t.State == core.Failed })),
+					},
 				},
 			},
 			{
@@ -133,8 +145,20 @@ func (a *app) command() *cli.Command {
 				Usage:  "act on resources",
 				Action: noVerb,
 				Commands: []*cli.Command{
-					{Name: "acquire", Usage: "acquire resources for its own task, all at once", ArgsUsage: "<name>...", Action: a.resourceAcquire},
-					{Name: "release", Usage: "release resources of its own task", ArgsUsage: "<name>...", Action: a.resourceRelease},
+					{
+						Name:          "acquire",
+						Usage:         "acquire resources for its own task, all at once",
+						ArgsUsage:     "<name>...",
+						Action:        a.resourceAcquire,
+						ShellComplete: a.completeArgs(-1, a.resourceCandidates),
+					},
+					{
+						Name:          "release",
+						Usage:         "release resources of its own task",
+						ArgsUsage:     "<name>...",
+						Action:        a.resourceRelease,
+						ShellComplete: a.completeArgs(-1, a.resourceCandidates),
+					},
 					{
 						Name:      "list",
 						Usage:     "show each resource's holders and waiters",

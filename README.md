@@ -93,6 +93,13 @@ go install github.com/tkuramot/siki/cmd/siki@latest
 siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 ```
 
+Shell completion covers commands, flags, task IDs, and resource names:
+
+```sh
+source <(siki completion zsh)    # in ~/.zshrc; for bash, `siki completion bash` in ~/.bashrc
+siki completion fish > ~/.config/fish/completions/siki.fish
+```
+
 To try the examples in `contrib/`, install from a clone instead, as the quick start does, so that the binary matches them.
 
 ## Quick start

@@ -1,0 +1,96 @@
+package main
+
+import (
+	"context"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/core/coretest"
+	"github.com/tkuramot/siki/internal/event"
+	"github.com/tkuramot/siki/internal/project"
+	"github.com/tkuramot/siki/internal/store"
+)
+
+func TestCompletion(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml")
+	appendEvents(t, dir, coretest.Started("a", 1), coretest.Failed("a"))
+
+	tests := []struct {
+		args []string
+		want []string
+	}{
+		{args: []string{"task"}, want: []string{"show", "set", "milestone", "retry"}},
+		{args: []string{"task", "show"}, want: []string{"a", "b"}},
+		{args: []string{"task", "show", "a"}, want: nil},
+		{args: []string{"task", "show", "--j"}, want: []string{"--json"}},
+		{args: []string{"task", "retry"}, want: []string{"a"}},
+		{args: []string{"task", "retry", "a"}, want: nil},
+		{args: []string{"resource", "acquire"}, want: []string{"agents", "staging"}},
+		{args: []string{"resource", "release", "agents"}, want: []string{"staging"}},
+		{args: []string{"completion"}, want: []string{"bash", "zsh", "fish"}},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			out := siki(t, dir, append(tt.args, "--generate-shell-completion")...)
+			if got := suggestions(out); !slices.Equal(got, tt.want) {
+				t.Errorf("suggestions = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// suggestions returns the values of completion output, dropping each line's
+// description after the first ":".
+func suggestions(out string) []string {
+	var values []string
+	for line := range strings.Lines(out) {
+		v, _, _ := strings.Cut(strings.TrimSuffix(line, "\n"), ":")
+		values = append(values, v)
+	}
+	return values
+}
+
+// TestCompletionOutsideProject checks that a failed lookup suggests nothing
+// instead of printing an error into the command line.
+func TestCompletionOutsideProject(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("SIKI_PROJECT", "")
+	out, err := sikiErr(t.TempDir(), "task", "show", "--generate-shell-completion")
+	if err != nil || out != "" {
+		t.Errorf("out = %q, err = %v; want no output and no error", out, err)
+	}
+}
+
+func TestCompletionScript(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	for _, shell := range []string{"bash", "zsh", "fish"} {
+		out, err := sikiErr(t.TempDir(), "completion", shell)
+		if err != nil || !strings.Contains(out, "siki") {
+			t.Errorf("completion %s: out = %.40q, err = %v", shell, out, err)
+		}
+	}
+	if _, err := sikiErr(t.TempDir(), "completion", "pwsh"); err == nil {
+		t.Error("completion pwsh succeeded; siki is Unix only")
+	}
+}
+
+// appendEvents appends events to the project's log as run would.
+func appendEvents(t *testing.T, dir string, events ...event.Event) {
+	t.Helper()
+	stateHome, _ := project.StateHome(os.Getenv)
+	p, err := project.Resolve("", dir, stateHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.Open(p.StateDir, time.Now).Update(context.Background(), func(*core.Board) ([]event.Event, error) {
+		return events, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
