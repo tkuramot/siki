@@ -129,7 +129,7 @@ func (a *app) projectRun(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	return runloop.Run(ctx, p, st, runloop.Options{PollInterval: a.poll, Output: a.stderr})
+	return runloop.Run(ctx, p, st, runloop.Options{PollInterval: a.poll})
 }
 
 func (a *app) projectPause(ctx context.Context, cmd *cli.Command) error {

@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"sync"
 	"time"
@@ -24,7 +23,6 @@ import (
 // Options configure Run.
 type Options struct {
 	PollInterval time.Duration // how often to re-read the log for new facts
-	Output       io.Writer     // progress messages for the human; may be nil
 }
 
 // runner is one Run. Only Run's goroutine touches it.
@@ -98,7 +96,6 @@ func (r *runner) relaunch(ctx context.Context) error {
 	}
 	for _, e := range relaunched {
 		t := board.Tasks.Get(e.TaskID)
-		r.logf("relaunch %s (attempt %d)", t.ID, t.Attempt)
 		token, err := r.p.StateDir.ReadToken(t.ID, t.Attempt)
 		var errText string
 		switch {
@@ -114,7 +111,6 @@ func (r *runner) relaunch(ctx context.Context) error {
 		if errText != "" {
 			// Without the attempt's token the pipeline could not write; the attempt
 			// cannot be continued, so it fails like one that cannot be started (§6.2).
-			r.logf("task %s (attempt %d): %s", t.ID, t.Attempt, errText)
 			if err := r.recordExit(ctx, exit{taskID: t.ID, attempt: t.Attempt, errText: errText}); err != nil {
 				return err
 			}
@@ -152,18 +148,11 @@ func (r *runner) decide(ctx context.Context) error {
 		return err
 	}
 	for _, e := range decisions {
-		switch e.Type {
-		case event.TaskStarted:
-			r.logf("start %s (attempt %d)", e.TaskID, e.Attempt)
-			if err := r.start(ctx, e.TaskID, e.Attempt, tokens[e.TaskID]); err != nil {
-				return err
-			}
-		case event.ResourceGranted:
-			var d event.ResourcesData
-			if err := e.Decode(&d); err != nil {
-				return err
-			}
-			r.logf("grant %v to %s", d.Resources, e.TaskID)
+		if e.Type != event.TaskStarted {
+			continue
+		}
+		if err := r.start(ctx, e.TaskID, e.Attempt, tokens[e.TaskID]); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -174,7 +163,6 @@ func (r *runner) decide(ctx context.Context) error {
 func (r *runner) start(ctx context.Context, taskID string, attempt int, token string) error {
 	pl, err := spawn(r.p, taskID, attempt, token)
 	if err != nil {
-		r.logf("task %s (attempt %d): %v", taskID, attempt, err)
 		return r.recordExit(ctx, exit{taskID: taskID, attempt: attempt, errText: err.Error()})
 	}
 	r.pipelines[taskID] = pl
@@ -193,15 +181,12 @@ func (r *runner) start(ctx context.Context, taskID string, attempt int, token st
 
 // recordExit appends the decision for a pipeline's exit.
 func (r *runner) recordExit(ctx context.Context, ex exit) error {
-	decisions, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+	_, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
 		if t := b.Tasks.Get(ex.taskID); t != nil {
 			return t.DecideExit(ex.attempt, ex.exitCode, ex.errText), nil
 		}
 		return nil, nil
 	})
-	for _, e := range decisions {
-		r.logf("%s %s", e.Type, e.TaskID)
-	}
 	return err
 }
 
@@ -220,12 +205,6 @@ func (r *runner) stop() {
 func (r *runner) forget(taskID string) {
 	delete(r.pipelines, taskID)
 	_ = r.p.StateDir.RemovePID(taskID)
-}
-
-func (r *runner) logf(format string, args ...any) {
-	if r.opts.Output != nil {
-		fmt.Fprintf(r.opts.Output, format+"\n", args...)
-	}
 }
 
 // ignoreStopped treats an error caused by run being stopped as a clean stop.
