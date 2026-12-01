@@ -93,97 +93,34 @@ go install github.com/tkuramot/siki/cmd/siki@latest
 siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 ```
 
+To try the examples in `contrib/`, install from a clone instead, as the quick start does, so that the binary matches them.
+
 ## Quick start
 
-Three tickets, with `sleep` standing in for the agent and the review. `add-orders-api` starts as soon as `add-orders-table`'s PR is open; `backfill-orders` waits for the table to merge. Two agents may implement at once, but only one PR may wait for review. The run takes about 25 seconds.
+[`contrib/examples/quickstart`](contrib/examples/quickstart) runs three tickets with `sleep` standing in for the agent and the review, so it needs only `siki` and `jq`. `add-orders-api` starts as soon as `add-orders-table`'s PR is open; `backfill-orders` waits for the table to merge. Two agents may implement at once, but only one PR may wait for review. The run takes about 30 seconds.
 
-1. Create a project and its files in an empty directory:
+```sh
+git clone https://github.com/tkuramot/siki
+cd siki && go install ./cmd/siki      # the binary and the example come from the same commit
+cd contrib/examples/quickstart
+siki project init && siki project apply plan.yaml
+siki project run                      # stays in the foreground and prints nothing
+```
 
-   ```sh
-   mkdir demo && cd demo
-   siki project init            # writes siki.yaml and creates the state directory
-   ```
+From another terminal, in the same directory, watch what run decides:
 
-   `siki.yaml`:
+```console
+$ siki event list --follow --type task.started --type milestone.reached --type task.done
+2  2026-12-02 03:18:37  task.started  add-orders-table  (attempt 1)  {"token_hash":"7636d75d…"}
+10  2026-12-02 03:18:50  milestone.reached  add-orders-table  (attempt 1)  {"milestone":"ready"}
+11  2026-12-02 03:18:50  task.started  add-orders-api  (attempt 1)  {"token_hash":"8e758be4…"}   # the table's PR is open; no merge needed
+14  2026-12-02 03:18:55  task.done  add-orders-table  (attempt 1)
+15  2026-12-02 03:18:55  task.started  backfill-orders  (attempt 1)  {"token_hash":"baf5e794…"}  # the table merged
+...
+30  2026-12-02 03:19:08  milestone.reached  backfill-orders  (attempt 1)  {"milestone":"ready"}   # waited for open-prs until the API merged
+```
 
-   ```yaml
-   name: demo
-   pipeline: [./pipeline]       # run once per task attempt, from this directory
-   milestones: [ready]
-   resources:
-     - {name: agents, capacity: 2}
-     - {name: open-prs, capacity: 1}
-   ```
-
-   `pipeline` (then `chmod +x pipeline`):
-
-   ```sh
-   #!/bin/sh
-   set -eu
-   siki resource acquire agents
-   title=$(siki task show . --json | jq -er .vars.title)   # "." is this task
-   echo "implementing: $title"
-   sleep 5                                              # the agent writes the code
-   siki resource release agents
-   siki resource acquire open-prs                       # wait until your review queue has room
-   siki task set branch="siki/$SIKI_TASK"               # $SIKI_TASK is this task's ID
-   siki task milestone ready                            # the PR is open: dependents on ready start
-   sleep 5                                              # review and merge
-   # exit 0: done, and dependents on done start
-   ```
-
-   `plan.yaml`:
-
-   ```yaml
-   tasks:
-     - id: add-orders-table
-       vars: {title: Add the orders table}
-     - id: add-orders-api
-       deps:
-         - {task_id: add-orders-table, milestone: ready}   # builds on the unmerged PR
-       vars: {title: Add the orders API}
-     - id: backfill-orders
-       deps: [add-orders-table]                            # needs the table merged
-       vars: {title: Backfill orders from the legacy store}
-   ```
-
-2. Apply the plan and run it:
-
-   ```console
-   $ siki project apply plan.yaml
-   add        add-orders-table
-   add        add-orders-api
-   add        backfill-orders
-   plan_seq 0 -> 1
-   $ siki project run                        # stays in the foreground and prints nothing
-   ```
-
-   Watch what happens from another terminal. Everything run decides is in the event log (hashes shortened, comments added):
-
-   ```console
-   $ siki event list --follow --type task.started --type milestone.reached --type task.done
-   2  2026-12-02 02:59:31  task.started  add-orders-table  (attempt 1)  {"token_hash":"9dadde83…"}
-   9  2026-12-02 02:59:38  milestone.reached  add-orders-table  (attempt 1)  {"milestone":"ready"}
-   10  2026-12-02 02:59:39  task.started  add-orders-api  (attempt 1)  {"token_hash":"46bc25d8…"}   # the table's PR is open; no merge needed
-   13  2026-12-02 02:59:43  task.done  add-orders-table  (attempt 1)
-   14  2026-12-02 02:59:43  task.started  backfill-orders  (attempt 1)  {"token_hash":"4a6fe28e…"}  # the table merged
-   21  2026-12-02 02:59:46  milestone.reached  add-orders-api  (attempt 1)  {"milestone":"ready"}
-   24  2026-12-02 02:59:51  task.done  add-orders-api  (attempt 1)
-   27  2026-12-02 02:59:51  milestone.reached  backfill-orders  (attempt 1)  {"milestone":"ready"}   # waited for open-prs until the API merged
-   28  2026-12-02 02:59:56  task.done  backfill-orders  (attempt 1)
-   ```
-
-   Press Ctrl-C in both terminals once all three are done. Meanwhile, `siki project show` shows what each task waits for, and `siki event list` without `--type` shows every resource request and grant too.
-
-3. Read the results. Pipeline output goes to a log file, not the terminal:
-
-   ```sh
-   siki task show add-orders-api                   # deps, milestones, resources, outputs, log path
-   siki task show add-orders-api --json            # the same task as JSON, for scripts
-   siki event list                                 # every event
-   ```
-
-To start over, delete the project's state with `rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/siki/demo"`. Otherwise the finished tasks stay `done`, and a new `siki.yaml` named `demo` in another directory is refused.
+The [example's README](contrib/examples/quickstart) explains its three files, and walks you through stopping and restarting run, and failing and retrying a task.
 
 ## Using siki with your agents
 
