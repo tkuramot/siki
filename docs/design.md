@@ -740,7 +740,7 @@ internal/runloop/    # appending decisions, pipeline processes, relaunching
 internal/lock/       # file locks for run.lock and appends (the OS-specific piece)
 internal/project/    # project resolution, state directory
 contrib/adapters/    # reference adapters (shell scripts), one per tool, acting on the current task
-contrib/examples/    # pipelines that combine them, named for the adapters they use, e.g. claude-tmux-github/
+contrib/examples/    # pipelines that combine them, named for the adapters they use, e.g. claude-tmux-github/; quickstart/ uses none
 .claude-plugin/      # marketplace.json: this repository is a Claude Code plugin marketplace
 plugins/siki/        # the siki plugin: skills/{workflow,plan,troubleshoot}; docs/ and contrib/ link to ../../ so skills cite the design and copy contrib instead of duplicating them
 ```

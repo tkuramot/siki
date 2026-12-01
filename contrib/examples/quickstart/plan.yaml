@@ -1,0 +1,10 @@
+tasks:
+  - id: add-orders-table
+    vars: {title: Add the orders table}
+  - id: add-orders-api
+    deps:
+      - {task_id: add-orders-table, milestone: ready}   # builds on the unmerged PR
+    vars: {title: Add the orders API}
+  - id: backfill-orders
+    deps: [add-orders-table]                            # needs the table merged
+    vars: {title: Backfill orders from the legacy store}

@@ -1,0 +1,6 @@
+name: quickstart
+pipeline: [./pipeline]          # run once per task attempt, from this directory
+milestones: [ready]
+resources:                      # long-held first: a task may acquire only resources declared after those it holds
+  - {name: agents, capacity: 2}
+  - {name: open-prs, capacity: 1}

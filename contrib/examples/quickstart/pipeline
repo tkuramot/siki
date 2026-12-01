@@ -1,0 +1,22 @@
+#!/bin/sh
+# pipeline: one task of the quickstart, with sleep standing in for the agent and the review. See README.md.
+set -eu
+
+title=$(siki task show . --json | jq -er .vars.title)     # "." is this task
+# Outputs persist across relaunches and retries, so a recorded step is skipped rather than redone.
+implemented=$(siki task show . --json | jq -er '.outputs.implemented // ""')
+
+if [ -z "$implemented" ]; then
+	siki resource acquire agents
+	echo "implementing: $title"
+	sleep 10                                     # the agent writes the code
+	siki task set implemented=yes
+fi
+siki resource release agents                     # also after a relaunch that stopped right before it
+
+siki resource acquire open-prs                   # wait until your review queue has room
+siki task set branch="siki/$SIKI_TASK"           # what dependents build on
+siki task milestone ready                        # the PR is open: dependents on ready start
+echo "in review: $title"
+sleep 5                                          # review and merge; a real pipeline polls the PR instead
+# exit 0: done, and dependents on done start
