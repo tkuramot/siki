@@ -172,11 +172,16 @@ func TestEndToEnd(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- newApp(dir, io.Discard, io.Discard).dispatch(ctx, []string{"project", "run"}) }()
+	var runOut, runErr bytes.Buffer
+	go func() { done <- newApp(dir, &runOut, &runErr).dispatch(ctx, []string{"project", "run"}) }()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Errorf("project run: %v", err)
+		}
+		// Everything run decides is in the log, so it prints nothing (§7).
+		if runOut.Len() > 0 || runErr.Len() > 0 {
+			t.Errorf("project run printed stdout %q, stderr %q", runOut.String(), runErr.String())
 		}
 	}()
 

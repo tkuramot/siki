@@ -43,6 +43,7 @@ func TestReduceAttempt(t *testing.T) {
 		wantHoldings   int
 		wantWaiting    bool
 		wantRef        string
+		wantError      string
 	}{
 		{
 			name:           "relaunch keeps milestones and holdings",
@@ -69,12 +70,19 @@ func TestReduceAttempt(t *testing.T) {
 			events:         []event.Event{coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Requested("a", "agents"), coretest.Granted("a", 4, "agents"), coretest.Failed("a")},
 			wantState:      core.Failed,
 			wantMilestones: []string{"ready"},
+			wantError:      "signal: killed",
 		},
 		{
 			name:      "retry clears milestones but keeps outputs",
 			events:    []event.Event{coretest.Started("a", 1), setRef, coretest.Reached("a", "ready"), coretest.Failed("a"), coretest.Retried("a")},
 			wantState: core.Pending,
 			wantRef:   "abc",
+			wantError: "signal: killed",
+		},
+		{
+			name:      "a new attempt clears the failure",
+			events:    []event.Event{coretest.Started("a", 1), coretest.Failed("a"), coretest.Retried("a"), coretest.Started("a", 2)},
+			wantState: core.Active,
 		},
 	}
 	for _, tt := range tests {
@@ -90,6 +98,9 @@ func TestReduceAttempt(t *testing.T) {
 			}
 			if a.Outputs["ref"] != tt.wantRef {
 				t.Errorf("outputs.ref = %q, want %q", a.Outputs["ref"], tt.wantRef)
+			}
+			if a.Error != tt.wantError {
+				t.Errorf("error = %q, want %q", a.Error, tt.wantError)
 			}
 		})
 	}

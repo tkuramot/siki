@@ -164,6 +164,21 @@ func TestRunKilledPipelineFails(t *testing.T) {
 	}
 }
 
+// A pipeline that cannot be started fails its task with the reason (§6.2).
+func TestRunFailsUnstartablePipeline(t *testing.T) {
+	p, st := newProject(t, "ok")
+	// A directory where the pipeline log belongs makes the spawn fail after the token is written.
+	if err := os.MkdirAll(p.StateDir.PipelineLogFile("ok", 1), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stop := background(t, p, st)
+	awaitBoard(t, st, "ok failed", stateIs("ok", core.Failed))
+	stop()
+	if got := read(t, st).Tasks.Get("ok").Error; !strings.HasPrefix(got, "open pipeline log: ") {
+		t.Errorf("error = %q, want it to start with %q", got, "open pipeline log: ")
+	}
+}
+
 func TestRunRefuses(t *testing.T) {
 	t.Run("second run", func(t *testing.T) {
 		p, st := newProject(t)
