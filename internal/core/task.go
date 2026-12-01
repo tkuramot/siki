@@ -192,9 +192,9 @@ func (t *Task) Retry() ([]event.Event, error) {
 
 // DecideExit returns run's decision for the exit of the task's pipeline: done on
 // exit code 0, failed otherwise. exitCode is nil when the pipeline was killed,
-// could not be started, or could not be continued; errText then says why. An
-// exit of an attempt that is not the active one changes nothing, so a done task
-// stays done (§9.6).
+// could not be started, or could not be continued, and errText then says why;
+// otherwise errText is empty. An exit of an attempt that is not the active one
+// changes nothing, so a done task stays done (§9.6).
 func (t *Task) DecideExit(attempt int, exitCode *int, errText string) []event.Event {
 	if t.State != Active || t.Attempt != attempt {
 		return nil

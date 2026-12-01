@@ -57,7 +57,9 @@ func OutputsSet(id string, outputs map[string]string) event.Event {
 func Done(id string) event.Event { return event.New(event.TaskDone, id, nil) }
 
 // Failed is a task.failed of a killed pipeline.
-func Failed(id string) event.Event { return event.New(event.TaskFailed, id, event.TaskFailedData{}) }
+func Failed(id string) event.Event {
+	return event.New(event.TaskFailed, id, event.TaskFailedData{Error: "signal: killed"})
+}
 
 // Retried is a task.retried.
 func Retried(id string) event.Event { return event.New(event.TaskRetried, id, nil) }

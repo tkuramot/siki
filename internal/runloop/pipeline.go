@@ -23,8 +23,8 @@ type pipeline struct {
 type exit struct {
 	taskID   string
 	attempt  int
-	exitCode *int   // nil when the pipeline was killed or never started
-	errText  string // why there is no exit code
+	exitCode *int   // nil when the pipeline was killed, never started, or could not be continued
+	errText  string // why exitCode is nil
 }
 
 // checkPipelineExecutable reports an error unless the pipeline's first word

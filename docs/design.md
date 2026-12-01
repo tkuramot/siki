@@ -280,7 +280,7 @@ A type is `<noun>.<past participle>`: what the event happened to, then what happ
 
 - The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`, `deps`, and `vars` written as in the task JSON (§6.3), empty ones included.
 - `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
-- A `task.failed` carries exactly one of `exit_code` and `error`: `error` says, for people, why there is no exit code, such as the signal that killed the pipeline or why it could not be started or continued (§6.2). Its wording may change.
+- A `task.failed` carries `exit_code` if the pipeline exited with one, and otherwise `error`: why there is none, for people, such as the signal that killed the pipeline or why it could not be started or continued (§6.2). Its wording may change. One written before `error` existed carries neither.
 Replaying an event changes the board as follows. Every event also sets `last_seq`; types siki does not know are skipped (§11.1).
 
 | type | Effect on the board |
@@ -296,7 +296,8 @@ Replaying an event changes the board as follows. Every event also sets `last_seq
 | `task.started` | `pending` → `active` with the event's attempt and token hash; clears milestones, holdings, the waiting request, `exit_code`, and `error` |
 | `task.relaunched` | Drops the waiting request |
 | `resource.granted` | Drops the request it names; adds the resources not already held to the holdings |
-| `task.done` / `task.failed` | → `done` / `failed`, with `exit_code` or `error`; drops holdings and the waiting request |
+| `task.done` | → `done`; drops holdings and the waiting request |
+| `task.failed` | → `failed` with the event's `exit_code` and `error`; drops holdings and the waiting request |
 
 - The events written with an attempt token are `outputs.set`, `milestone.reached`, `resource.requested`, and `resource.released` (§6.1).
 
@@ -358,7 +359,7 @@ To let an agent report progress itself, pass it the three variables, e.g. `tmux 
 | Exit | Result |
 |---|---|
 | `0` | `done` |
-| non-zero, killed (out of memory, by hand), or cannot be started | `failed`, with the `exit_code`, or an `error` if there was none |
+| non-zero, killed (out of memory, by hand), or cannot be started or continued | `failed`, with the `exit_code`, or an `error` if there was none |
 | any exit after run has begun to stop | not recorded; the task stays `active` and is relaunched when run starts again |
 
 A pipeline must:
@@ -427,7 +428,7 @@ Each command builds one view of the board and renders it either as JSON or as te
 | `resources` | Those the task holds, each `{"name", "since"}`. Its waiting request appears in `waiting_for` and in the project's `resources` |
 | `waiting_for` | What `siki project show` prints as the wait (below) |
 | `exit_code` | Only on a `failed` task whose pipeline exited with one |
-| `error` | Only on a `failed` task without `exit_code`: why, as in `task.failed` (§5.3) |
+| `error` | Only on a `failed` task without `exit_code`, saying why, as in `task.failed` (§5.3) |
 | `pipeline_log` | Only once an attempt has started: the log of the last attempt that started, so after a retry it names the failed attempt's log until the new attempt starts. The file may not exist if the spawn failed |
 
 `waiting_for` holds, for a `pending` task in the plan, what keeps it from starting; for an `active` task, its waiting resource request; otherwise nothing. Each entry's `kind` names what holds the task back:
