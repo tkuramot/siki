@@ -52,6 +52,28 @@ func StateHome(getenv func(string) string) (string, error) {
 	return filepath.Join(home, ".local", "state", "siki"), nil
 }
 
+// Names returns the projects that --project can name: the state directories
+// in stateHome that record a siki.yaml, sorted by name.
+func Names(stateHome string) ([]string, error) {
+	entries, err := os.ReadDir(stateHome)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list projects: %w", err)
+	}
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() || !name.Valid(e.Name()) {
+			continue
+		}
+		if path, err := StateDir(filepath.Join(stateHome, e.Name())).readConfigPath(); err == nil && path != "" {
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
+}
+
 // Resolve finds the project a command acts on: the one named projectName if
 // it is not empty, else the nearest siki.yaml from cwd upward (§7). The
 // caller passes --project, falling back to $SIKI_PROJECT.

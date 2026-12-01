@@ -84,3 +84,27 @@ func TestPipelineCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestNames(t *testing.T) {
+	stateHome := filepath.Join(t.TempDir(), "siki")
+	if names, err := Names(stateHome); err != nil || names != nil {
+		t.Errorf("Names before any init = %q, %v; want none", names, err)
+	}
+	for _, n := range []string{"beta", "alpha"} {
+		dir := filepath.Join(t.TempDir(), n)
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Init(dir, stateHome, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A directory without config-path is not a project.
+	if err := os.MkdirAll(filepath.Join(stateHome, "stray"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	names, err := Names(stateHome)
+	if err != nil || !slices.Equal(names, []string{"alpha", "beta"}) {
+		t.Errorf("Names = %q, %v; want [alpha beta]", names, err)
+	}
+}

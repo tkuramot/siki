@@ -194,6 +194,7 @@ func (a *app) command() *cli.Command {
 		},
 	}
 	setUsageError(root)
+	a.completeFlagValues(root)
 	return root
 }
 

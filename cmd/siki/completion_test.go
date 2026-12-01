@@ -33,6 +33,11 @@ func TestCompletion(t *testing.T) {
 		{args: []string{"resource", "acquire"}, want: []string{"agents", "staging"}},
 		{args: []string{"resource", "release", "agents"}, want: []string{"staging"}},
 		{args: []string{"completion"}, want: []string{"bash", "zsh", "fish"}},
+		{args: []string{"--project"}, want: []string{"e2e"}},
+		{args: []string{"task", "show", "--project"}, want: []string{"e2e"}},
+		{args: []string{"task", "show", "--project", "e2e"}, want: []string{"a", "b"}},
+		{args: []string{"event", "list", "--type"}, want: eventTypes()},
+		{args: []string{"task", "show", "--type"}, want: nil}, // only event list has --type
 	}
 	for _, tt := range tests {
 		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
@@ -42,6 +47,14 @@ func TestCompletion(t *testing.T) {
 			}
 		})
 	}
+}
+
+func eventTypes() []string {
+	var types []string
+	for _, t := range event.Types() {
+		types = append(types, string(t))
+	}
+	return types
 }
 
 // suggestions returns the values of completion output, dropping each line's

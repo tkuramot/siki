@@ -93,7 +93,7 @@ go install github.com/tkuramot/siki/cmd/siki@latest
 siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
 ```
 
-Shell completion covers commands, flags, task IDs, and resource names:
+Shell completion covers commands, flags, task IDs, resource names, project names, and event types:
 
 ```sh
 source <(siki completion zsh)    # in ~/.zshrc; for bash, `siki completion bash` in ~/.bashrc

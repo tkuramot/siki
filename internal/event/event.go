@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/tkuramot/siki/internal/plan"
@@ -38,16 +39,17 @@ const (
 	TaskFailed      Type = "task.failed"
 )
 
-// Known reports whether this version of siki defines the type.
-func (t Type) Known() bool {
-	switch t {
-	case PlanApplied, OutputsSet, MilestoneReached, TaskRetried, ProjectPaused, ProjectResumed,
+// Types returns every type this version of siki defines, facts first.
+func Types() []Type {
+	return []Type{
+		PlanApplied, OutputsSet, MilestoneReached, TaskRetried, ProjectPaused, ProjectResumed,
 		ResourceRequested, ResourceReleased, ResourceWithdrawn,
-		TaskStarted, TaskRelaunched, ResourceGranted, TaskDone, TaskFailed:
-		return true
+		TaskStarted, TaskRelaunched, ResourceGranted, TaskDone, TaskFailed,
 	}
-	return false
 }
+
+// Known reports whether this version of siki defines the type.
+func (t Type) Known() bool { return slices.Contains(Types(), t) }
 
 // Event is one line of events.jsonl. Seq and Time are assigned by Log.Update.
 // Every task event carries TaskID and Attempt, the attempt it belongs to (§5.1).

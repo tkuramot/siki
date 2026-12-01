@@ -478,7 +478,7 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 | `siki resource acquire\|release <name>...` | pipeline | Acquire (all at once, blocking) or release resources for its own task (§4.4) |
 | `siki resource list [--json]` | human, scripts | Each resource's capacity, holders, and waiters in grant order (§6.3) |
 | `siki event list [--after-seq <seq>] [--type <type>]... [--match <regexp>]... [--limit <n>] [--follow] [--json]` | human, scripts | Print the event log, or wait for events to act on (§5.4) |
-| `siki completion bash\|zsh\|fish` | human | Print the shell completion script. It completes commands and flags, task IDs for `task show` and `task retry` (failed tasks only), and declared resources for `resource acquire` / `release` (D16) |
+| `siki completion bash\|zsh\|fish` | human | Print the shell completion script. It completes commands and flags, task IDs for `task show` and `task retry` (failed tasks only), declared resources for `resource acquire` / `release`, initialized projects for `--project`, and event types for `--type` (D16) |
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 

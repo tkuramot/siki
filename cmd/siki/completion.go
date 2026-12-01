@@ -9,6 +9,8 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/event"
+	"github.com/tkuramot/siki/internal/project"
 )
 
 // candidate is one suggestion for a positional argument, with an optional
@@ -20,8 +22,7 @@ type candidate struct {
 // completeArgs returns a ShellComplete that suggests candidates for the next
 // positional argument, up to maxArgs of them (maxArgs < 0 means no limit), and
 // flags once the word being completed starts with "-". Values already given
-// are not suggested again. A candidates error suggests nothing: completion
-// must never print an error into the user's command line.
+// are not suggested again.
 func (a *app) completeArgs(maxArgs int, candidates func(*cli.Command) ([]candidate, error)) cli.ShellCompleteFunc {
 	return func(ctx context.Context, cmd *cli.Command) {
 		args := cmd.Args().Slice()
@@ -32,20 +33,27 @@ func (a *app) completeArgs(maxArgs int, candidates func(*cli.Command) ([]candida
 		if maxArgs >= 0 && len(args) >= maxArgs {
 			return
 		}
-		cs, err := candidates(cmd)
-		if err != nil {
-			return
+		a.printCandidates(args, candidates, cmd)
+	}
+}
+
+// printCandidates prints the candidates not in given, one per line. An error
+// suggests nothing: completion must never print an error into the user's
+// command line.
+func (a *app) printCandidates(given []string, candidates func(*cli.Command) ([]candidate, error), cmd *cli.Command) {
+	cs, err := candidates(cmd)
+	if err != nil {
+		return
+	}
+	for _, c := range cs {
+		if slices.Contains(given, c.value) {
+			continue
 		}
-		for _, c := range cs {
-			if slices.Contains(args, c.value) {
-				continue
-			}
-			// The shell scripts split each line at its first ":" into value and description.
-			if c.desc != "" {
-				fmt.Fprintf(a.stdout, "%s:%s\n", c.value, strings.Join(strings.Fields(c.desc), " "))
-			} else {
-				fmt.Fprintln(a.stdout, c.value)
-			}
+		// The shell scripts split each line at its first ":" into value and description.
+		if c.desc != "" {
+			fmt.Fprintf(a.stdout, "%s:%s\n", c.value, strings.Join(strings.Fields(c.desc), " "))
+		} else {
+			fmt.Fprintln(a.stdout, c.value)
 		}
 	}
 }
@@ -80,6 +88,77 @@ func (a *app) resourceCandidates(cmd *cli.Command) ([]candidate, error) {
 	var cs []candidate
 	for _, r := range p.Config.Resources {
 		cs = append(cs, candidate{value: r.Name})
+	}
+	return cs, nil
+}
+
+// completeFlagValues makes every command under root suggest the values of a
+// flag that ends the command line, such as --project or --type, before its
+// own completion. cli completes only flag names, not their values.
+func (a *app) completeFlagValues(root *cli.Command) {
+	values := map[string]func(*cli.Command) ([]candidate, error){
+		"project": a.projectCandidates,
+		"type":    eventTypeCandidates,
+	}
+	var wrap func(*cli.Command)
+	wrap = func(cmd *cli.Command) {
+		next := cmd.ShellComplete
+		if next == nil {
+			next = cli.DefaultCompleteWithFlags
+		}
+		cmd.ShellComplete = func(ctx context.Context, cmd *cli.Command) {
+			args := cmd.Args().Slice()
+			if n := len(args); n > 0 {
+				flag, isFlag := strings.CutPrefix(args[n-1], "--")
+				if candidates, found := values[flag]; isFlag && found && declares(cmd, flag) {
+					a.printCandidates(nil, candidates, cmd)
+					return
+				}
+			}
+			next(ctx, cmd)
+		}
+		for _, sub := range cmd.Commands {
+			wrap(sub)
+		}
+	}
+	wrap(root)
+}
+
+// declares reports whether cmd or one of its ancestors declares the flag, so
+// that a value is suggested only where the flag exists.
+func declares(cmd *cli.Command, flag string) bool {
+	for _, c := range cmd.Lineage() {
+		for _, f := range c.Flags {
+			if slices.Contains(f.Names(), flag) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// projectCandidates suggests the projects --project can name.
+func (a *app) projectCandidates(*cli.Command) ([]candidate, error) {
+	stateHome, err := project.StateHome(a.getenv)
+	if err != nil {
+		return nil, err
+	}
+	names, err := project.Names(stateHome)
+	if err != nil {
+		return nil, err
+	}
+	var cs []candidate
+	for _, n := range names {
+		cs = append(cs, candidate{value: n})
+	}
+	return cs, nil
+}
+
+// eventTypeCandidates suggests the event types event list --type accepts.
+func eventTypeCandidates(*cli.Command) ([]candidate, error) {
+	var cs []candidate
+	for _, t := range event.Types() {
+		cs = append(cs, candidate{value: string(t)})
 	}
 	return cs, nil
 }
