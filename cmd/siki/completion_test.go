@@ -87,6 +87,47 @@ func TestCompletionRetryOmitsHistory(t *testing.T) {
 	}
 }
 
+// TestCompletionRunsNoAction checks that completing a command that writes
+// only prints suggestions: it appends no events and writes no files.
+func TestCompletionRunsNoAction(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml")
+	startTask(t, dir, "a")
+	before := siki(t, dir, "event", "list", "--json")
+	for _, args := range [][]string{
+		{"project", "pause"},
+		{"project", "apply", "plan.yaml"},
+		{"task", "retry", "a"},
+		{"task", "set", "k=v"},
+		{"task", "milestone", "ready"},
+		{"resource", "acquire", "agents"},
+		{"task", "show", "--", "a"},
+	} {
+		siki(t, dir, append(args, "--generate-shell-completion")...)
+	}
+	if after := siki(t, dir, "event", "list", "--json"); after != before {
+		t.Errorf("completion appended events:\n%s", strings.TrimPrefix(after, before))
+	}
+
+	empty := t.TempDir()
+	siki(t, empty, "project", "init", "--generate-shell-completion")
+	if _, err := os.Stat(filepath.Join(empty, "siki.yaml")); err == nil {
+		t.Error("completing project init wrote siki.yaml")
+	}
+}
+
+// TestCompletionTitles checks that a title stays on its value's line, as the
+// description after the first ":".
+func TestCompletionTitles(t *testing.T) {
+	dir := newProject(t)
+	writeFile(t, filepath.Join(dir, "titled.yaml"), "tasks:\n  - id: a\n    title: \"fix: the\\nlogin  page\"\n", 0o644)
+	siki(t, dir, "project", "apply", "titled.yaml")
+	out := siki(t, dir, "task", "show", "--generate-shell-completion")
+	if want := "a:fix: the login page\n"; out != want {
+		t.Errorf("out = %q, want %q", out, want)
+	}
+}
+
 func TestCompletionOutsideProject(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Setenv("SIKI_PROJECT", "")
