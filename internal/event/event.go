@@ -120,8 +120,10 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// FailedData is the payload of task.failed. ExitCode is nil when the pipeline
-// was killed or could not be started.
+// FailedData is the payload of task.failed. Exactly one of ExitCode and Error
+// is set: Error says why there is no exit code, such as a signal or a failed
+// spawn (§6.2).
 type FailedData struct {
-	ExitCode *int `json:"exit_code,omitempty"`
+	ExitCode *int   `json:"exit_code,omitempty"`
+	Error    string `json:"error,omitempty"`
 }

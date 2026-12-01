@@ -100,20 +100,22 @@ func (r *runner) relaunch(ctx context.Context) error {
 		t := board.Tasks.Get(e.TaskID)
 		r.logf("relaunch %s (attempt %d)", t.ID, t.Attempt)
 		token, err := r.p.StateDir.ReadToken(t.ID, t.Attempt)
+		var errText string
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
+			errText = "the attempt's token file is missing"
 		case err != nil:
 			// Possibly transient (permissions, I/O): stop rather than fail an
 			// attempt that a later run could continue.
 			return err
 		case event.HashToken(token) != t.TokenHash:
-			err = fmt.Errorf("task %s (attempt %d): the stored token does not match the log", t.ID, t.Attempt)
+			errText = "the attempt's token file does not match the log"
 		}
-		if err != nil {
+		if errText != "" {
 			// Without the attempt's token the pipeline could not write; the attempt
 			// cannot be continued, so it fails like one that cannot be started (§6.2).
-			r.logf("%v", err)
-			if err := r.recordExit(ctx, exit{taskID: t.ID, attempt: t.Attempt}); err != nil {
+			r.logf("task %s (attempt %d): %s", t.ID, t.Attempt, errText)
+			if err := r.recordExit(ctx, exit{taskID: t.ID, attempt: t.Attempt, errText: errText}); err != nil {
 				return err
 			}
 			continue
@@ -172,8 +174,8 @@ func (r *runner) decide(ctx context.Context) error {
 func (r *runner) start(ctx context.Context, taskID string, attempt int, token string) error {
 	pl, err := spawn(r.p, taskID, attempt, token)
 	if err != nil {
-		r.logf("%v", err)
-		return r.recordExit(ctx, exit{taskID: taskID, attempt: attempt})
+		r.logf("task %s (attempt %d): %v", taskID, attempt, err)
+		return r.recordExit(ctx, exit{taskID: taskID, attempt: attempt, errText: err.Error()})
 	}
 	r.pipelines[taskID] = pl
 	_ = r.p.StateDir.WritePID(taskID, pl.cmd.Process.Pid)
@@ -193,7 +195,7 @@ func (r *runner) start(ctx context.Context, taskID string, attempt int, token st
 func (r *runner) recordExit(ctx context.Context, ex exit) error {
 	decisions, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
 		if t := b.Tasks.Get(ex.taskID); t != nil {
-			return t.DecideExit(ex.attempt, ex.exitCode), nil
+			return t.DecideExit(ex.attempt, ex.exitCode, ex.errText), nil
 		}
 		return nil, nil
 	})

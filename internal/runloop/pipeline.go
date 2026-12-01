@@ -23,7 +23,8 @@ type pipeline struct {
 type exit struct {
 	taskID   string
 	attempt  int
-	exitCode *int // nil when the pipeline was killed or never started
+	exitCode *int   // nil when the pipeline was killed or never started
+	errText  string // why there is no exit code
 }
 
 // checkPipelineExecutable reports an error unless the pipeline's first word
@@ -43,11 +44,11 @@ func spawn(p *project.Project, taskID string, attempt int, token string) (*pipel
 	dir := p.StateDir
 	// The task directory also holds the pid file, so it is created with the attempt's.
 	if err := os.MkdirAll(dir.AttemptDir(taskID, attempt), 0o755); err != nil {
-		return nil, fmt.Errorf("task %s: %w", taskID, err)
+		return nil, fmt.Errorf("create attempt directory: %w", err)
 	}
 	out, err := os.OpenFile(dir.PipelineLogFile(taskID, attempt), os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0o644)
 	if err != nil {
-		return nil, fmt.Errorf("task %s: open log: %w", taskID, err)
+		return nil, fmt.Errorf("open pipeline log: %w", err)
 	}
 	defer out.Close()
 
@@ -64,7 +65,7 @@ func spawn(p *project.Project, taskID string, attempt int, token string) (*pipel
 	// A process group of its own keeps terminal signals meant for run away from the pipeline (§6.2).
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("task %s: start pipeline: %w", taskID, err)
+		return nil, fmt.Errorf("start pipeline: %w", err)
 	}
 	return &pipeline{taskID: taskID, attempt: attempt, cmd: cmd}, nil
 }
@@ -74,11 +75,15 @@ func (pl *pipeline) wait() exit {
 	err := pl.cmd.Wait()
 	ex := exit{taskID: pl.taskID, attempt: pl.attempt}
 	var exitErr *exec.ExitError
-	if err == nil || errors.As(err, &exitErr) {
-		// ExitCode is -1 when a signal ended the process.
-		if code := pl.cmd.ProcessState.ExitCode(); code >= 0 {
-			ex.exitCode = &code
-		}
+	switch {
+	case err != nil && !errors.As(err, &exitErr):
+		ex.errText = err.Error()
+	case pl.cmd.ProcessState.ExitCode() < 0:
+		// A signal ended the process; the state names it, e.g. "signal: killed".
+		ex.errText = pl.cmd.ProcessState.String()
+	default:
+		code := pl.cmd.ProcessState.ExitCode()
+		ex.exitCode = &code
 	}
 	return ex
 }

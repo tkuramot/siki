@@ -31,6 +31,7 @@ type taskJSON struct {
 	Outputs     map[string]string `json:"outputs"`
 	WaitingFor  []waitJSON        `json:"waiting_for"`
 	ExitCode    *int              `json:"exit_code,omitempty"`
+	Error       string            `json:"error,omitempty"`
 	PipelineLog string            `json:"pipeline_log,omitempty"`
 }
 
@@ -131,7 +132,7 @@ func taskView(p *project.Project, b *core.Board, t *core.Task) taskJSON {
 		v.WaitingFor = append(v.WaitingFor, wv)
 	}
 	if t.State == core.Failed {
-		v.ExitCode = t.ExitCode
+		v.ExitCode, v.Error = t.ExitCode, t.Error
 	}
 	if t.Attempt > 0 {
 		v.PipelineLog = p.StateDir.PipelineLogFile(t.ID, t.Attempt)

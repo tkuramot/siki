@@ -155,8 +155,12 @@ func TestRunKilledPipelineFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitBoard(t, st, "slow failed", stateIs("slow", core.Failed))
-	if code := read(t, st).Tasks.Get("slow").ExitCode; code != nil {
-		t.Errorf("killed pipeline has exit code %d", *code)
+	task := read(t, st).Tasks.Get("slow")
+	if task.ExitCode != nil {
+		t.Errorf("killed pipeline has exit code %d", *task.ExitCode)
+	}
+	if task.Error != "signal: killed" {
+		t.Errorf("error = %q, want %q", task.Error, "signal: killed")
 	}
 }
 
@@ -239,11 +243,12 @@ func startAttempt(t *testing.T, p *project.Project, st *store.Store, id string) 
 // continued: the relaunch fails it instead of spawning a pipeline (§6.2).
 func TestRunFailsRelaunchWithoutToken(t *testing.T) {
 	tests := []struct {
-		name  string
-		token string // "" leaves no token file
+		name    string
+		token   string // "" leaves no token file
+		wantErr string
 	}{
-		{name: "missing", token: ""},
-		{name: "mismatched", token: "other-token"},
+		{name: "missing", token: "", wantErr: "the attempt's token file is missing"},
+		{name: "mismatched", token: "other-token", wantErr: "the attempt's token file does not match the log"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -259,6 +264,9 @@ func TestRunFailsRelaunchWithoutToken(t *testing.T) {
 			stop()
 			if _, err := os.Stat(p.StateDir.PipelineLogFile("slow", 1)); err == nil {
 				t.Error("a pipeline was spawned without the attempt's token")
+			}
+			if got := read(t, st).Tasks.Get("slow").Error; got != tt.wantErr {
+				t.Errorf("error = %q, want %q", got, tt.wantErr)
 			}
 		})
 	}

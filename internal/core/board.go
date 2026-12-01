@@ -173,7 +173,7 @@ func (b *Board) reduce(e event.Event) error {
 	case event.TaskRelaunched:
 		t.relaunch()
 	case event.TaskDone:
-		t.finish(Done, nil)
+		t.finish(Done, event.FailedData{})
 	case event.TaskFailed:
 		var d event.FailedData
 		if len(e.Data) > 0 {
@@ -181,7 +181,7 @@ func (b *Board) reduce(e event.Event) error {
 				return err
 			}
 		}
-		t.finish(Failed, d.ExitCode)
+		t.finish(Failed, d)
 	case event.TaskRetried:
 		t.reset()
 	case event.OutputsSet:

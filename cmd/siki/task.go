@@ -50,6 +50,9 @@ func (a *app) taskShow(_ context.Context, cmd *cli.Command) error {
 	if v.ExitCode != nil {
 		fmt.Fprintf(w, "exit code:  %d\n", *v.ExitCode)
 	}
+	if v.Error != "" {
+		fmt.Fprintf(w, "error:      %s\n", v.Error)
+	}
 	// The PID is for people only: the pid file is not state, and it outlives a
 	// crash of run, so a script could kill a recycled PID (§6.3, D18).
 	if t.State == core.Active {

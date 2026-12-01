@@ -43,6 +43,7 @@ type Task struct {
 	Holdings       []Holding // resources held, in grant order
 	WaitingRequest *Request  // the current pipeline's request not granted yet; only while active, one at most (§4.4)
 	ExitCode       *int      // of the last failed attempt, if it had one
+	Error          string    // why the last failed attempt has no exit code
 }
 
 // Holding is a resource held by a task.
@@ -190,17 +191,18 @@ func (t *Task) Retry() ([]event.Event, error) {
 }
 
 // DecideExit returns run's decision for the exit of the task's pipeline: done on
-// exit code 0, failed otherwise. exitCode is nil when the pipeline was killed
-// or could not be started. An exit of an attempt that is not the active one
-// changes nothing, so a done task stays done (§9.6).
-func (t *Task) DecideExit(attempt int, exitCode *int) []event.Event {
+// exit code 0, failed otherwise. exitCode is nil when the pipeline was killed,
+// could not be started, or could not be continued; errText then says why. An
+// exit of an attempt that is not the active one changes nothing, so a done task
+// stays done (§9.6).
+func (t *Task) DecideExit(attempt int, exitCode *int, errText string) []event.Event {
 	if t.State != Active || t.Attempt != attempt {
 		return nil
 	}
 	if exitCode != nil && *exitCode == 0 {
 		return t.event(event.TaskDone, nil)
 	}
-	return t.event(event.TaskFailed, event.FailedData{ExitCode: exitCode})
+	return t.event(event.TaskFailed, event.FailedData{ExitCode: exitCode, Error: errText})
 }
 
 // ErrNotFound is returned for a task ID that is in neither the plan nor history.
@@ -210,15 +212,15 @@ var ErrNotFound = errors.New("no such task")
 
 func (t *Task) begin(attempt int, tokenHash string) {
 	t.State, t.Attempt, t.TokenHash = Active, attempt, tokenHash
-	t.Milestones, t.Holdings, t.WaitingRequest, t.ExitCode = nil, nil, nil, nil
+	t.Milestones, t.Holdings, t.WaitingRequest, t.ExitCode, t.Error = nil, nil, nil, nil, ""
 }
 
 // relaunch drops the waiting request, which belonged to the killed
 // pipeline; holdings belong to the task and stay (§4.4).
 func (t *Task) relaunch() { t.WaitingRequest = nil }
 
-func (t *Task) finish(state TaskState, exitCode *int) {
-	t.State, t.ExitCode = state, exitCode
+func (t *Task) finish(state TaskState, d event.FailedData) {
+	t.State, t.ExitCode, t.Error = state, d.ExitCode, d.Error
 	t.Holdings, t.WaitingRequest = nil, nil
 }
 

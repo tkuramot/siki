@@ -274,12 +274,13 @@ Because appends are ordered, outputs set before `siki task milestone` are readab
 | `task.relaunched` | decision | run (§6.2) | — |
 | `resource.granted` | decision | run | `resources`, `request_seq` |
 | `task.done` | decision | run, when its pipeline exits 0 | — |
-| `task.failed` | decision | run, when its pipeline exits non-zero, is killed, or cannot be started | `exit_code` (absent if there was none) |
+| `task.failed` | decision | run, when its pipeline exits non-zero, is killed, or cannot be started or continued | `exit_code`, or else `error` |
 
 A type is `<noun>.<past participle>`: what the event happened to, then what happened to it. A payload about that noun is under its name, plural for a list (`milestone.reached` → `milestone`, `resource.requested` → `resources`).
 
 - The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`, `deps`, and `vars` written as in the task JSON (§6.3), empty ones included.
 - `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
+- A `task.failed` carries exactly one of `exit_code` and `error`: `error` says, for people, why there is no exit code, such as the signal that killed the pipeline or why it could not be started or continued (§6.2). Its wording may change.
 Replaying an event changes the board as follows. Every event also sets `last_seq`; types siki does not know are skipped (§11.1).
 
 | type | Effect on the board |
@@ -292,10 +293,10 @@ Replaying an event changes the board as follows. Every event also sets `last_seq
 | `resource.requested` | Becomes the task's waiting request |
 | `resource.released` | Drops those holdings |
 | `resource.withdrawn` | Drops the waiting request it names |
-| `task.started` | `pending` → `active` with the event's attempt and token hash; clears milestones, holdings, the waiting request, and `exit_code` |
+| `task.started` | `pending` → `active` with the event's attempt and token hash; clears milestones, holdings, the waiting request, `exit_code`, and `error` |
 | `task.relaunched` | Drops the waiting request |
 | `resource.granted` | Drops the request it names; adds the resources not already held to the holdings |
-| `task.done` / `task.failed` | → `done` / `failed`, with `exit_code`; drops holdings and the waiting request |
+| `task.done` / `task.failed` | → `done` / `failed`, with `exit_code` or `error`; drops holdings and the waiting request |
 
 - The events written with an attempt token are `outputs.set`, `milestone.reached`, `resource.requested`, and `resource.released` (§6.1).
 
@@ -357,7 +358,7 @@ To let an agent report progress itself, pass it the three variables, e.g. `tmux 
 | Exit | Result |
 |---|---|
 | `0` | `done` |
-| non-zero, killed (out of memory, by hand), or cannot be started | `failed`; `exit_code` is absent if there was none |
+| non-zero, killed (out of memory, by hand), or cannot be started | `failed`, with the `exit_code`, or an `error` if there was none |
 | any exit after run has begun to stop | not recorded; the task stays `active` and is relaunched when run starts again |
 
 A pipeline must:
@@ -390,7 +391,7 @@ siki observes only its own children: a pipeline is alive while run is waiting fo
 
 **Restarting run.** On start, run relaunches every `active` task: it appends `task.relaunched`, reads the token from the attempt's file, and spawns the pipeline with it; a failed spawn is recorded as for a start. All relaunches are appended before any grant. A relaunch continues the attempt, so dependencies, the pause, and `limits.speculation_depth` are not re-evaluated; milestones, holdings, and the token carry over, and waiting resource requests are dropped (§4.4).
 
-- If the token file is missing or does not match `token_hash`, the attempt cannot be continued: run appends `task.failed` without an exit code, and the human retries it. Any other error reading the file, which may be transient, stops run instead.
+- If the token file is missing or does not match `token_hash`, the attempt cannot be continued: run appends `task.failed` with an `error` saying so, and the human retries it. Any other error reading the file, which may be transient, stops run instead.
 - A pipeline that finished while no run watched it is relaunched the same way: the idempotent pipeline finds the result (e.g. the PR merged) and exits at once, so the result is recorded then. A failure repeats and is recorded the same way.
 
 **After a crash of run.** If run itself crashed (killed outright, or panicked), its pipelines were not killed and keep running as orphans. The next run cannot see them and relaunches their tasks, so for a while two pipelines of one attempt may run side by side, both holding the current token; idempotency keeps this harmless (§12). An orphan blocked in `acquire` has its request dropped by the relaunch and exits, so orphans tend to end soon on their own.
@@ -426,6 +427,7 @@ Each command builds one view of the board and renders it either as JSON or as te
 | `resources` | Those the task holds, each `{"name", "since"}`. Its waiting request appears in `waiting_for` and in the project's `resources` |
 | `waiting_for` | What `siki project show` prints as the wait (below) |
 | `exit_code` | Only on a `failed` task whose pipeline exited with one |
+| `error` | Only on a `failed` task without `exit_code`: why, as in `task.failed` (§5.3) |
 | `pipeline_log` | Only once an attempt has started: the log of the last attempt that started, so after a retry it names the failed attempt's log until the new attempt starts. The file may not exist if the spawn failed |
 
 `waiting_for` holds, for a `pending` task in the plan, what keeps it from starting; for an `active` task, its waiting resource request; otherwise nothing. Each entry's `kind` names what holds the task back:

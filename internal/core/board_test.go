@@ -411,12 +411,12 @@ func TestTaskEventsCarryAttempt(t *testing.T) {
 		{
 			name:   "done",
 			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2)},
-			decide: func(b *core.Board) []event.Event { return b.Tasks.Get("a").DecideExit(2, new(int)) },
+			decide: func(b *core.Board) []event.Event { return b.Tasks.Get("a").DecideExit(2, new(int), "") },
 		},
 		{
 			name:   "failed",
 			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2)},
-			decide: func(b *core.Board) []event.Event { return b.Tasks.Get("a").DecideExit(2, &exit1) },
+			decide: func(b *core.Board) []event.Event { return b.Tasks.Get("a").DecideExit(2, &exit1, "") },
 		},
 		{
 			name:   "retried",

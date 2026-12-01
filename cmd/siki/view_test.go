@@ -48,6 +48,12 @@ func TestTaskViewContract(t *testing.T) {
 			want: `{"id":"c","title":"","in_plan":false,"state":"failed","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},"waiting_for":[],"exit_code":3,"pipeline_log":"` +
 				p.StateDir.PipelineLogFile("c", 1) + `"}`,
 		},
+		{
+			name: "failed without an exit code",
+			task: &core.Task{ID: "d", State: core.Failed, Attempt: 1, Error: "signal: killed"},
+			want: `{"id":"d","title":"","in_plan":false,"state":"failed","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},"waiting_for":[],"error":"signal: killed","pipeline_log":"` +
+				p.StateDir.PipelineLogFile("d", 1) + `"}`,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

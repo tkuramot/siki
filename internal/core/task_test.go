@@ -168,19 +168,24 @@ func TestTaskDecideExit(t *testing.T) {
 		taskID   string
 		attempt  int
 		exitCode *int
+		errText  string
 		want     []string
+		wantData string // of the last event
 	}{
 		{name: "exit 0 is done", taskID: "a", attempt: 1, exitCode: &zero, want: []string{"task.done a"}},
-		{name: "non-zero exit fails", taskID: "b", attempt: 1, exitCode: &one, want: []string{"task.failed b"}},
-		{name: "killed fails", taskID: "b", attempt: 1, want: []string{"task.failed b"}},
+		{name: "non-zero exit fails", taskID: "b", attempt: 1, exitCode: &one, want: []string{"task.failed b"}, wantData: `{"exit_code":1}`},
+		{name: "killed fails", taskID: "b", attempt: 1, errText: "signal: killed", want: []string{"task.failed b"}, wantData: `{"error":"signal: killed"}`},
 		{name: "done task stays done", taskID: "c", attempt: 2, exitCode: &one},
 		{name: "exit of another attempt", taskID: "b", attempt: 2, exitCode: &one},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := coretest.TypesAndTaskIDs(b.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode))
-			if !slices.Equal(got, tt.want) {
+			events := b.Tasks.Get(tt.taskID).DecideExit(tt.attempt, tt.exitCode, tt.errText)
+			if got := coretest.TypesAndTaskIDs(events); !slices.Equal(got, tt.want) {
 				t.Errorf("DecideExit = %v, want %v", got, tt.want)
+			}
+			if len(events) > 0 && string(events[len(events)-1].Data) != tt.wantData {
+				t.Errorf("data = %s, want %s", events[len(events)-1].Data, tt.wantData)
 			}
 		})
 	}
