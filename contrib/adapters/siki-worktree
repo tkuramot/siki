@@ -5,7 +5,9 @@
 #   siki-worktree fetch           fetch and prune origin; a failure only warns
 #   siki-worktree remove          remove the worktree and its local branch, if present
 #
-# Run from the main clone or a worktree of it. The worktree is named by project and task, never by attempt (§6.1).
+# Run from the main clone or a worktree of it. The worktree is found by its branch, which is named by
+# project and task, never by attempt (§6.1). Requires git-wt, next to this script, which also copies the
+# gitignored files listed in the clone's .worktreeinclude, such as .env, into a new worktree.
 set -eu
 
 dir="${XDG_DATA_HOME:-$HOME/.local/share}/siki-contrib/worktrees/$SIKI_PROJECT/$SIKI_TASK"
@@ -22,25 +24,23 @@ case "${1:-}" in
 ensure)
 	base=$2
 	git worktree prune # forget worktrees whose directory is gone
-	if [ ! -d "$dir" ]; then
+	if ! git wt path "$branch" 2>/dev/null; then
 		fetch
 		mkdir -p "$(dirname "$dir")"
-		if git show-ref --verify --quiet "refs/heads/$branch"; then
-			git worktree add --quiet "$dir" "$branch"
-		elif git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
-			git worktree add --quiet -b "$branch" "$dir" "origin/$branch"
+		if git show-ref --verify --quiet "refs/heads/$branch" ||
+			git show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+			git wt add "$dir" "$branch"
 		else
-			git worktree add --quiet --no-track -b "$branch" "$dir" "origin/$base"
+			git wt add -b "$branch" "$dir" "origin/$base"
 		fi
 	fi
-	echo "$dir"
 	;;
 fetch)
 	fetch
 	;;
 remove)
-	if [ -d "$dir" ]; then
-		git worktree remove --force "$dir"
+	if git wt path "$branch" >/dev/null 2>&1; then
+		git wt rm --force "$branch"
 	fi
 	git worktree prune
 	git branch -D "$branch" >/dev/null 2>&1 || true

@@ -54,7 +54,7 @@ You act in two places only: the task's tmux window, to tell Claude what to chang
 
 ## Requirements
 
-- `siki`, `git`, `tmux` 3.0 or later, `jq`, `claude`, and `gh` logged in to the repository.
+- `siki`, `git`, `bash`, `tmux` 3.0 or later, `jq`, `claude`, and `gh` logged in to the repository.
 - A clone of the repository with `origin/HEAD` set. `git clone` sets it; otherwise run `git remote set-head origin --auto`.
 - Repository settings on GitHub:
   - **Branch protection with required approvals** on the default branch. Without it, auto-merge merges the PR as soon as you click Ready for review.
@@ -110,7 +110,7 @@ One adapter wraps one tool and acts on the current task, through `SIKI_PROJECT` 
 
 | Adapter | Commands |
 |---|---|
-| `siki-worktree` | `ensure <base>`, `fetch`, `remove` |
+| `siki-worktree` | `ensure <base>`, `fetch`, `remove`; creates worktrees with `git-wt`, which copies the files listed in the clone's `.worktreeinclude`, such as `.env` |
 | `siki-tmux` | `ensure <command>...`, `send <text>`, `exists`, `kill` |
 | `siki-claude` | `start <prompt>`, `wait`, `review <prompt>` |
 | `siki-gh` | `state <branch>`, `ensure-draft <branch> <base> <issue>`, `wait <pr> ready\|retargeted\|merged`, `auto-merge <pr>` |
