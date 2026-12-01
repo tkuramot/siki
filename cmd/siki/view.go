@@ -235,8 +235,6 @@ func changeKind(k core.ChangeKind) string {
 		return "modify"
 	case core.ChangeRestored:
 		return "restore"
-	case core.ChangeDeleted:
-		return "delete"
 	case core.ChangeRemoved:
 		return "remove"
 	}

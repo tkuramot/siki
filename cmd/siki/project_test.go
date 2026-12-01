@@ -58,8 +58,8 @@ func TestProjectApply(t *testing.T) {
 	if _, err := sikiErr(dir, "project", "apply", "smaller.yaml"); err == nil {
 		t.Error("dropping a pending task without --allow-remove succeeded")
 	}
-	if out := siki(t, dir, "project", "apply", "smaller.yaml", "--allow-remove"); !strings.Contains(out, "delete     b\nplan_seq 1 -> 2\n") {
-		t.Errorf("apply --allow-remove = %q, want a delete", out)
+	if out := siki(t, dir, "project", "apply", "smaller.yaml", "--allow-remove"); !strings.Contains(out, "remove     b\nplan_seq 1 -> 2\n") {
+		t.Errorf("apply --allow-remove = %q, want a remove", out)
 	}
 }
 

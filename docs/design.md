@@ -233,7 +233,7 @@ To retry from scratch instead, the human changes a var the pipeline keys on (e.g
 |---|---|
 | `base_seq` | The `plan_seq` the diff was taken against |
 | `plan_seq` | The plan's `plan_seq` after the apply; equals `base_seq` if nothing changed. Absent with `--dry-run` |
-| `kind` | `add`, `modify`, `restore`, `remove` (dropped and kept as history), or `delete` (dropped before it ever started) |
+| `kind` | `add`, `modify`, `restore`, or `remove` (dropped from the plan; kept as history if it ever started) |
 | `fields` | For `modify` and `restore`: which of `title`, `deps`, `vars` differ, and `order` when the task moves among the tasks that stay in the plan |
 
 A replan script shows the dry run's diff to the human and applies with `--base-seq` set to its `base_seq`, so what is applied is exactly what was approved; the resulting `plan_seq` is the `--base-seq` of the next revision.

@@ -189,8 +189,6 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 			return nil, fmt.Errorf("task %s (attempt %d) is active; stop it before removing it from the plan", t.ID, t.Attempt)
 		case t.State != Done && !opts.AllowRemove:
 			return nil, fmt.Errorf("task %s is %s; removing it from the plan needs --allow-remove", t.ID, t.State)
-		case t.Attempt == 0:
-			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeDeleted})
 		default:
 			changes = append(changes, Change{TaskID: t.ID, Kind: ChangeRemoved})
 		}

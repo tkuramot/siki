@@ -15,8 +15,7 @@ const (
 	ChangeAdded    ChangeKind = "add"
 	ChangeModified ChangeKind = "modify"
 	ChangeRestored ChangeKind = "restore"
-	ChangeDeleted  ChangeKind = "delete" // dropped from the plan before it ever started: gone
-	ChangeRemoved  ChangeKind = "remove" // dropped from the plan after it started: kept as history (§4.6)
+	ChangeRemoved  ChangeKind = "remove" // dropped from the plan: kept as history if it ever started (§4.6)
 )
 
 // ChangeField is a part of a task that applying a plan changes.

@@ -42,7 +42,7 @@ func TestTasksDiff(t *testing.T) {
 		{name: "unfinished removal needs the flag", plan: []plan.Task{coretest.Task("active")}, wantErr: true},
 		{
 			name: "removal with the flag", plan: []plan.Task{coretest.Task("active")}, opts: core.ApplyOptions{AllowRemove: true},
-			want: []string{"delete pending", "remove failed", "remove done"},
+			want: []string{"remove pending", "remove failed", "remove done"},
 		},
 		{
 			name: "done may be dropped without a flag and still depended on",

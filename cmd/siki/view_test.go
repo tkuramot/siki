@@ -90,7 +90,6 @@ func TestKindContract(t *testing.T) {
 		core.ChangeAdded:    "add",
 		core.ChangeModified: "modify",
 		core.ChangeRestored: "restore",
-		core.ChangeDeleted:  "delete",
 		core.ChangeRemoved:  "remove",
 	}
 	for k, want := range changes {
