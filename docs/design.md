@@ -1,6 +1,6 @@
 # siki Design
 
-This document specifies siki v1: the smallest version that meets the requirements. §1–§9 say what siki does; §10 says why. Features deliberately left out, and how to add them without breaking v1 users, are in §11.
+This document specifies siki v1: the smallest version that meets the goals of §1.1. Releases implementing it are numbered 0.x (§11.1). §1–§9 say what siki does; §10 says why. Features deliberately left out, and how to add them without breaking v1 users, are in §11.
 
 ## 1. Overview
 
@@ -251,7 +251,11 @@ One JSON object per line in `events.jsonl`. Envelope fields are fixed; the paylo
 {"seq":42,"format":1,"time":"2026-11-29T16:40:00+09:00","type":"milestone.reached","task_id":"add-orders-table","attempt":1,"data":{"milestone":"ready"}}
 ```
 
-`format` is the log format of the siki that appended the event. The format goes up when an older siki, skipping event types and fields it does not know (§11.1), would replay the log into a different board. A siki refuses to replay or append to a log holding an event of a format newer than its own, and says to upgrade, naming its own version: often the older siki is a second install that a pipeline finds first on `PATH`. The refusal is needed because a wrong board would lead to wrong decisions and to writes validated against it. `siki event list` still prints such a log, since it only passes lines on. Every event carries the format so that the refusal needs no header, and so that it holds as soon as a newer siki appends; the cost is that once it has, an older siki cannot be used on that project again.
+`format` is the log format of the siki that appended the event. It goes up when an older siki, skipping event types and fields it does not know (§11.1), would replay the log into a different board.
+
+- A siki refuses to replay or append to a log holding an event of a format newer than its own, since a wrong board would lead to wrong decisions and to writes validated against it. It says to upgrade and names its own version: often the older siki is a second install that a pipeline finds first on `PATH`.
+- `siki event list` still prints such a log, since it only passes lines on.
+- Every event carries the format, so the refusal needs no header and holds as soon as a newer siki appends. The cost is that from then on an older siki cannot be used on that project.
 
 `task_id` and `attempt` are present on task events. `attempt` is the attempt the event belongs to: the one `task.started` starts, the one a pipeline wrote for, the one that finished or is retried. A reader acting on one event, such as a notifier of `task.failed`, can name the attempt and its `tasks/<task>/<n>/pipeline.log` without replaying the log, even after a retry has moved the task on.
 
@@ -453,7 +457,17 @@ Each command builds one view of the board and renders it either as JSON or as te
 
 A task's JSON does not embed its dependencies' state; read each with `siki task show <dep> --json`.
 
-**Project.** `name`; `paused`; `plan_seq`, the `seq` of the last `plan.applied` (§4.6); `last_seq`, the `seq` of the last event (§5.4); `milestones` and `limits`, those in effect (D22), defaults applied (`{"speculation_depth": 1}`); `tasks`, a list in plan order (which is priority, §4.4), history last; and `resources`, those in effect, each:
+**Project.**
+
+| Key | Meaning |
+|---|---|
+| `name` | The project name |
+| `paused` | Whether the project is paused |
+| `plan_seq` | The `seq` of the last `plan.applied` (§4.6) |
+| `last_seq` | The `seq` of the last event (§5.4) |
+| `milestones`, `limits` | Those in effect (D22), defaults applied (`{"speculation_depth": 1}`) |
+| `tasks` | Each as above, in plan order (which is priority, §4.4), history last |
+| `resources` | Those in effect, each as below |
 
 ```json
 {"name": "open-prs", "capacity": 6,
@@ -523,7 +537,17 @@ limits:
 
 An edit to `milestones`, `resources`, or `limits` takes effect with `siki project load`, which records it in the log (D22). `load` compares each key with the one in effect, lists in order and `limits` with defaults applied, and appends one event per key that differs, or nothing; it prints the keys it changed, or that nothing changed. If a change breaks §4.3 or §4.4, it appends nothing and exits non-zero, naming the milestone and the task whose dependency names it, or the resource and the task whose waiting request it affects. It has no `--dry-run`: a rejected load changes nothing, and the change is the edit itself. Until the edit is loaded, `siki project run` on start and `siki project show` warn that `siki.yaml` differs from what is in effect.
 
-A project named by `--project` or `$SIKI_PROJECT`, as every pipeline names it, is found through `config-path` without opening `siki.yaml`, so a half-saved edit never fails a pipeline's reads and writes. A command that finds `siki.yaml` from the current directory parses the whole file to learn `name`. Of commands given the project by name, run parses `siki.yaml` on start for `pipeline`, `load` for the declarations, and `show` to warn as above. Every parse is strict (below), so a malformed `siki.yaml` stops `run`, `load`, and every command that finds it from the current directory, until fixed, loaded or not; `show` given the project by name warns instead and shows the board. If `siki.yaml` now names another project than the one it was found by, `run` and `load` refuse: restore the name to keep the project, or run `siki project init` next to the file to start a new one with an empty log.
+Which commands read `siki.yaml`, and what a malformed one does to them, depends on how they find the project. Every parse is strict (below), and a malformed file stays fatal until it is fixed, whether or not it was loaded.
+
+| Command | Reads `siki.yaml` | If it is malformed |
+|---|---|---|
+| Any command that finds the project from the current directory | The whole file, to learn `name` | Fails |
+| `run`, given the project by name | On start, for `pipeline` | Fails |
+| `load`, given the project by name | For the declarations | Fails |
+| `project show`, given the project by name | To warn of an edit not loaded | Warns, and shows the board |
+| Any other command given the project by name, as every pipeline's is | Never: the project is found through `config-path` | Unaffected, so a half-saved edit never fails a pipeline's reads and writes |
+
+If `siki.yaml` now names another project than the one it was found by, `run` and `load` refuse: restore the name to keep the project, or run `siki project init` next to the file to start a new one with an empty log.
 
 Unknown keys are an error, so a misspelled key cannot be silently ignored. So is a second YAML document (after `---`) in `siki.yaml` or a plan file, which would otherwise be dropped. The plan is not stored in `siki.yaml`: it lives in the event log, and `plan.yaml` is only the input to `apply` (D6).
 
@@ -708,7 +732,14 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 - **`limits` too,** although only run decides with it: `siki project show` reports the waits it causes, and from the board it shows the depth run uses, not one edited since. A changed `speculation_depth` applies to starts after it; relaunches never re-evaluate it (§6.2).
 - **Any time, by the human:** run decides from the board on every poll, so a load takes effect without a restart. Pipelines are not meant to call `load`: a planner that did would adopt a half-done edit. run on start and `siki project show` warn while `siki.yaml` differs from what is in effect (§8), but run does not refuse to start: an edit waiting to be loaded must not force the human to settle the plan before restarting run.
 - **Naming:** `load` rather than `reload`, since the first load is no different from later ones. Rejected: `declare`, since `siki project declare` reads as declaring the project.
-- **Rejected:** Adopting when run starts: until run first starts, commands would have to read `siki.yaml` instead; every edit would need a restart, which relaunches every pipeline; and nothing could be refused without keeping the project from running. Adopting on every poll of run: an edit is adopted before the human applies a plan that uses it, and nobody watches run's output for a rejection. Making `project apply` adopt: planners inside pipelines call it. Recording at `init`: it writes an empty template that the human then edits, so a load is needed anyway. A snapshot file written by run: state that validates writes belongs in the log (D6). One event for all keys: it would record unchanged keys, while each key is validated alone. One type with a `kind` in `data`: the payload's shape would no longer follow from the type, and `--type` could not select it (D6, §5.4).
+- **Rejected:**
+  - Adopting when run starts: until run first starts, commands would have to read `siki.yaml` instead; every edit would need a restart, which relaunches every pipeline; and nothing could be refused without keeping the project from running.
+  - Adopting on every poll of run: an edit is adopted before the human applies a plan that uses it, and nobody watches run's output for a rejection.
+  - Making `project apply` adopt: planners inside pipelines call it.
+  - Recording at `init`: it writes an empty template that the human then edits, so a load is needed anyway.
+  - A snapshot file written by run: state that validates writes belongs in the log (D6).
+  - One event for all keys: it would record unchanged keys, while each key is validated alone.
+  - One type with a `kind` in `data`: the payload's shape would no longer follow from the type, and `--type` could not select it (D6, §5.4).
 
 ## 11. Later features and compatibility
 
@@ -747,7 +778,9 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Explicit priority:** resource requests are granted in plan order (§4.4). Add a per-task priority if plan order is not enough.
 - **Starvation:** because grantable requests overtake ones that cannot be granted yet, a request for several resources can wait indefinitely while smaller ones keep taking units. Add aging, or stop overtaking, if it bites.
 
-## 13. Implementation plan
+## 13. Implementation and layout
+
+v1 was built in these phases. M1–M3 are done. M4 and M5 are done in part: the `plan` skill writes and revises plans, but no example pipeline replans before its dependents start, and `claude-tmux-github` follows a dependency by merging, not by rebasing.
 
 | Phase | Scope | Done when |
 |---|---|---|
