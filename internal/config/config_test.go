@@ -52,3 +52,26 @@ func TestParseKeepsResourceOrder(t *testing.T) {
 		t.Errorf("default limits.speculation_depth = %d, want 1", c.Limits.SpeculationDepth)
 	}
 }
+
+// A limit siki.yaml leaves out keeps its default; one it sets, even to 0, is kept.
+func TestParseLimitsDefaults(t *testing.T) {
+	tests := []struct {
+		limits string
+		want   int
+	}{
+		{limits: "", want: 1},
+		{limits: "limits:", want: 1},
+		{limits: "limits: {}", want: 1},
+		{limits: "limits: {speculation_depth: 0}", want: 0},
+		{limits: "limits: {speculation_depth: 3}", want: 3},
+	}
+	for _, tt := range tests {
+		c, err := Parse([]byte("name: p\npipeline: [x]\n" + tt.limits))
+		if err != nil {
+			t.Fatalf("%q: %v", tt.limits, err)
+		}
+		if c.Limits.SpeculationDepth != tt.want {
+			t.Errorf("%q: speculation_depth = %d, want %d", tt.limits, c.Limits.SpeculationDepth, tt.want)
+		}
+	}
+}

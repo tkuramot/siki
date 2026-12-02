@@ -39,10 +39,12 @@ type Resource struct {
 // Limits are the limits of siki.yaml. Its JSON is the limits.set payload,
 // a public contract (§5.3, §11.1).
 type Limits struct {
-	SpeculationDepth int `json:"speculation_depth"`
+	SpeculationDepth int `json:"speculation_depth" yaml:"speculation_depth"`
 }
 
-// DefaultLimits are the limits of a siki.yaml that sets none.
+// DefaultLimits are the limits of a siki.yaml that sets none. siki.yaml and
+// limits.set are decoded into them, so a limit either leaves out, or a later
+// version adds, keeps its default (§11.1).
 func DefaultLimits() Limits { return Limits{SpeculationDepth: 1} }
 
 type rawConfig struct {
@@ -53,14 +55,12 @@ type rawConfig struct {
 		Name     string `yaml:"name"`
 		Capacity int    `yaml:"capacity"`
 	} `yaml:"resources"`
-	Limits struct {
-		MaxSpeculationDepth *int `yaml:"speculation_depth"`
-	} `yaml:"limits"`
+	Limits Limits `yaml:"limits"`
 }
 
 // Parse decodes and validates siki.yaml. Unknown keys are an error.
 func Parse(data []byte) (*Config, error) {
-	var raw rawConfig
+	raw := rawConfig{Limits: DefaultLimits()}
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
@@ -75,7 +75,7 @@ func Parse(data []byte) (*Config, error) {
 		Pipeline: raw.Pipeline,
 		Declarations: Declarations{
 			Milestones: raw.Milestones,
-			Limits:     DefaultLimits(),
+			Limits:     raw.Limits,
 		},
 	}
 	if !name.Valid(c.Name) {
@@ -104,11 +104,8 @@ func Parse(data []byte) (*Config, error) {
 		}
 		c.Resources = append(c.Resources, Resource{Name: r.Name, Capacity: r.Capacity})
 	}
-	if d := raw.Limits.MaxSpeculationDepth; d != nil {
-		if *d < 0 {
-			return nil, errors.New("siki.yaml: limits.speculation_depth must not be negative")
-		}
-		c.Limits.SpeculationDepth = *d
+	if c.Limits.SpeculationDepth < 0 {
+		return nil, errors.New("siki.yaml: limits.speculation_depth must not be negative")
 	}
 	return c, nil
 }
