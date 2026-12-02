@@ -545,7 +545,7 @@ Which commands read `siki.yaml`, and what a malformed one does to them, depends 
 | `run`, given the project by name | On start, for `pipeline` | Fails |
 | `load`, given the project by name | For the declarations | Fails |
 | `project show`, given the project by name | To warn of an edit not loaded | Warns, and shows the board |
-| Any other command given the project by name, as every pipeline's is | Never: the project is found through `config-path` | Unaffected, so a half-saved edit never fails a pipeline's reads and writes |
+| Any other command given the project by name, as in every pipeline | Never: the project is found through `config-path` | Unaffected, so a half-saved edit never fails a pipeline's reads and writes |
 
 If `siki.yaml` now names another project than the one it was found by, `run` and `load` refuse: restore the name to keep the project, or run `siki project init` next to the file to start a new one with an empty log.
 
@@ -780,7 +780,7 @@ v1 commits to these rules so that later versions can add features without breaki
 
 ## 13. Implementation and layout
 
-v1 was built in these phases. M1–M3 are done. M4 and M5 are done in part: the `plan` skill writes and revises plans, but no example pipeline replans before its dependents start, and `claude-tmux-github` follows a dependency by merging, not by rebasing.
+v1 is built in these phases. M1–M3 are done. M4 and M5 are done in part: the `plan` skill writes and revises plans, but no example pipeline replans before its dependents start, and `claude-tmux-github` follows a dependency by merging, not by rebasing.
 
 | Phase | Scope | Done when |
 |---|---|---|
