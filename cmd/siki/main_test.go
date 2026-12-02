@@ -214,3 +214,34 @@ func TestVersion(t *testing.T) {
 		}
 	}
 }
+
+// A log that a newer siki wrote to is refused, saying which siki this is and
+// where to look for an older one (§5.1).
+func TestNewerFormatHint(t *testing.T) {
+	dir := newProject(t)
+	stateHome, _ := project.StateHome(os.Getenv)
+	p, err := project.Nearest(dir, stateHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(p.StateDir.EventsFile(), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(`{"seq":100,"format":2,"time":"2026-12-01T00:00:00Z","type":"project.paused"}` + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	var stdout, stderr bytes.Buffer
+	a := newApp(dir, &stdout, &stderr)
+	a.version = "v1.2.3"
+	if code := a.main(context.Background(), []string{"project", "show"}); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	for _, want := range []string{"newer siki", "siki v1.2.3", "which -a siki"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr does not contain %q:\n%s", want, stderr.String())
+		}
+	}
+}

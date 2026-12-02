@@ -16,6 +16,7 @@ import (
 	"github.com/urfave/cli/v3"
 
 	"github.com/tkuramot/siki/internal/core"
+	"github.com/tkuramot/siki/internal/event"
 )
 
 // version is set at release build time with -ldflags "-X main.version=...".
@@ -70,6 +71,11 @@ func (a *app) main(ctx context.Context, args []string) int {
 	case errors.Is(err, errUsage):
 		fmt.Fprintln(a.stderr, "siki:", err)
 		return 2
+	case errors.Is(err, event.ErrNewerFormat):
+		fmt.Fprintln(a.stderr, "siki:", err)
+		// A pipeline may find an older siki on PATH than the one run is.
+		fmt.Fprintf(a.stderr, "siki: this is siki %s; every siki on PATH, pipelines' included, must be at least as new as the last one that wrote the log (see 'which -a siki')\n", a.version)
+		return 1
 	default:
 		fmt.Fprintln(a.stderr, "siki:", err)
 		return 1
