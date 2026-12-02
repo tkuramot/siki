@@ -1,19 +1,13 @@
 name: Release
 
-# Run by hand from main with the version to release, e.g. 0.2.0. Every check,
-# including a full build with the real tag, runs before the tag is pushed, so a
-# failed check leaves no tag behind: once the Go module proxy has fetched a tag,
-# it can never point at another commit. Nothing is committed to main.
-#
-# If publishing fails after the tag is pushed, run again with the same version:
-# that recovers from causes outside the repository, such as the token or the
-# network. A cause that needs a commit, such as a wrong tap in .goreleaser.yaml,
-# costs the version; release the next one.
+# Run from main with the version, e.g. 0.2.0. Every check runs before the tag
+# is pushed, since the Go module proxy pins a tag to its first commit.
+# If publishing fails after that, rerun with the same version.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version without the v, e.g. 0.2.0; one with -rc.1 is a prerelease, not published to the tap"
+        description: "Version, e.g. 0.2.0 or 0.2.0-rc.1"
         required: true
         type: string
 

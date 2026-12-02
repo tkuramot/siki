@@ -247,7 +247,7 @@ If you move `siki.yaml`, run `siki project init --force` in its new directory. s
 
 ## Stability
 
-siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the [compatibility rules](docs/design.md#111-compatibility-rules) of the design; a 0.x release that must break one bumps the minor version and says so in [CHANGELOG.md](CHANGELOG.md), with how to migrate. An older siki refuses an event log it cannot read rather than misread it.
+siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the [compatibility rules](docs/design.md#111-compatibility-rules); a release that breaks one says so in [CHANGELOG.md](CHANGELOG.md). An older siki refuses an event log it cannot read rather than misread it.
 
 ## Further reading
 
