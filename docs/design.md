@@ -713,7 +713,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 ### 11.1 Compatibility rules
 
-v1 commits to these rules so that later versions can add features without breaking pipelines, scripts, or logs:
+v1 commits to these rules so that later versions can add features without breaking pipelines, scripts, or logs. "v1" names the feature set this document specifies; releases implementing it are numbered 0.x. From 0.1.0 on, releases follow these rules. Until 1.0, a release may break one where it must: it then bumps the minor version and lists the break, with how to migrate, under **Breaking** in `CHANGELOG.md`.
 
 1. **Values may be added.** Task `state`, event `type`, and the `kind`s in `waiting_for` and apply's `changes` may gain new values (e.g. `canceled`). Readers of the `--json` output and of `events.jsonl` must tolerate values they do not know. siki itself does not replay a log it might misread: a value that changes the board comes with a new log format (§5.1), which an older siki refuses. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
 2. **JSON only grows.** Fields of the JSON that `--json` prints — task, project, resource, event, and apply — are only ever added, never renamed or removed. `siki event list --json` prints each event as committed, so fields added later reach readers through an older siki.

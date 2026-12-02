@@ -86,12 +86,20 @@ A resource counts units; it does not name them. For three interchangeable dev en
 
 ## Install
 
-Requires Go 1.27.4 or later. Pipelines read task data as JSON, so the examples below also use [jq](https://jqlang.org).
+On macOS, with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask tkuramot/tap/siki
+```
+
+Elsewhere, take a binary from the [releases](https://github.com/tkuramot/siki/releases), or build one with Go 1.27.4 or later:
 
 ```sh
 go install github.com/tkuramot/siki/cmd/siki@latest
-siki --help                  # if not found, add $(go env GOPATH)/bin to PATH
+siki --version               # if not found, add $(go env GOPATH)/bin to PATH
 ```
+
+Pipelines read task data as JSON, so the examples below also use [jq](https://jqlang.org). Keep one siki on `PATH`: pipelines call whichever `siki` they find first, and a siki older than the one that last wrote a project's log refuses to work on it.
 
 zsh completion covers commands, flags, task IDs, resource names, project names, and event types. Add this line to `~/.zshrc`, after `compinit`:
 
@@ -99,16 +107,15 @@ zsh completion covers commands, flags, task IDs, resource names, project names, 
 source <(siki completion zsh)
 ```
 
-To try the examples in `contrib/`, install from a clone instead, as the quick start does, so that the binary matches them.
+The examples in `contrib/` are not installed with the binary. Clone the release you installed (`git clone --branch v<version> https://github.com/tkuramot/siki`), so that they match it.
 
 ## Quick start
 
 [`contrib/examples/quickstart`](contrib/examples/quickstart) runs three tickets with `sleep` standing in for the agent and the review, so it needs only `siki` and `jq`. `add-orders-api` starts as soon as `add-orders-table`'s PR is open; `backfill-orders` waits for the table to merge. Two agents may implement at once, but only one PR may wait for review. The run takes about 30 seconds.
 
 ```sh
-git clone https://github.com/tkuramot/siki
-cd siki && go install ./cmd/siki      # the binary and the example come from the same commit
-cd contrib/examples/quickstart
+git clone --branch "$(siki --version | cut -d' ' -f3)" https://github.com/tkuramot/siki
+cd siki/contrib/examples/quickstart   # the example matches your siki
 siki project init && siki project load && siki project apply plan.yaml
 siki project run                      # stays in the foreground and prints nothing
 ```
@@ -138,6 +145,8 @@ A real pipeline creates a worktree, starts an agent, opens a PR, and waits for t
   /plugin marketplace add tkuramot/siki
   /plugin install siki@siki
   ```
+
+  The plugin follows the main branch, which may be ahead of the latest release; its skills check the installed siki before using a command. To pin it to your release instead, add the marketplace as `tkuramot/siki#v<version>`.
 
 - **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, you review the draft PR, and teammates review it after you; the pipeline merges it once a teammate approves. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
 
@@ -201,6 +210,10 @@ tasks/<task>/<n>/pipeline.log # pipeline stdout and stderr, per attempt
 ```
 
 If you move `siki.yaml`, run `siki project init --force` in its new directory. siki refuses to work with a `siki.yaml` other than the one registered for that name.
+
+## Stability
+
+siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the compatibility rules in [§11.1 of the design](docs/design.md#111-compatibility-rules) wherever possible. If a 0.x release must break one, it bumps the minor version and its entry in [CHANGELOG.md](CHANGELOG.md) says so under **Breaking**, with how to migrate. An older siki refuses an event log it cannot read rather than misread it.
 
 ## Further reading
 

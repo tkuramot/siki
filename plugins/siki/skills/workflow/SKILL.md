@@ -24,6 +24,8 @@ Material in this plugin:
 - `${CLAUDE_PLUGIN_ROOT}/skills/plan/SKILL.md`: how to write the plan once the workflow exists.
 - `${CLAUDE_PLUGIN_ROOT}/docs/design.md`: the authority. Read single chapters, e.g. `sed -n '/^## 6\./,/^## 7\./p'` for §6, the pipeline contract, which you should read before writing a pipeline from scratch. Also useful: §4.3–§4.5 (milestones, resources, outputs), §7 (commands), §8 (`siki.yaml`).
 
+This material follows siki's main branch and may describe commands or flags newer than the installed siki. Before relying on one, check it in `siki <command> --help`; if it is missing, tell the user which siki is installed (`siki --version`) and that the workflow needs a newer one, instead of working around it.
+
 ## 1. Learn the environment by looking, then ask
 
 Inspect before asking. The user should only answer what the machine cannot tell you.

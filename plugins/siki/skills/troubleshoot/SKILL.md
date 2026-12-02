@@ -1,6 +1,6 @@
 ---
 name: troubleshoot
-description: Diagnose a siki project that is stuck or misbehaving and propose the fix — a task that stays pending or active, a failed task, a `siki resource acquire` that hangs or is dropped, a rejected `siki task set` / `milestone` ("attempt token is not the current attempt's", "not active", "SIKI_ATTEMPT_TOKEN is not set"), dependents that don't start, `siki project run` refusing to start, or duplicate work after a crash. Use this whenever the user asks why a siki task is waiting, failing, or not starting, or pastes a siki error, even if they don't say "troubleshoot".
+description: Diagnose a siki project that is stuck or misbehaving and propose the fix — a task that stays pending or active, a failed task, a `siki resource acquire` that hangs or is dropped, a rejected `siki task set` / `milestone` ("attempt token is not the current attempt's", "not active", "SIKI_ATTEMPT_TOKEN is not set"), dependents that don't start, `siki project run` refusing to start, an "event log written by a newer siki" error, or duplicate work after a crash. Use this whenever the user asks why a siki task is waiting, failing, or not starting, or pastes a siki error, even if they don't say "troubleshoot".
 ---
 
 # Troubleshooting a siki project
@@ -81,6 +81,7 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 
 | Message | Cause and fix |
 |---|---|
+| `event log written by a newer siki: … upgrade siki` | A newer siki has appended to the log, and this one cannot replay it correctly (§5.1). Every siki that touches the project must be at least that new. If only pipelines' writes fail, the pipeline finds an older siki first on `PATH`: compare `which -a siki` and each one's `siki --version`, and propose upgrading or removing the old one. Going back to the older siki is not possible; never edit the log to get there |
 | `another siki project run is running` | Only one run per project. Find it with `pgrep -fl 'siki project run'` |
 | `project x belongs to <path>, not <path>` | Two `siki.yaml` files share a name, or the file moved. If it moved, run `siki project init --force` next to it. Otherwise rename one project |
 | `project x is not initialized` | Run `siki project init` next to `siki.yaml` |
