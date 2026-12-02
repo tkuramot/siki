@@ -2,8 +2,6 @@
 
 Three tickets, with `sleep` standing in for the agent and the review, so it needs nothing but `siki`, `sh`, and `jq`. It shows siki itself: a task starting on another's unmerged PR, resources capping each step, and pipelines that continue after a restart or a retry. The run takes about 30 seconds.
 
-Unlike the other examples, it uses no adapters, so its name does not list them (§13 of the [design](../../../docs/design.md)).
-
 ## Files
 
 | File | What it is |
@@ -19,7 +17,7 @@ Use the example from the release of siki you [installed](../../../README.md#inst
 ```sh
 git clone https://github.com/tkuramot/siki
 cd siki
-git checkout "$(siki --version | cut -d' ' -f3)"   # skip for a siki built from main
+git checkout "$(siki --version | awk '{print $NF}')"   # skip for a siki built from main
 cd contrib/examples/quickstart
 siki project init                   # registers this directory as the project quickstart
 siki project load                   # makes the milestone and resources of siki.yaml those in effect

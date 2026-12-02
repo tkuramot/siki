@@ -1,8 +1,8 @@
 # claude-tmux-github
 
-The name lists the adapters the example uses. The workflow: this example runs one GitHub issue per task through three reviews. Claude Code implements it in a tmux window, and an independent Claude reviews the diff. Then you review the draft PR, and your teammates review it after you. The pipeline merges the PR once a teammate approves it. Dependent tasks can start before the merge, on the draft PR or once you have reviewed it.
+This example runs one GitHub issue per task through three reviews. Claude Code implements it in a tmux window, and an independent Claude reviews the diff. Then you review the draft PR, and your teammates review it after you. The pipeline merges the PR once a teammate approves it. Dependent tasks can start before the merge, on the draft PR or once you have reviewed it.
 
-It is a reference to copy and adapt, not a library (§10 D17 of the [design](../../../docs/design.md)).
+It is a reference to copy and adapt, not a library (§10 D17 of the [design](../../../docs/design.md)). Its name lists the adapters it uses.
 
 ## Flow
 
