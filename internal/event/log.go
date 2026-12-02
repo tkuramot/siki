@@ -15,6 +15,9 @@ import (
 	"github.com/tkuramot/siki/internal/lock"
 )
 
+// ErrNewerFormat reports a log that a newer siki has written to (§5.1).
+var ErrNewerFormat = errors.New("event log written by a newer siki")
+
 // Log is a project's events.jsonl, with the lock file that serializes appends.
 type Log struct {
 	path     string
@@ -28,7 +31,8 @@ func NewLog(path, lockPath string, now func() time.Time) *Log {
 	return &Log{path: path, lockPath: lockPath, now: now}
 }
 
-// Read returns every complete event in the log. A missing log is empty.
+// Read returns every complete event in the log. A missing log is empty. A log
+// with an event of a newer format is rejected with ErrNewerFormat.
 func (l *Log) Read() ([]Event, error) {
 	data, err := os.ReadFile(l.path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -41,7 +45,7 @@ func (l *Log) Read() ([]Event, error) {
 }
 
 // Update holds the append lock while it passes the log to write and appends
-// the events write returns, assigning seq and time. Validating inside write
+// the events write returns, assigning seq, format, and time. Validating inside write
 // is what keeps a check and its append atomic (§5.2). It returns the appended
 // events.
 func (l *Log) Update(ctx context.Context, write func([]Event) ([]Event, error)) ([]Event, error) {
@@ -92,6 +96,7 @@ func (l *Log) Update(ctx context.Context, write func([]Event) ([]Event, error)) 
 	for i := range added {
 		seq++
 		added[i].Seq = seq
+		added[i].Format = Format
 		added[i].Time = now
 		// Encode ends the line with the newline that commits it.
 		if err := enc.Encode(added[i]); err != nil {
@@ -109,7 +114,8 @@ func (l *Log) Update(ctx context.Context, write func([]Event) ([]Event, error)) 
 
 // Scan passes emit every committed event with a seq greater than after, in
 // order, with its line exactly as committed (without the newline), so a reader
-// sees envelope fields this version does not know (§5.4, §11.1). With follow,
+// sees envelope fields this version does not know (§5.4, §11.1). It reads a
+// log of a newer format too, since it only passes lines on. With follow,
 // it then keeps polling for new events until ctx is done.
 func (l *Log) Scan(ctx context.Context, after int64, follow bool, poll time.Duration, emit func(Event, []byte) error) error {
 	// offset only ever advances to just past a newline. Update truncates only
@@ -178,6 +184,11 @@ func parse(data []byte) ([]Event, error) {
 		var e Event
 		if err := json.Unmarshal(line, &e); err != nil {
 			return nil, fmt.Errorf("event log line %d: %w", i+1, err)
+		}
+		// Replaying while skipping what it does not know would give a wrong
+		// board, and decisions or writes validated against it.
+		if e.Format > Format {
+			return nil, fmt.Errorf("%w: event %d has format %d, and this siki reads up to format %d; upgrade siki", ErrNewerFormat, e.Seq, e.Format, Format)
 		}
 		events = append(events, e)
 	}

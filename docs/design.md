@@ -248,8 +248,10 @@ A replan script shows the dry run's diff to the human and applies with `--base-s
 One JSON object per line in `events.jsonl`. Envelope fields are fixed; the payload lives in `data` (D6).
 
 ```json
-{"seq":42,"time":"2026-11-29T16:40:00+09:00","type":"milestone.reached","task_id":"add-orders-table","attempt":1,"data":{"milestone":"ready"}}
+{"seq":42,"format":1,"time":"2026-11-29T16:40:00+09:00","type":"milestone.reached","task_id":"add-orders-table","attempt":1,"data":{"milestone":"ready"}}
 ```
+
+`format` is the log format of the siki that appended the event; events appended before it was recorded lack it and are format 1. The format goes up when an older siki, skipping event types and fields it does not know (§11.1), would replay the log into a different board. A siki refuses to replay or append to a log holding an event of a format newer than its own, and says to upgrade: a wrong board would lead to wrong decisions and to writes validated against it. `siki event list` still prints such a log, since it only passes lines on. Every event carries the format so that the refusal needs no header, and so that it holds as soon as a newer siki appends; the cost is that once it has, an older siki cannot be used on that project again.
 
 `task_id` and `attempt` are present on task events. `attempt` is the attempt the event belongs to: the one `task.started` starts, the one a pipeline wrote for, the one that finished or is retried. A reader acting on one event, such as a notifier of `task.failed`, can name the attempt and its `tasks/<task>/<n>/pipeline.log` without replaying the log, even after a retry has moved the task on.
 
@@ -713,7 +715,7 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
 
 v1 commits to these rules so that later versions can add features without breaking pipelines, scripts, or logs:
 
-1. **Values may be added.** Task `state`, event `type`, and the `kind`s in `waiting_for` and apply's `changes` may gain new values (e.g. `canceled`). Readers of the `--json` output and of `events.jsonl` must tolerate values they do not know. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
+1. **Values may be added.** Task `state`, event `type`, and the `kind`s in `waiting_for` and apply's `changes` may gain new values (e.g. `canceled`). Readers of the `--json` output and of `events.jsonl` must tolerate values they do not know. siki itself does not replay a log it might misread: a value that changes the board comes with a new log format (§5.1), which an older siki refuses. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
 2. **JSON only grows.** Fields of the JSON that `--json` prints — task, project, resource, event, and apply — are only ever added, never renamed or removed. `siki event list --json` prints each event as committed, so fields added later reach readers through an older siki.
 3. **New features default to v1 behavior.** A new `siki.yaml` key, when absent, behaves exactly like v1.
 4. **New checks are opt-in.** A check that could reject what v1 accepts applies only when the caller provides the new input.

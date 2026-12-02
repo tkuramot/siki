@@ -210,3 +210,55 @@ func TestUpdateKeepsHTMLCharacters(t *testing.T) {
 		t.Errorf("Scan = %q, %v", got, err)
 	}
 }
+
+// Appended events record the format; events from before it was recorded read as format 1.
+func TestFormatRecorded(t *testing.T) {
+	l, path := newTestLog(t)
+	if err := os.WriteFile(path, []byte(`{"seq":1,"time":"2026-12-01T00:00:00Z","type":"project.paused"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := appendOne(context.Background(), l); err != nil {
+		t.Fatal(err)
+	}
+	events, err := l.Read()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := []int{events[0].Format, events[1].Format}; !slices.Equal(got, []int{0, Format}) {
+		t.Errorf("formats %v, want [0 %d]", got, Format)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `"format":1,`; !strings.Contains(string(data), want) {
+		t.Errorf("log does not contain %s:\n%s", want, data)
+	}
+}
+
+// A log that a newer siki wrote to is neither replayed nor appended to, but
+// Scan still passes its lines on (§5.1).
+func TestNewerFormat(t *testing.T) {
+	l, path := newTestLog(t)
+	newer := `{"seq":1,"format":2,"time":"2026-12-01T00:00:00Z","type":"task.canceled","task_id":"a","attempt":1}` + "\n"
+	if err := os.WriteFile(path, []byte(newer), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Read(); !errors.Is(err, ErrNewerFormat) {
+		t.Errorf("Read: %v, want ErrNewerFormat", err)
+	}
+	if err := appendOne(context.Background(), l); !errors.Is(err, ErrNewerFormat) {
+		t.Errorf("Update: %v, want ErrNewerFormat", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != newer {
+		t.Errorf("log changed:\n%s", data)
+	}
+	var lines []string
+	err := l.Scan(context.Background(), 0, false, time.Millisecond, func(_ Event, line []byte) error {
+		lines = append(lines, string(line))
+		return nil
+	})
+	if err != nil || len(lines) != 1 {
+		t.Errorf("Scan: %v, %d lines, want 1", err, len(lines))
+	}
+}

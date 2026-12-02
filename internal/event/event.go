@@ -55,10 +55,18 @@ func Types() []Type {
 // Known reports whether this version of siki defines the type.
 func (t Type) Known() bool { return slices.Contains(Types(), t) }
 
-// Event is one line of events.jsonl. Seq and Time are assigned by Log.Update.
-// Every task event carries TaskID and Attempt, the attempt it belongs to (§5.1).
+// Format is the log format this version of siki writes and the newest it
+// reads. It goes up when an older siki, skipping what it does not know, would
+// replay the log into a different board (§5.1).
+const Format = 1
+
+// Event is one line of events.jsonl. Seq, Format, and Time are assigned by
+// Log.Update. Every task event carries TaskID and Attempt, the attempt it
+// belongs to (§5.1).
 type Event struct {
-	Seq     int64           `json:"seq"`
+	Seq int64 `json:"seq"`
+	// Format is absent from events appended before it was recorded; they are format 1.
+	Format  int             `json:"format,omitempty"`
 	Time    time.Time       `json:"time"`
 	Type    Type            `json:"type"`
 	TaskID  string          `json:"task_id,omitempty"`
