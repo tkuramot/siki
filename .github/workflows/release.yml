@@ -1,18 +1,29 @@
 name: Release
 
-# Push a tag to release: git tag v0.1.0 && git push origin v0.1.0.
-# Nothing is committed to main. If a step fails, fix the cause and re-run the
-# job; the tag stays.
+# Run by hand with the version to release, e.g. 0.2.0. Every check runs before
+# the tag is pushed, so a failed check leaves no tag behind: once the Go module
+# proxy has fetched a tag, it can never point at another commit. Nothing is
+# committed to main. A run that fails after pushing the tag can be run again
+# with the same version from the same commit.
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, e.g. 0.2.0; one with -rc.1 is a prerelease, not published to the tap"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
+concurrency: release
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -20,25 +31,61 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: test (race)
-        run: make race
+
+      - name: check the version
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "release from main, not $GITHUB_REF" >&2
+            exit 1
+          fi
+          if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "version $VERSION is not like 0.2.0 or 0.2.0-rc.1" >&2
+            exit 1
+          fi
+          # A tag already on this commit is a rerun after a failed publish.
+          if tagged=$(git rev-parse --verify --quiet "refs/tags/v$VERSION^{commit}"); then
+            if [ "$tagged" != "$(git rev-parse HEAD)" ]; then
+              echo "tag v$VERSION exists on another commit" >&2
+              exit 1
+            fi
+          fi
+      - name: check the tap token
+        run: |
+          if [ -z "$HOMEBREW_TAP_GITHUB_TOKEN" ]; then
+            echo "secret HOMEBREW_TAP_GITHUB_TOKEN is not set" >&2
+            exit 1
+          fi
       - name: release notes from CHANGELOG.md
         run: |
-          version=${GITHUB_REF_NAME#v}
           # The section under "## [<version>]", up to the next "## [".
-          awk -v v="$version" '
+          awk -v v="$VERSION" '
             /^## \[/ { if (on) exit; on = index($0, "## [" v "]") == 1; next }
             on
           ' CHANGELOG.md >"$RUNNER_TEMP/notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
-            echo "CHANGELOG.md has no section for $version" >&2
+            echo "CHANGELOG.md has no section for $VERSION" >&2
             exit 1
           fi
-      - uses: goreleaser/goreleaser-action@v6
+      - name: test (race)
+        run: make race
+      - name: build
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean
+
+      - name: tag
+        run: |
+          if ! git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
+            git tag "v$VERSION"
+            git push origin "v$VERSION"
+          fi
+      - name: publish
+        uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
           args: release --clean --release-notes "${{ runner.temp }}/notes.md"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}

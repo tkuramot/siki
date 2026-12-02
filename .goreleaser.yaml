@@ -1,4 +1,4 @@
-# Release build: run by .github/workflows/release.yml on a v* tag.
+# Release build: run by .github/workflows/release.yml, which pushes the tag.
 version: 2
 
 project_name: siki
@@ -34,9 +34,13 @@ changelog:
 
 release:
   prerelease: auto
+  # A rerun after a failed publish uploads the archives again.
+  replace_existing_artifacts: true
 
 homebrew_casks:
   - name: siki
+    # A prerelease such as 0.2.0-rc.1 stays off the tap, so brew upgrade skips it.
+    skip_upload: auto
     repository:
       owner: tkuramot
       name: homebrew-tap
