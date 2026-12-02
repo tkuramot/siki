@@ -181,11 +181,14 @@ func TestMalformedConfig(t *testing.T) {
 	dir := newProject(t)
 	siki(t, dir, "project", "apply", "plan.yaml")
 	startTask(t, dir, "a")
+	go settleOnce(t, dir, grant)
+	siki(t, dir, "resource", "acquire", "agents")
 	writeFile(t, filepath.Join(dir, "siki.yaml"), "name: e2e\nresourc", 0o644)
 
 	t.Setenv("SIKI_PROJECT", "e2e")
 	siki(t, dir, "task", "set", "ref=abc")
 	siki(t, dir, "task", "milestone", "ready")
+	siki(t, dir, "resource", "acquire", "agents") // already held: returns at once
 	siki(t, dir, "resource", "release", "agents")
 	siki(t, dir, "task", "show", ".")
 	siki(t, dir, "event", "list")

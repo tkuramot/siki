@@ -38,8 +38,8 @@ func (p *Project) ReadConfig() (*config.Config, error) {
 		return nil, err
 	}
 	if cfg.Name != p.Name {
-		return nil, fmt.Errorf("%s names project %s, not %s; after renaming, run siki project init next to it",
-			p.ConfigPath, cfg.Name, p.Name)
+		return nil, fmt.Errorf("%s names project %s, not %s; restore name: %s to keep project %s, or run siki project init next to it to start project %s",
+			p.ConfigPath, cfg.Name, p.Name, p.Name, p.Name, cfg.Name)
 	}
 	return cfg, nil
 }

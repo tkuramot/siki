@@ -84,6 +84,8 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 | `another siki project run is running` | Only one run per project. Find it with `pgrep -fl 'siki project run'` |
 | `project x belongs to <path>, not <path>` | Two `siki.yaml` files share a name, or the file moved. If it moved, run `siki project init --force` next to it. Otherwise rename one project |
 | `project x is not initialized` | Run `siki project init` next to `siki.yaml` |
+| `<path> names project y, not x; …` | `name` in `siki.yaml` was changed. Restore it to keep project `x`; `siki project init` there starts a new project `y` with an empty log |
+| `<path>: …` (a YAML or validation error) | `siki.yaml` is malformed, perhaps saved mid-edit. It stops `run`, `load`, and commands run without `--project` or `$SIKI_PROJECT`; pipelines are unaffected. `project show` reports it as `warning: <path>: …` and still shows the board |
 | `warning: … in siki.yaml not in effect; run siki project load` | `siki.yaml` was edited but not loaded. Loading is the human's decision (§10 D22) |
 | `task … milestone … is not declared; declare it in siki.yaml and run siki project load` | `apply` checks the plan against the milestones in effect. Load first, or drop the edge |
 | `task x depends on milestone m of y; apply a plan without that dependency before dropping it` | `load` refuses to drop a milestone the plan names (§4.3). Apply a plan without the edge, then load |
