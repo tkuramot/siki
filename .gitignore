@@ -39,3 +39,6 @@ go.work.sum
 # siki binary built by go build in the root or cmd/siki
 /siki
 /cmd/siki/siki
+
+# goreleaser output
+/dist/

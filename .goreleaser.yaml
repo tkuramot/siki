@@ -1,0 +1,59 @@
+# Release build: run by .github/workflows/release.yml on a v* tag.
+version: 2
+
+project_name: siki
+
+builds:
+  - main: ./cmd/siki
+    binary: siki
+    env:
+      - CGO_ENABLED=0
+    # Unix only (§1.2 of docs/design.md).
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      # With the leading v, as go install prints it.
+      - -X main.version=v{{ .Version }}
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+      - CHANGELOG.md
+
+checksum:
+  name_template: checksums.txt
+
+# Release notes come from CHANGELOG.md (--release-notes in the workflow).
+changelog:
+  disable: true
+
+release:
+  prerelease: auto
+
+homebrew_casks:
+  - name: siki
+    repository:
+      owner: tkuramot
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/tkuramot/siki
+    description: Scheduler for coding agents working through tickets in parallel
+    license: MIT
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
+    commit_msg_template: "Brew cask update for {{ .ProjectName }} version {{ .Tag }}"
+    hooks:
+      pre:
+        # The binary is not signed, so Gatekeeper would refuse it.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/siki"]
+          end
