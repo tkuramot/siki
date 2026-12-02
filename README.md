@@ -107,15 +107,17 @@ zsh completion covers commands, flags, task IDs, resource names, project names, 
 source <(siki completion zsh)
 ```
 
-The examples in `contrib/` are not installed with the binary. Clone the release you installed (`git clone --branch v<version> https://github.com/tkuramot/siki`), so that they match it.
+The examples in `contrib/` are not installed with the binary. Use them from a clone, checked out at the release you installed, so that they match it.
 
 ## Quick start
 
 [`contrib/examples/quickstart`](contrib/examples/quickstart) runs three tickets with `sleep` standing in for the agent and the review, so it needs only `siki` and `jq`. `add-orders-api` starts as soon as `add-orders-table`'s PR is open; `backfill-orders` waits for the table to merge. Two agents may implement at once, but only one PR may wait for review. The run takes about 30 seconds.
 
 ```sh
-git clone --branch "$(siki --version | cut -d' ' -f3)" https://github.com/tkuramot/siki
-cd siki/contrib/examples/quickstart   # the example matches your siki
+git clone https://github.com/tkuramot/siki
+cd siki
+git checkout "$(siki --version | cut -d' ' -f3)"   # the example matches your siki; skip for one built from main
+cd contrib/examples/quickstart
 siki project init && siki project load && siki project apply plan.yaml
 siki project run                      # stays in the foreground and prints nothing
 ```
@@ -146,7 +148,7 @@ A real pipeline creates a worktree, starts an agent, opens a PR, and waits for t
   /plugin install siki@siki
   ```
 
-  The plugin follows the main branch, which may be ahead of the latest release; its skills check the installed siki before using a command. To pin it to your release instead, add the marketplace as `tkuramot/siki#v<version>`.
+  The plugin follows the main branch, which may be ahead of the latest release; its `workflow` skill checks the installed siki before writing a command into a pipeline. To pin it to your release instead, add the marketplace as `tkuramot/siki#v<version>`.
 
 - **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, you review the draft PR, and teammates review it after you; the pipeline merges it once a teammate approves. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
 

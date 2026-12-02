@@ -14,12 +14,12 @@ Unlike the other examples, it uses no adapters, so its name does not list them (
 
 ## Run it
 
-Build siki and use the example from the same commit, so that the two agree:
+Use the example from the release of siki you [installed](../../../README.md#install), so that the two agree:
 
 ```sh
 git clone https://github.com/tkuramot/siki
 cd siki
-go install ./cmd/siki               # if siki is not found, add $(go env GOPATH)/bin to PATH
+git checkout "$(siki --version | cut -d' ' -f3)"   # skip for a siki built from main
 cd contrib/examples/quickstart
 siki project init                   # registers this directory as the project quickstart
 siki project load                   # makes the milestone and resources of siki.yaml those in effect

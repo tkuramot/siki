@@ -1,6 +1,6 @@
 # Changelog
 
-Changes that matter to people using siki: the CLI, `siki.yaml`, the `--json` output, the event log, and `contrib/`. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While siki is at 0.x, a release that breaks one of these bumps the minor version and lists it under **Breaking**, with how to migrate.
+Changes that matter to people using siki. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While siki is at 0.x, a release that breaks a compatibility rule of [§11.1 of the design](docs/design.md#111-compatibility-rules) bumps the minor version and lists the break under **Breaking**, with how to migrate.
 
 ## [Unreleased]
 
