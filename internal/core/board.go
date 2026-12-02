@@ -18,44 +18,45 @@ import (
 
 // Board is the replay of a project's event log.
 type Board struct {
-	Paused  bool
-	PlanSeq int64 // seq of the last plan.applied (§4.6)
-	LastSeq int64 // seq of the last event, where a reader of the log starts from now (§5.4)
-	Tasks   Tasks
-	granted map[int64]bool // seqs of the resource requests that were granted
+	Declared config.Declarations // in effect: the last ones siki project load recorded (D22)
+	Paused   bool
+	PlanSeq  int64 // seq of the last plan.applied (§4.6)
+	LastSeq  int64 // seq of the last event, where a reader of the log starts from now (§5.4)
+	Tasks    Tasks
+	granted  map[int64]bool // seqs of the resource requests that were granted
 }
 
 // Decide returns the decisions run appends for the board as it is: a start
 // for every pending task in the plan with nothing to wait for, then every
 // grantable resource request. newToken supplies the token of the attempt it
 // starts for a task; the decision records only its hash.
-func (b *Board) Decide(decl *config.Declarations, newToken func(taskID string) string) []event.Event {
+func (b *Board) Decide(newToken func(taskID string) string) []event.Event {
 	var decisions []event.Event
 	for _, t := range b.Tasks.All() {
-		if t.State == Pending && t.InPlan && len(b.Blockers(decl, t)) == 0 {
+		if t.State == Pending && t.InPlan && len(b.Blockers(t)) == 0 {
 			e := event.New(event.TaskStarted, t.ID, event.TaskStartedData{TokenHash: event.HashToken(newToken(t.ID))})
 			e.Attempt = t.Attempt + 1
 			decisions = append(decisions, e)
 		}
 	}
-	return append(decisions, b.Tasks.decideGrants(decl)...)
+	return append(decisions, b.Tasks.decideGrants(&b.Declared)...)
 }
 
 // Blockers returns why a pending task cannot start yet; none means it can (§9.4).
-func (b *Board) Blockers(decl *config.Declarations, t *Task) []Wait {
+func (b *Board) Blockers(t *Task) []Wait {
 	var waits []Wait
 	if b.Paused {
 		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return append(waits, b.Tasks.DepWaits(decl, t)...)
+	return append(waits, b.Tasks.DepWaits(&b.Declared, t)...)
 }
 
 // Waits returns what a task waits for: its blockers while pending in
 // the plan, its resource requests while active.
-func (b *Board) Waits(decl *config.Declarations, t *Task) []Wait {
+func (b *Board) Waits(t *Task) []Wait {
 	switch {
 	case t.State == Pending && t.InPlan:
-		return b.Blockers(decl, t)
+		return b.Blockers(t)
 	case t.State == Active:
 		if t.WaitingRequest != nil {
 			return []Wait{{Kind: WaitResource, Resources: t.WaitingRequest.Resources}}
@@ -83,12 +84,38 @@ func (b *Board) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, 
 	if opts.BaseSeq != nil && *opts.BaseSeq != b.PlanSeq {
 		return nil, nil, fmt.Errorf("the plan changed since --base-seq %d (now %d); re-read it and apply again", *opts.BaseSeq, b.PlanSeq)
 	}
-	changes, err := b.Tasks.Diff(p, opts)
+	changes, err := b.Tasks.Diff(p, &b.Declared, opts)
 	if err != nil || len(changes) == 0 {
 		// An unchanged plan appends nothing, so it does not make other planners' --base-seq stale.
 		return changes, nil, err
 	}
 	return changes, []event.Event{event.New(event.PlanApplied, "", event.PlanAppliedData{Plan: p})}, nil
+}
+
+// Load validates siki project load of d, the declarations of siki.yaml, and
+// returns the siki.yaml keys that change and an event for each (D22). It
+// rejects a change that the plan or a waiting request relies on (§4.3, §4.4),
+// and appends nothing then.
+func (b *Board) Load(d config.Declarations) ([]string, []event.Event, error) {
+	keys := d.ChangedKeys(&b.Declared)
+	var events []event.Event
+	for _, key := range keys {
+		switch key {
+		case "milestones":
+			if err := b.Tasks.checkMilestonesKept(d.Milestones); err != nil {
+				return nil, nil, err
+			}
+			events = append(events, event.New(event.MilestoneDeclared, "", event.MilestoneDeclaredData{Milestones: nonNil(d.Milestones)}))
+		case "resources":
+			if err := b.Tasks.checkRequestsKept(&d); err != nil {
+				return nil, nil, err
+			}
+			events = append(events, event.New(event.ResourceDeclared, "", event.ResourceDeclaredData{Resources: nonNil(d.Resources)}))
+		case "limits":
+			events = append(events, event.New(event.LimitsSet, "", event.LimitsSetData{Limits: d.Limits}))
+		}
+	}
+	return keys, events, nil
 }
 
 // Retry validates siki task retry: every named task must be failed and in the plan.
@@ -130,7 +157,8 @@ func (b *Board) Withdraw(seq int64) []event.Event {
 // Reduce replays events into a Board. Event types it does not know are
 // skipped, so logs written by later versions stay readable (§11.1).
 func Reduce(events []event.Event) (*Board, error) {
-	b := &Board{}
+	// A log that records no declarations has none, like an empty siki.yaml (§5.3).
+	b := &Board{Declared: config.Declarations{Limits: config.DefaultLimits()}}
 	for _, e := range events {
 		if err := b.reduce(e); err != nil {
 			return nil, err
@@ -149,6 +177,27 @@ func (b *Board) reduce(e event.Event) error {
 		}
 		b.Tasks.replace(d.Plan)
 		b.PlanSeq = e.Seq
+		return nil
+	case event.MilestoneDeclared:
+		var d event.MilestoneDeclaredData
+		if err := e.Decode(&d); err != nil {
+			return err
+		}
+		b.Declared.Milestones = d.Milestones
+		return nil
+	case event.ResourceDeclared:
+		var d event.ResourceDeclaredData
+		if err := e.Decode(&d); err != nil {
+			return err
+		}
+		b.Declared.Resources = d.Resources
+		return nil
+	case event.LimitsSet:
+		var d event.LimitsSetData
+		if err := e.Decode(&d); err != nil {
+			return err
+		}
+		b.Declared.Limits = d.Limits
 		return nil
 	case event.ProjectPaused:
 		b.Paused = true
@@ -228,4 +277,11 @@ func (b *Board) reduce(e event.Event) error {
 		t.dropHoldings(d.Resources)
 	}
 	return nil
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
 }

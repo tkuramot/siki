@@ -43,19 +43,26 @@ func TestTaskSetOutputsRejectsMalformedKey(t *testing.T) {
 
 func TestTaskReachMilestone(t *testing.T) {
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Reached("a", "ready"))
+	dropped := &config.Declarations{Milestones: []string{"merged"}}
 	tests := []struct {
 		name      string
+		decl      *config.Declarations // coretest.Declarations if nil
 		milestone string
 		wantN     int
 		wantErr   bool
 	}{
 		{name: "undeclared", milestone: "unknown", wantErr: true},
 		{name: "already reached", milestone: "ready"},
+		{name: "already reached, dropped by a load", decl: dropped, milestone: "ready"},
 		{name: "new", milestone: "merged", wantN: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := b.Tasks.Get("a").ReachMilestone(coretest.Declarations(1), coretest.Token("a", 1), tt.milestone)
+			decl := tt.decl
+			if decl == nil {
+				decl = coretest.Declarations(1)
+			}
+			got, err := b.Tasks.Get("a").ReachMilestone(decl, coretest.Token("a", 1), tt.milestone)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
@@ -81,6 +88,8 @@ func TestTaskAcquire(t *testing.T) {
 		{name: "later declared while holding", holding: []string{"open-prs"}, request: []string{"staging"}, want: []string{"staging"}},
 		{name: "earlier declared while holding", holding: []string{"staging"}, request: []string{"open-prs"}, wantErr: true},
 		{name: "held resource is exempt", holding: []string{"staging"}, request: []string{"staging"}},
+		{name: "held resource dropped by a load", holding: []string{"db"}, request: []string{"db"}},
+		{name: "held resource dropped by a load comes first", holding: []string{"db"}, request: []string{"open-prs"}, want: []string{"open-prs"}},
 		{name: "undeclared", request: []string{"db"}, wantErr: true},
 		{name: "none", wantErr: true},
 		{name: "while another request waits", holding: []string{"open-prs"}, waiting: []string{"staging"}, request: []string{"staging"}, wantErr: true},
@@ -116,7 +125,8 @@ func TestTaskAcquire(t *testing.T) {
 
 func TestTaskRelease(t *testing.T) {
 	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
-	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"), coretest.Granted("a", 3, "agents"))
+	// db was declared when it was granted, and a load dropped it since.
+	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents", "db"), coretest.Granted("a", 3, "agents", "db"))
 	tests := []struct {
 		name      string
 		resources []string
@@ -125,7 +135,9 @@ func TestTaskRelease(t *testing.T) {
 	}{
 		{name: "not held", resources: []string{"staging"}},
 		{name: "held", resources: []string{"agents"}, wantN: 1},
-		{name: "undeclared", resources: []string{"db"}, wantErr: true},
+		{name: "held, dropped by a load", resources: []string{"db"}, wantN: 1},
+		{name: "undeclared", resources: []string{"cache"}, wantErr: true},
+		{name: "none", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -92,6 +92,12 @@ func (a *app) command() *cli.Command {
 						Action:    a.projectInit,
 					},
 					{
+						Name:      "load",
+						Usage:     "make the milestones, resources, and limits of siki.yaml those in effect",
+						ArgsUsage: " ",
+						Action:    a.projectLoad,
+					},
+					{
 						Name:      "apply",
 						Usage:     "set the plan",
 						ArgsUsage: "<file>",

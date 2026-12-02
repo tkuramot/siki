@@ -55,11 +55,13 @@ func TestTasksDiff(t *testing.T) {
 			wantErr: true,
 		},
 		{name: "unknown dependency", plan: append(slices.Clone(unchanged), coretest.Task("new", coretest.OnDone("nope"))), wantErr: true},
+		{name: "declared milestone", plan: append(slices.Clone(unchanged), coretest.Task("new", coretest.OnMilestone("active", "ready"))), want: []string{"add new"}},
+		{name: "undeclared milestone", plan: append(slices.Clone(unchanged), coretest.Task("new", coretest.OnMilestone("active", "nope"))), wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b, _ := coretest.Replay(t, slices.Clone(history)...)
-			changes, err := b.Tasks.Diff(plan.Plan{Tasks: tt.plan}, tt.opts)
+			changes, err := b.Tasks.Diff(plan.Plan{Tasks: tt.plan}, coretest.Declarations(1), tt.opts)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -80,10 +82,10 @@ func TestTasksDiff(t *testing.T) {
 func TestTasksDiffRestore(t *testing.T) {
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Done("a"), coretest.Applied(coretest.Task("b")))
 	both := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
-	if _, err := b.Tasks.Diff(both, core.ApplyOptions{}); err == nil {
+	if _, err := b.Tasks.Diff(both, coretest.Declarations(1), core.ApplyOptions{}); err == nil {
 		t.Error("restoring history without --allow-restore accepted")
 	}
-	if _, err := b.Tasks.Diff(both, core.ApplyOptions{AllowRestore: true}); err != nil {
+	if _, err := b.Tasks.Diff(both, coretest.Declarations(1), core.ApplyOptions{AllowRestore: true}); err != nil {
 		t.Errorf("restore with --allow-restore: %v", err)
 	}
 }

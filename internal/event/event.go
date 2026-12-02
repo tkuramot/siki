@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/plan"
 )
 
@@ -20,6 +21,9 @@ type Type string
 // Facts, appended by any command.
 const (
 	PlanApplied       Type = "plan.applied"
+	MilestoneDeclared Type = "milestone.declared"
+	ResourceDeclared  Type = "resource.declared"
+	LimitsSet         Type = "limits.set"
 	OutputsSet        Type = "outputs.set"
 	MilestoneReached  Type = "milestone.reached"
 	TaskRetried       Type = "task.retried"
@@ -42,7 +46,7 @@ const (
 // Types returns every type this version of siki defines, facts first.
 func Types() []Type {
 	return []Type{
-		PlanApplied, OutputsSet, MilestoneReached, TaskRetried, ProjectPaused, ProjectResumed,
+		PlanApplied, MilestoneDeclared, ResourceDeclared, LimitsSet, OutputsSet, MilestoneReached, TaskRetried, ProjectPaused, ProjectResumed,
 		ResourceRequested, ResourceReleased, ResourceWithdrawn,
 		TaskStarted, TaskRelaunched, ResourceGranted, TaskDone, TaskFailed,
 	}
@@ -90,6 +94,23 @@ func (e Event) Decode(v any) error {
 // PlanAppliedData is the payload of plan.applied.
 type PlanAppliedData struct {
 	Plan plan.Plan `json:"plan"`
+}
+
+// MilestoneDeclaredData is the payload of milestone.declared: every milestone
+// in effect, in declaration order.
+type MilestoneDeclaredData struct {
+	Milestones []string `json:"milestones"`
+}
+
+// ResourceDeclaredData is the payload of resource.declared: every resource in
+// effect, in declaration order, which acquire relies on (§4.4).
+type ResourceDeclaredData struct {
+	Resources []config.Resource `json:"resources"`
+}
+
+// LimitsSetData is the payload of limits.set: every limit, defaults applied.
+type LimitsSetData struct {
+	Limits config.Limits `json:"limits"`
 }
 
 // OutputsSetData is the payload of outputs.set.

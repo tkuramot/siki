@@ -144,9 +144,10 @@ func (ts *Tasks) waitingRequester(seq int64) *Task {
 	return nil
 }
 
-// Diff checks p against the tasks as they are and returns what applying
-// it changes (§4.6). p must already satisfy plan.Validate.
-func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
+// Diff checks p against the tasks as they are and the milestones in effect,
+// and returns what applying it changes (§4.6). p must already satisfy
+// plan.Validate.
+func (ts *Tasks) Diff(p plan.Plan, decl *config.Declarations, opts ApplyOptions) ([]Change, error) {
 	inPlan := make(map[string]bool, len(p.Tasks))
 	for _, pt := range p.Tasks {
 		inPlan[pt.ID] = true
@@ -174,6 +175,9 @@ func (ts *Tasks) Diff(p plan.Plan, opts ApplyOptions) ([]Change, error) {
 			}
 		}
 		for _, d := range pt.Deps {
+			if d.Milestone != "" && !decl.HasMilestone(d.Milestone) {
+				return nil, fmt.Errorf("task %s: milestone %q is not declared; declare it in siki.yaml and run siki project load", pt.ID, d.Milestone)
+			}
 			if err := ts.checkDep(inPlan, pt.ID, d); err != nil {
 				return nil, err
 			}
@@ -233,6 +237,48 @@ func (ts *Tasks) checkDep(inPlan map[string]bool, taskID string, d plan.Dep) err
 		return fmt.Errorf("task %s: dependency %s is neither in the plan nor done in history", taskID, d.TaskID)
 	case dep.State != Done:
 		return fmt.Errorf("task %s: dependency %s is %s and not in the plan; add it back or drop the dependency", taskID, d.TaskID, dep.State)
+	}
+	return nil
+}
+
+// checkMilestonesKept rejects milestones that leave out one a dependency of a
+// task in the plan names, so the plan names only declared milestones (§4.3).
+func (ts *Tasks) checkMilestonesKept(milestones []string) error {
+	for _, t := range ts.list {
+		if !t.InPlan {
+			continue
+		}
+		for _, d := range t.Deps {
+			if d.Milestone != "" && !slices.Contains(milestones, d.Milestone) {
+				return fmt.Errorf("task %s depends on milestone %s of %s; apply a plan without that dependency before dropping it",
+					t.ID, d.Milestone, d.TaskID)
+			}
+		}
+	}
+	return nil
+}
+
+// checkRequestsKept rejects resources that drop one a waiting request names,
+// which could never be granted, or that put a requested resource before one
+// its task holds, so every waiting request keeps the order that rules out
+// deadlock (§4.4).
+func (ts *Tasks) checkRequestsKept(decl *config.Declarations) error {
+	for _, t := range ts.list {
+		r := t.WaitingRequest
+		if r == nil {
+			continue
+		}
+		need := t.unheld(r.Resources)
+		for _, name := range need {
+			if decl.ResourceIndex(name) < 0 {
+				return fmt.Errorf("task %s (attempt %d) waits for resource %s; it cannot be dropped until the request is settled",
+					t.ID, t.Attempt, name)
+			}
+		}
+		if res, held, ok := t.outOfOrder(decl, need); ok {
+			return fmt.Errorf("task %s (attempt %d) holds %s and waits for %s, which the new order puts before it",
+				t.ID, t.Attempt, held, res)
+		}
 	}
 	return nil
 }

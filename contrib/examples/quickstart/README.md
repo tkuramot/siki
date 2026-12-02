@@ -22,6 +22,7 @@ cd siki
 go install ./cmd/siki               # if siki is not found, add $(go env GOPATH)/bin to PATH
 cd contrib/examples/quickstart
 siki project init                   # registers this directory as the project quickstart
+siki project load                   # makes the milestone and resources of siki.yaml those in effect
 siki project apply plan.yaml
 siki project run                    # stays in the foreground and prints nothing
 ```
@@ -99,6 +100,7 @@ The state lives outside this directory. To start over, stop run and delete it:
 ```sh
 rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/siki/quickstart"
 siki project init
+siki project load
 siki project apply plan.yaml
 ```
 

@@ -1,7 +1,7 @@
 // Package plan parses plan files and checks the rules a plan must satisfy on
-// its own: well-formed IDs and keys, unique IDs, declared milestones, and no
-// dependency cycles (§4.1, §4.6). Rules that depend on the tasks as
-// replayed from the log are checked by core.Board.Apply.
+// its own: well-formed IDs and keys, unique IDs, and no dependency cycles
+// (§4.1, §4.6). Rules that depend on the log, such as which tasks exist and
+// which milestones are declared, are checked by core.Board.Apply.
 package plan
 
 import (
@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -82,8 +81,8 @@ func (d *Dep) UnmarshalYAML(n *yaml.Node) error {
 	}
 }
 
-// Parse decodes a plan file and validates it against the declared milestones.
-func Parse(data []byte, milestones []string) (Plan, error) {
+// Parse decodes a plan file and validates it.
+func Parse(data []byte) (Plan, error) {
 	var p Plan
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
@@ -93,14 +92,14 @@ func Parse(data []byte, milestones []string) (Plan, error) {
 	if err := checkSingleDocument(dec); err != nil {
 		return Plan{}, fmt.Errorf("parse plan: %w", err)
 	}
-	if err := p.Validate(milestones); err != nil {
+	if err := p.Validate(); err != nil {
 		return Plan{}, err
 	}
 	return p, nil
 }
 
 // Validate checks the rules a plan must satisfy regardless of project state.
-func (p Plan) Validate(milestones []string) error {
+func (p Plan) Validate() error {
 	ids := make(map[string]bool, len(p.Tasks))
 	for _, t := range p.Tasks {
 		if !name.Valid(t.ID) {
@@ -122,8 +121,8 @@ func (p Plan) Validate(milestones []string) error {
 			if !name.Valid(d.TaskID) {
 				return fmt.Errorf("task %s: dependency %q must match [a-z0-9-]+", t.ID, d.TaskID)
 			}
-			if d.Milestone != "" && !slices.Contains(milestones, d.Milestone) {
-				return fmt.Errorf("task %s: milestone %q is not declared in siki.yaml", t.ID, d.Milestone)
+			if d.Milestone != "" && !name.Valid(d.Milestone) {
+				return fmt.Errorf("task %s: milestone %q must match [a-z0-9-]+", t.ID, d.Milestone)
 			}
 		}
 	}

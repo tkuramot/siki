@@ -114,16 +114,18 @@ func (t *Task) SetOutputs(token string, outputs map[string]string) ([]event.Even
 	return t.event(event.OutputsSet, event.OutputsSetData{Outputs: outputs}), nil
 }
 
-// ReachMilestone validates siki task milestone. Reaching a milestone again appends nothing.
+// ReachMilestone validates siki task milestone. Reaching a milestone again
+// appends nothing, even one no longer declared.
 func (t *Task) ReachMilestone(decl *config.Declarations, token, milestone string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
-	if !decl.HasMilestone(milestone) {
-		return nil, fmt.Errorf("milestone %q is not declared in siki.yaml", milestone)
-	}
+	// Checked before the declaration, so a relaunched pipeline can repeat the step after a load drops it (§4.3).
 	if slices.Contains(t.Milestones, milestone) {
 		return nil, nil
+	}
+	if !decl.HasMilestone(milestone) {
+		return nil, fmt.Errorf("milestone %q is not declared", milestone)
 	}
 	return t.event(event.MilestoneReached, event.MilestoneReachedData{Milestone: milestone}), nil
 }
@@ -136,40 +138,60 @@ func (t *Task) Acquire(decl *config.Declarations, token string, resources []stri
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
-	if err := decl.CheckDeclared(resources); err != nil {
-		return nil, err
+	if len(resources) == 0 {
+		return nil, errors.New("no resource named")
 	}
+	// Held resources pass even when a load dropped them, so a relaunched pipeline can repeat the step (§4.4).
 	need := t.unheld(resources)
 	if len(need) == 0 {
 		return nil, nil
+	}
+	if err := decl.CheckDeclared(need); err != nil {
+		return nil, err
 	}
 	if t.WaitingRequest != nil {
 		return nil, fmt.Errorf("task %s (attempt %d) already waits for %s; acquire one request at a time (§4.4)",
 			t.ID, t.Attempt, strings.Join(t.WaitingRequest.Resources, ", "))
 	}
-	for _, h := range t.Holdings {
-		for _, r := range need {
-			if decl.ResourceIndex(r) < decl.ResourceIndex(h.Resource) {
-				return nil, fmt.Errorf("task %s (attempt %d): cannot acquire %s while holding %s, which is declared after it (§4.4)",
-					t.ID, t.Attempt, r, h.Resource)
-			}
-		}
+	if r, held, ok := t.outOfOrder(decl, need); ok {
+		return nil, fmt.Errorf("task %s (attempt %d): cannot acquire %s while holding %s, which is declared after it (§4.4)",
+			t.ID, t.Attempt, r, held)
 	}
 	return t.event(event.ResourceRequested, event.ResourceRequestedData{Resources: need}), nil
 }
 
-// Release validates siki resource release. Releasing resources the task does
-// not hold does nothing, so a relaunched pipeline can repeat it.
+// outOfOrder returns a resource of need declared before a resource the task
+// holds, if there is one. A held resource no longer declared comes first:
+// no task can wait for it (§4.4).
+func (t *Task) outOfOrder(decl *config.Declarations, need []string) (resource, held string, ok bool) {
+	for _, h := range t.Holdings {
+		for _, r := range need {
+			if decl.ResourceIndex(r) < decl.ResourceIndex(h.Resource) {
+				return r, h.Resource, true
+			}
+		}
+	}
+	return "", "", false
+}
+
+// Release validates siki resource release. Releasing declared resources the
+// task does not hold does nothing, so a relaunched pipeline can repeat it.
 func (t *Task) Release(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
-	if err := decl.CheckDeclared(resources); err != nil {
-		return nil, err
+	if len(resources) == 0 {
+		return nil, errors.New("no resource named")
 	}
 	var held []string
 	for _, r := range resources {
-		if t.Holds(r) && !slices.Contains(held, r) {
+		switch {
+		case !t.Holds(r):
+			// A held resource passes even when a load dropped it (§4.4).
+			if err := decl.CheckDeclared([]string{r}); err != nil {
+				return nil, err
+			}
+		case !slices.Contains(held, r):
 			held = append(held, r)
 		}
 	}

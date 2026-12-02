@@ -19,7 +19,7 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(cmd)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -28,7 +28,7 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return nil, err
 		}
-		return t.Acquire(&p.Config.Declarations, token, names)
+		return t.Acquire(&b.Declared, token, names)
 	})
 	if err != nil || len(requested) == 0 {
 		return err
@@ -53,7 +53,7 @@ func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	p, st, err := a.open(cmd)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return nil, err
 		}
-		return t.Release(&p.Config.Declarations, token, names)
+		return t.Release(&b.Declared, token, names)
 	})
 	return err
 }
@@ -73,7 +73,7 @@ func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 	if _, err := positional(cmd, 0, 0); err != nil {
 		return err
 	}
-	p, st, err := a.open(cmd)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
@@ -81,7 +81,7 @@ func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	for _, v := range resourceViews(p, b) {
+	for _, v := range resourceViews(b) {
 		if cmd.Bool("json") {
 			if err := printJSON(a.stdout, v); err != nil {
 				return err

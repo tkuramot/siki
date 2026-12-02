@@ -32,10 +32,11 @@ func eventSeqs(t *testing.T, out string) []int64 {
 
 func TestEventList(t *testing.T) {
 	dir := newProject(t)
-	siki(t, dir, "project", "apply", "plan.yaml") // seq 1: plan.applied
-	startTask(t, dir, "a")                        // seq 2: task.started
-	siki(t, dir, "task", "set", "ref=abc")        // seq 3: outputs.set
-	siki(t, dir, "task", "milestone", "ready")    // seq 4: milestone.reached
+	// seqs 1 and 2: milestone.declared and resource.declared, by newProject's load
+	siki(t, dir, "project", "apply", "plan.yaml") // seq 3: plan.applied
+	startTask(t, dir, "a")                        // seq 4: task.started
+	siki(t, dir, "task", "set", "ref=abc")        // seq 5: outputs.set
+	siki(t, dir, "task", "milestone", "ready")    // seq 6: milestone.reached
 
 	tests := []struct {
 		name     string
@@ -43,20 +44,21 @@ func TestEventList(t *testing.T) {
 		wantSeqs []int64
 		wantErr  bool
 	}{
-		{name: "all", wantSeqs: []int64{1, 2, 3, 4}},
-		{name: "after", args: []string{"--after-seq", "2"}, wantSeqs: []int64{3, 4}},
-		{name: "after the last", args: []string{"--after-seq", "4"}},
-		{name: "type", args: []string{"--type", "outputs.set"}, wantSeqs: []int64{3}},
-		{name: "types", args: []string{"--type", "task.started", "--type", "milestone.reached"}, wantSeqs: []int64{2, 4}},
+		{name: "all", wantSeqs: []int64{1, 2, 3, 4, 5, 6}},
+		{name: "after", args: []string{"--after-seq", "4"}, wantSeqs: []int64{5, 6}},
+		{name: "after the last", args: []string{"--after-seq", "6"}},
+		{name: "type", args: []string{"--type", "outputs.set"}, wantSeqs: []int64{5}},
+		{name: "types", args: []string{"--type", "task.started", "--type", "milestone.reached"}, wantSeqs: []int64{4, 6}},
+		{name: "declarations", args: []string{"--type", "milestone.declared", "--type", "resource.declared"}, wantSeqs: []int64{1, 2}},
 		{name: "limit", args: []string{"--limit", "2"}, wantSeqs: []int64{1, 2}},
-		{name: "limit counts matches", args: []string{"--type", "milestone.reached", "--limit", "1"}, wantSeqs: []int64{4}},
-		{name: "follow returns at the limit", args: []string{"--follow", "--after-seq", "1", "--limit", "1"}, wantSeqs: []int64{2}},
-		{name: "match", args: []string{"--match", `"ref":"abc"`}, wantSeqs: []int64{3}},
-		{name: "match task", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`}, wantSeqs: []int64{2, 3, 4}},
-		{name: "matches all", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`, "--match", `milestone`}, wantSeqs: []int64{4}},
+		{name: "limit counts matches", args: []string{"--type", "milestone.reached", "--limit", "1"}, wantSeqs: []int64{6}},
+		{name: "follow returns at the limit", args: []string{"--follow", "--after-seq", "3", "--limit", "1"}, wantSeqs: []int64{4}},
+		{name: "match", args: []string{"--match", `"ref":"abc"`}, wantSeqs: []int64{5}},
+		{name: "match task", args: []string{"--after-seq", "3", "--match", `"task_id":"a"`}, wantSeqs: []int64{4, 5, 6}},
+		{name: "matches all", args: []string{"--after-seq", "3", "--match", `"task_id":"a"`, "--match", `milestone`}, wantSeqs: []int64{6}},
 		{name: "match and type", args: []string{"--type", "task.started", "--match", `"ref"`}},
-		{name: "limit counts match", args: []string{"--after-seq", "1", "--match", `"task_id":"a"`, "--limit", "1"}, wantSeqs: []int64{2}},
-		{name: "match with a comma", args: []string{"--match", `"seq":[1-9],`}, wantSeqs: []int64{1, 2, 3, 4}},
+		{name: "limit counts match", args: []string{"--after-seq", "3", "--match", `"task_id":"a"`, "--limit", "1"}, wantSeqs: []int64{4}},
+		{name: "match with a comma", args: []string{"--match", `"seq":[1-9],`}, wantSeqs: []int64{1, 2, 3, 4, 5, 6}},
 		{name: "match with a quantifier", args: []string{"--match", `"seq":3{1,2},`}, wantSeqs: []int64{3}},
 		{name: "types are not split on commas", args: []string{"--type", "task.started,milestone.reached"}, wantErr: true},
 		{name: "bad match", args: []string{"--match", "("}, wantErr: true},
@@ -76,11 +78,11 @@ func TestEventList(t *testing.T) {
 		})
 	}
 
-	if got := showProject(t, dir).LastSeq; got != 4 {
-		t.Errorf("last_seq = %d, want 4", got)
+	if got := showProject(t, dir).LastSeq; got != 6 {
+		t.Errorf("last_seq = %d, want 6", got)
 	}
-	out := siki(t, dir, "event", "list", "--after-seq", "3")
-	if !strings.HasPrefix(out, "4  ") || !strings.Contains(out, "milestone.reached  a  (attempt 1)  {\"milestone\":\"ready\"}") {
+	out := siki(t, dir, "event", "list", "--after-seq", "5")
+	if !strings.HasPrefix(out, "6  ") || !strings.Contains(out, "milestone.reached  a  (attempt 1)  {\"milestone\":\"ready\"}") {
 		t.Errorf("event list for people = %q", out)
 	}
 	// --match reads the committed line, not the text printed for people.
@@ -88,7 +90,7 @@ func TestEventList(t *testing.T) {
 		t.Errorf("event list --match for people = %q", out)
 	}
 	// plan.applied carries the whole plan; the text leaves it out.
-	if out := siki(t, dir, "event", "list", "--limit", "1"); !strings.HasSuffix(out, "  plan.applied\n") {
+	if out := siki(t, dir, "event", "list", "--type", "plan.applied"); !strings.HasSuffix(out, "  plan.applied\n") {
 		t.Errorf("plan.applied for people = %q", out)
 	}
 }
@@ -97,13 +99,13 @@ func TestEventList(t *testing.T) {
 // exits non-zero so that a shell loop around it stops (§5.4).
 func TestEventListFollow(t *testing.T) {
 	dir := newProject(t)
-	siki(t, dir, "project", "apply", "plan.yaml") // seq 1
+	siki(t, dir, "project", "apply", "plan.yaml") // seq 3, after the load's two
 
 	t.Run("waits for the next matching event", func(t *testing.T) {
 		var out bytes.Buffer
 		done := make(chan error)
 		go func() {
-			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after-seq", "1", "--match", `"project.resumed"`, "--limit", "1"})
+			done <- newApp(dir, &out, io.Discard).dispatch(context.Background(), []string{"event", "list", "--json", "--follow", "--after-seq", "3", "--match", `"project.resumed"`, "--limit", "1"})
 		}()
 		time.Sleep(30 * time.Millisecond)
 		// Whether the first read has happened yet is not observable here; the
@@ -113,8 +115,8 @@ func TestEventListFollow(t *testing.T) {
 			t.Fatalf("follow returned before any event: %v", err)
 		default:
 		}
-		siki(t, dir, "project", "pause")  // seq 2, not matched
-		siki(t, dir, "project", "resume") // seq 3
+		siki(t, dir, "project", "pause")  // seq 4, not matched
+		siki(t, dir, "project", "resume") // seq 5
 		select {
 		case err := <-done:
 			if err != nil {
@@ -123,8 +125,8 @@ func TestEventListFollow(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("follow did not return after the event")
 		}
-		if got := eventSeqs(t, out.String()); !slices.Equal(got, []int64{3}) {
-			t.Errorf("seqs %v, want [3]", got)
+		if got := eventSeqs(t, out.String()); !slices.Equal(got, []int64{5}) {
+			t.Errorf("seqs %v, want [5]", got)
 		}
 	})
 

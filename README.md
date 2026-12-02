@@ -109,7 +109,7 @@ To try the examples in `contrib/`, install from a clone instead, as the quick st
 git clone https://github.com/tkuramot/siki
 cd siki && go install ./cmd/siki      # the binary and the example come from the same commit
 cd contrib/examples/quickstart
-siki project init && siki project apply plan.yaml
+siki project init && siki project load && siki project apply plan.yaml
 siki project run                      # stays in the foreground and prints nothing
 ```
 
@@ -176,6 +176,7 @@ Whoever writes the pipeline, these are the rules to check, because siki depends 
 | Stop a running task | `siki task show <task>` to find the pipeline's PID, then `kill <pid>`; the task becomes `failed` |
 | Run a failed task again | `siki task retry <task>` |
 | Change the plan | Edit `plan.yaml`, review the changes with `siki project apply plan.yaml --dry-run`, then apply it without `--dry-run` |
+| Change milestones, resources, or limits | Edit `siki.yaml`, then `siki project load`. Until then they are not in effect, and `siki project show` warns. run picks up a load without a restart |
 
 A failed task stays failed, and tasks that depend on it wait, until you retry it or change the plan. siki never retries on its own.
 

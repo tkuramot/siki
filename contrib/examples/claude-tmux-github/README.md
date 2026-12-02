@@ -131,6 +131,7 @@ Claude answers your comments in their threads, with `siki-gh reply`. Its replies
    ```sh
    cd ~/work/myapp-siki
    siki project init
+   siki project load
    siki project apply plan.yaml
    siki project run
    ```

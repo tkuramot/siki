@@ -10,7 +10,6 @@ import (
 
 	"github.com/urfave/cli/v3"
 
-	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
@@ -34,6 +33,42 @@ func (a *app) projectInit(_ context.Context, cmd *cli.Command) error {
 	return nil
 }
 
+// projectLoad makes the milestones, resources, and limits of siki.yaml those
+// in effect and prints the keys that changed (§8, D22).
+func (a *app) projectLoad(ctx context.Context, cmd *cli.Command) error {
+	if _, err := positional(cmd, 0, 0); err != nil {
+		return err
+	}
+	p, st, err := a.open(cmd)
+	if err != nil {
+		return err
+	}
+	var keys []string
+	_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		var events []event.Event
+		var err error
+		keys, events, err = b.Load(p.Config.Declarations)
+		return events, err
+	})
+	if err != nil {
+		return err
+	}
+	if len(keys) == 0 {
+		fmt.Fprintln(a.stdout, "no changes")
+		return nil
+	}
+	fmt.Fprintf(a.stdout, "loaded %s\n", strings.Join(keys, ", "))
+	return nil
+}
+
+// warnUnloaded warns people that siki.yaml declares what is not in effect
+// until siki project load (§8).
+func (a *app) warnUnloaded(p *project.Project, b *core.Board) {
+	if keys := p.Config.ChangedKeys(&b.Declared); len(keys) > 0 {
+		fmt.Fprintf(a.stderr, "warning: %s in siki.yaml not in effect; run siki project load\n", strings.Join(keys, ", "))
+	}
+}
+
 // projectApply makes a plan file the plan and prints the diff; with --json
 // also the plan_seq it was taken against and that of the applied plan (§4.6).
 func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
@@ -46,11 +81,11 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 		seq := cmd.Int64("base-seq")
 		opts.BaseSeq = &seq
 	}
-	p, st, err := a.open(cmd)
+	_, st, err := a.open(cmd)
 	if err != nil {
 		return err
 	}
-	pl, err := a.readPlan(pos[0], p.Config)
+	pl, err := a.readPlan(pos[0])
 	if err != nil {
 		return err
 	}
@@ -106,7 +141,7 @@ func (a *app) projectApply(ctx context.Context, cmd *cli.Command) error {
 }
 
 // readPlan parses a plan file, relative to the working directory.
-func (a *app) readPlan(path string, cfg *config.Config) (plan.Plan, error) {
+func (a *app) readPlan(path string) (plan.Plan, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(a.cwd, path)
 	}
@@ -114,7 +149,7 @@ func (a *app) readPlan(path string, cfg *config.Config) (plan.Plan, error) {
 	if err != nil {
 		return plan.Plan{}, err
 	}
-	pl, err := plan.Parse(data, cfg.Milestones)
+	pl, err := plan.Parse(data)
 	if err != nil {
 		return plan.Plan{}, fmt.Errorf("%s: %w", path, err)
 	}
@@ -129,6 +164,11 @@ func (a *app) projectRun(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	b, err := st.Read()
+	if err != nil {
+		return err
+	}
+	a.warnUnloaded(p, b)
 	return runloop.Run(ctx, p, st, runloop.Options{PollInterval: a.poll})
 }
 
@@ -168,6 +208,7 @@ func (a *app) projectShow(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	a.warnUnloaded(p, b)
 	v := projectView(p, b)
 	if cmd.Bool("json") {
 		return printJSON(a.stdout, v)

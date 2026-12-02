@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,8 +35,9 @@ func TestProjectApply(t *testing.T) {
 	if err := json.Unmarshal([]byte(siki(t, dir, "project", "apply", "plan.yaml", "--base-seq", "0", "--json")), &applied); err != nil {
 		t.Fatal(err)
 	}
-	if applied.BaseSeq != 0 || applied.PlanSeq == nil || *applied.PlanSeq != 1 || len(applied.Changes) != 2 {
-		t.Errorf("apply --json = %+v, want base_seq 0, plan_seq 1, two changes", applied)
+	// seqs 1 and 2 are newProject's load.
+	if applied.BaseSeq != 0 || applied.PlanSeq == nil || *applied.PlanSeq != 3 || len(applied.Changes) != 2 {
+		t.Errorf("apply --json = %+v, want base_seq 0, plan_seq 3, two changes", applied)
 	}
 
 	writeFile(t, filepath.Join(dir, "reordered.yaml"), "tasks:\n  - id: b\n    deps: [{task_id: a, milestone: ready}]\n  - id: a\n", 0o644)
@@ -41,14 +45,14 @@ func TestProjectApply(t *testing.T) {
 	if err := json.Unmarshal([]byte(siki(t, dir, "project", "apply", "reordered.yaml", "--dry-run", "--json")), &dry); err != nil {
 		t.Fatal(err)
 	}
-	if dry.BaseSeq != 1 || dry.PlanSeq != nil || len(dry.Changes) != 2 || !slices.Equal(dry.Changes[0].Fields, []string{"order"}) {
-		t.Errorf("apply --dry-run --json of a reorder = %+v, want base_seq 1, no plan_seq, both tasks moved", dry)
+	if dry.BaseSeq != 3 || dry.PlanSeq != nil || len(dry.Changes) != 2 || !slices.Equal(dry.Changes[0].Fields, []string{"order"}) {
+		t.Errorf("apply --dry-run --json of a reorder = %+v, want base_seq 3, no plan_seq, both tasks moved", dry)
 	}
-	if out := siki(t, dir, "project", "apply", "plan.yaml"); out != "no changes; plan_seq 1\n" {
+	if out := siki(t, dir, "project", "apply", "plan.yaml"); out != "no changes; plan_seq 3\n" {
 		t.Errorf("unchanged apply = %q", out)
 	}
-	if got := showProject(t, dir).PlanSeq; got != 1 {
-		t.Errorf("plan_seq after an unchanged apply = %d, want 1", got)
+	if got := showProject(t, dir).PlanSeq; got != 3 {
+		t.Errorf("plan_seq after an unchanged apply = %d, want 3", got)
 	}
 	if _, err := sikiErr(dir, "project", "apply", "plan.yaml", "--base-seq", "0"); err == nil {
 		t.Error("apply with a stale --base-seq succeeded")
@@ -58,7 +62,7 @@ func TestProjectApply(t *testing.T) {
 	if _, err := sikiErr(dir, "project", "apply", "smaller.yaml"); err == nil {
 		t.Error("dropping a pending task without --allow-remove succeeded")
 	}
-	if out := siki(t, dir, "project", "apply", "smaller.yaml", "--allow-remove"); !strings.Contains(out, "remove     b\nplan_seq 1 -> 2\n") {
+	if out := siki(t, dir, "project", "apply", "smaller.yaml", "--allow-remove"); !strings.Contains(out, "remove     b\nplan_seq 3 -> 4\n") {
 		t.Errorf("apply --allow-remove = %q, want a remove", out)
 	}
 }
@@ -115,5 +119,43 @@ func TestChangeText(t *testing.T) {
 		if got := changeText(tt.c); got != tt.want {
 			t.Errorf("%+v: %q, want %q", tt.c, got, tt.want)
 		}
+	}
+}
+
+// siki project load makes the declarations of siki.yaml those in effect; until
+// then, project show warns and the board keeps the ones loaded (§8, D22).
+func TestProjectLoad(t *testing.T) {
+	dir := newProject(t)
+	if out := siki(t, dir, "project", "load"); out != "no changes\n" {
+		t.Errorf("load of an unchanged siki.yaml = %q", out)
+	}
+	siki(t, dir, "project", "apply", "plan.yaml")
+
+	edited := strings.Replace(testConfig, "milestones: [ready]", "milestones: [ready, merged]\nlimits: {speculation_depth: 2}", 1)
+	writeFile(t, filepath.Join(dir, "siki.yaml"), edited, 0o644)
+	var stderr bytes.Buffer
+	if err := newApp(dir, io.Discard, &stderr).dispatch(context.Background(), []string{"project", "show"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), "milestones, limits in siki.yaml not in effect; run siki project load") {
+		t.Errorf("project show warning = %q", stderr.String())
+	}
+	if got := showProject(t, dir).Milestones; !slices.Equal(got, []string{"ready"}) {
+		t.Errorf("milestones before load = %v, want [ready]", got)
+	}
+	if out := siki(t, dir, "project", "load"); out != "loaded milestones, limits\n" {
+		t.Errorf("load = %q", out)
+	}
+	if p := showProject(t, dir); !slices.Equal(p.Milestones, []string{"ready", "merged"}) || p.Limits.SpeculationDepth != 2 {
+		t.Errorf("after load: milestones %v, limits %+v", p.Milestones, p.Limits)
+	}
+
+	// The plan's dependency on ready keeps it from being dropped.
+	writeFile(t, filepath.Join(dir, "siki.yaml"), strings.Replace(edited, "[ready, merged]", "[merged]", 1), 0o644)
+	if _, err := sikiErr(dir, "project", "load"); err == nil || !strings.Contains(err.Error(), "task b depends on milestone ready of a") {
+		t.Errorf("load dropping a milestone the plan names: err = %v", err)
+	}
+	if got := showProject(t, dir).Milestones; !slices.Equal(got, []string{"ready", "merged"}) {
+		t.Errorf("milestones after a rejected load = %v", got)
 	}
 }

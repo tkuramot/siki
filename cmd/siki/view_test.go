@@ -13,10 +13,7 @@ import (
 
 // The task JSON is a contract (§6.3): every field, spelled out, never the token.
 func TestTaskViewContract(t *testing.T) {
-	p := &project.Project{
-		Config:   viewConfig(config.Resource{Name: "agents", Capacity: 1}),
-		StateDir: project.StateDir(t.TempDir()),
-	}
+	p := &project.Project{Config: &config.Config{Name: "test"}, StateDir: project.StateDir(t.TempDir())}
 	b, _ := coretest.Replay(t,
 		coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"), coretest.OnDone("a"))),
 		coretest.Started("a", 1),
@@ -133,7 +130,6 @@ func TestApplyViewContract(t *testing.T) {
 
 // Holders and waiters carry what resource list shows people (D14).
 func TestResourceViewContract(t *testing.T) {
-	p := &project.Project{Config: viewConfig(config.Resource{Name: "agents", Capacity: 1})}
 	b, _ := coretest.Replay(t,
 		coretest.Applied(coretest.Task("a"), coretest.Task("b")),
 		coretest.Started("a", 1),
@@ -141,8 +137,9 @@ func TestResourceViewContract(t *testing.T) {
 		coretest.Granted("a", 3, "agents"),
 		coretest.Started("b", 1),
 		coretest.Requested("b", "agents"),
+		coretest.ResourcesDeclared(config.Resource{Name: "agents", Capacity: 1}),
 	)
-	data, err := json.Marshal(resourceViews(p, b))
+	data, err := json.Marshal(resourceViews(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,25 +149,25 @@ func TestResourceViewContract(t *testing.T) {
 	}
 }
 
-// The project JSON carries what siki.yaml declares beside the board (§6.3).
+// The project JSON carries the declarations in effect, not those of siki.yaml (§6.3, D22).
 func TestProjectViewContract(t *testing.T) {
 	p := &project.Project{
-		Config:   viewConfig(config.Resource{Name: "agents", Capacity: 1}),
+		Config:   &config.Config{Name: "test", Declarations: config.Declarations{Milestones: []string{"unloaded"}}},
 		StateDir: project.StateDir(t.TempDir()),
 	}
-	b, _ := coretest.Replay(t, coretest.Paused())
+	b, _ := coretest.Replay(t,
+		coretest.Paused(),
+		coretest.MilestonesDeclared("ready", "merged"),
+		coretest.ResourcesDeclared(config.Resource{Name: "agents", Capacity: 1}),
+		coretest.LimitsSet(2),
+	)
 	data, err := json.Marshal(projectView(p, b))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"name":"test","paused":true,"plan_seq":0,"last_seq":1,"milestones":["ready","merged"],"limits":{"speculation_depth":1},"tasks":[],` +
+	want := `{"name":"test","paused":true,"plan_seq":0,"last_seq":4,"milestones":["ready","merged"],"limits":{"speculation_depth":2},"tasks":[],` +
 		`"resources":[{"name":"agents","capacity":1,"holders":[],"waiters":[]}]}`
 	if string(data) != want {
 		t.Errorf("project JSON = %s\nwant %s", data, want)
 	}
-}
-
-// viewConfig is a siki.yaml of project test declaring the resources.
-func viewConfig(resources ...config.Resource) *config.Config {
-	return &config.Config{Name: "test", Pipeline: []string{"./pipeline"}, Declarations: *coretest.Declarations(1, resources...)}
 }

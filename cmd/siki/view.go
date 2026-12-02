@@ -57,13 +57,13 @@ type projectJSON struct {
 	Paused     bool           `json:"paused"`
 	PlanSeq    int64          `json:"plan_seq"`
 	LastSeq    int64          `json:"last_seq"`
-	Milestones []string       `json:"milestones"` // declared
-	Limits     limitsJSON     `json:"limits"`
+	Milestones []string       `json:"milestones"` // in effect (D22)
+	Limits     limitsJSON     `json:"limits"`     // in effect (D22)
 	Tasks      []taskJSON     `json:"tasks"`
-	Resources  []resourceJSON `json:"resources"` // declared
+	Resources  []resourceJSON `json:"resources"` // in effect (D22)
 }
 
-// limitsJSON is limits of siki.yaml, defaults applied.
+// limitsJSON is the limits in effect, defaults applied.
 type limitsJSON struct {
 	SpeculationDepth int `json:"speculation_depth"`
 }
@@ -122,7 +122,7 @@ func taskView(p *project.Project, b *core.Board, t *core.Task) taskJSON {
 	if v.Outputs == nil {
 		v.Outputs = map[string]string{}
 	}
-	for _, w := range b.Waits(&p.Config.Declarations, t) {
+	for _, w := range b.Waits(t) {
 		wv := waitJSON{
 			Kind: waitKind(w.Kind), TaskID: w.TaskID, Milestone: w.Milestone, Depth: w.Depth, Resources: w.Resources,
 		}
@@ -175,10 +175,10 @@ func projectView(p *project.Project, b *core.Board) projectJSON {
 		Paused:     b.Paused,
 		PlanSeq:    b.PlanSeq,
 		LastSeq:    b.LastSeq,
-		Milestones: nonNil(p.Config.Milestones),
-		Limits:     limitsJSON{SpeculationDepth: p.Config.Limits.SpeculationDepth},
+		Milestones: nonNil(b.Declared.Milestones),
+		Limits:     limitsJSON{SpeculationDepth: b.Declared.Limits.SpeculationDepth},
 		Tasks:      []taskJSON{},
-		Resources:  resourceViews(p, b),
+		Resources:  resourceViews(b),
 	}
 	for _, t := range b.Tasks.All() {
 		v.Tasks = append(v.Tasks, taskView(p, b, t))
@@ -186,9 +186,11 @@ func projectView(p *project.Project, b *core.Board) projectJSON {
 	return v
 }
 
-func resourceViews(p *project.Project, b *core.Board) []resourceJSON {
+// resourceViews returns the resources in effect. A held resource that a load
+// dropped shows only on its task (§4.4).
+func resourceViews(b *core.Board) []resourceJSON {
 	vs := []resourceJSON{}
-	for _, r := range p.Config.Resources {
+	for _, r := range b.Declared.Resources {
 		v := resourceJSON{Name: r.Name, Capacity: r.Capacity, Holders: []holderJSON{}, Waiters: []waiterJSON{}}
 		for _, h := range b.Tasks.Holders(r.Name) {
 			v.Holders = append(v.Holders, holderJSON{TaskID: h.TaskID, Attempt: h.Attempt, Since: h.Since})

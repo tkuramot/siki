@@ -91,6 +91,7 @@ The authority is §6 of the design. This section is that contract as a checklist
 - **`milestones`**: one name per point dependents may start from, such as `ready` when the PR is open. The pipeline reports it after the outputs dependents need, because appends are ordered (§5.2).
 - **`resources`**: one per capacity. A task may acquire only resources declared after those it holds, so declare long-held ones first, for example `open-prs` before a briefly borrowed `staging`.
 - **`limits.speculation_depth`**: how deep tasks may stack on provisional results (default 1).
+- **Load after every edit**: these three take effect only with `siki project load` (§10 D22), right after `siki project init` too. Dropping a milestone or resource that a running pipeline still uses fails its task.
 
 ### Rules for every script
 

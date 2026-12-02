@@ -70,7 +70,8 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 | `SIKI_ATTEMPT_TOKEN is not set` / `SIKI_TASK is not set` | The process was not started by run and was not given the variables. Typically an agent in a tmux window opened without `-e SIKI_PROJECT=… -e SIKI_TASK=… -e SIKI_ATTEMPT_TOKEN=…` |
 | `task x (attempt n) is failed, not active` (or `done`, `pending`) | The write came after the task finished or failed. A leftover process |
 | `the attempt token is not the current attempt's (attempt n)` | A process from an earlier attempt, still running after a retry. This is siki working as designed. The fix is to stop or restart that process under the new attempt, not to give it the new token by hand |
-| `cannot acquire a while holding b, which is declared after it` | The pipeline acquires out of declaration order (§4.4). Reorder the `resources` list in `siki.yaml` (long-held first), or the pipeline's acquires |
+| `cannot acquire a while holding b, which is declared after it` | The pipeline acquires out of declaration order (§4.4). Reorder the `resources` list in `siki.yaml` (long-held first) and run `siki project load`, or reorder the pipeline's acquires |
+| `resource "x" is not declared` / `milestone "x" is not declared` | The name is not in effect. If `siki.yaml` declares it, it was not loaded: `siki project load`. If a load dropped it while the pipeline still used it, the task fails; restore it or change the pipeline, then retry (§12) |
 | `already waits for …; acquire one request at a time` | The pipeline runs two `acquire`s concurrently |
 | `the request for … was dropped because the task was relaunched or finished` | Expected after run restarts: the relaunched pipeline acquires again |
 
@@ -83,6 +84,10 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 | `another siki project run is running` | Only one run per project. Find it with `pgrep -fl 'siki project run'` |
 | `project x belongs to <path>, not <path>` | Two `siki.yaml` files share a name, or the file moved. If it moved, run `siki project init --force` next to it. Otherwise rename one project |
 | `project x is not initialized` | Run `siki project init` next to `siki.yaml` |
+| `warning: … in siki.yaml not in effect; run siki project load` | `siki.yaml` was edited but not loaded. Loading is the human's decision (§10 D22) |
+| `task … milestone … is not declared; declare it in siki.yaml and run siki project load` | `apply` checks the plan against the milestones in effect. Load first, or drop the edge |
+| `task x depends on milestone m of y; apply a plan without that dependency before dropping it` | `load` refuses to drop a milestone the plan names (§4.3). Apply a plan without the edge, then load |
+| `task x (attempt n) waits for resource r; it cannot be dropped …` / `… which the new order puts before it` | `load` refuses to drop a resource a waiting request names, or a new order that request breaks (§4.4). Load again once the request is granted or withdrawn |
 
 ### Duplicate work, such as two PRs for one task
 

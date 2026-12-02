@@ -111,6 +111,22 @@ func Parse(data []byte) (*Config, error) {
 	return c, nil
 }
 
+// ChangedKeys returns the siki.yaml keys whose values differ between d and
+// from: milestones and resources in order, then limits (D22).
+func (d *Declarations) ChangedKeys(from *Declarations) []string {
+	var keys []string
+	if !slices.Equal(d.Milestones, from.Milestones) {
+		keys = append(keys, "milestones")
+	}
+	if !slices.Equal(d.Resources, from.Resources) {
+		keys = append(keys, "resources")
+	}
+	if d.Limits != from.Limits {
+		keys = append(keys, "limits")
+	}
+	return keys
+}
+
 // ResourceIndex returns the declaration index of the named resource, or -1 if it is not declared.
 func (d *Declarations) ResourceIndex(resource string) int {
 	return slices.IndexFunc(d.Resources, func(r Resource) bool { return r.Name == resource })
@@ -132,7 +148,7 @@ func (d *Declarations) CheckDeclared(resources []string) error {
 	}
 	for _, r := range resources {
 		if d.ResourceIndex(r) < 0 {
-			return fmt.Errorf("resource %q is not declared in siki.yaml", r)
+			return fmt.Errorf("resource %q is not declared", r)
 		}
 	}
 	return nil

@@ -43,7 +43,7 @@ const testPlan = `tasks:
 `
 
 // newProject writes siki.yaml and plan.yaml into a new directory, initializes
-// it, and returns the directory. The plan is not applied.
+// it, loads siki.yaml, and returns the directory. The plan is not applied.
 func newProject(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -54,6 +54,7 @@ func newProject(t *testing.T) string {
 	writeFile(t, filepath.Join(dir, "siki.yaml"), testConfig, 0o644)
 	writeFile(t, filepath.Join(dir, "plan.yaml"), testPlan, 0o644)
 	siki(t, dir, "project", "init")
+	siki(t, dir, "project", "load")
 	return dir
 }
 

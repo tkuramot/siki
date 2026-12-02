@@ -64,6 +64,21 @@ func Failed(id string) event.Event {
 // Retried is a task.retried.
 func Retried(id string) event.Event { return event.New(event.TaskRetried, id, nil) }
 
+// MilestonesDeclared is a milestone.declared of the milestones.
+func MilestonesDeclared(milestones ...string) event.Event {
+	return event.New(event.MilestoneDeclared, "", event.MilestoneDeclaredData{Milestones: milestones})
+}
+
+// ResourcesDeclared is a resource.declared of the resources.
+func ResourcesDeclared(resources ...config.Resource) event.Event {
+	return event.New(event.ResourceDeclared, "", event.ResourceDeclaredData{Resources: resources})
+}
+
+// LimitsSet is a limits.set with depth as speculation_depth.
+func LimitsSet(depth int) event.Event {
+	return event.New(event.LimitsSet, "", event.LimitsSetData{Limits: config.Limits{SpeculationDepth: depth}})
+}
+
 // Paused is a project.paused.
 func Paused() event.Event { return event.New(event.ProjectPaused, "", nil) }
 

@@ -83,14 +83,18 @@ func (a *app) taskCandidates(keep func(*core.Task) bool) func(*cli.Command) ([]c
 // plan, since a history task must be added back first (§4.2).
 func retryable(t *core.Task) bool { return t.State == core.Failed && t.InPlan }
 
-// resourceCandidates suggests the resources declared in siki.yaml.
+// resourceCandidates suggests the resources in effect (D22).
 func (a *app) resourceCandidates(cmd *cli.Command) ([]candidate, error) {
-	p, _, err := a.open(cmd)
+	_, st, err := a.open(cmd)
+	if err != nil {
+		return nil, err
+	}
+	b, err := st.Read()
 	if err != nil {
 		return nil, err
 	}
 	var cs []candidate
-	for _, r := range p.Config.Resources {
+	for _, r := range b.Declared.Resources {
 		cs = append(cs, candidate{value: r.Name})
 	}
 	return cs, nil
