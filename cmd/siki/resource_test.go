@@ -19,7 +19,7 @@ import (
 func openStore(t *testing.T, dir string) (*project.Project, *store.Store) {
 	t.Helper()
 	stateHome, _ := project.StateHome(os.Getenv)
-	p, err := project.Resolve("", dir, stateHome)
+	p, err := project.Nearest(dir, stateHome)
 	if err != nil {
 		t.Fatal(err)
 	}

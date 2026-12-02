@@ -20,7 +20,7 @@ func positional(cmd *cli.Command, minArgs, maxArgs int) ([]string, error) {
 	return args, nil
 }
 
-// open resolves the project: --project, else $SIKI_PROJECT, else the nearest siki.yaml (§7).
+// open finds the project: --project, else $SIKI_PROJECT, else the nearest siki.yaml (§7).
 func (a *app) open(cmd *cli.Command) (*project.Project, *store.Store, error) {
 	stateHome, err := project.StateHome(a.getenv)
 	if err != nil {
@@ -30,7 +30,12 @@ func (a *app) open(cmd *cli.Command) (*project.Project, *store.Store, error) {
 	if projectName == "" {
 		projectName = a.getenv("SIKI_PROJECT")
 	}
-	p, err := project.Resolve(projectName, a.cwd, stateHome)
+	var p *project.Project
+	if projectName != "" {
+		p, err = project.Named(projectName, stateHome)
+	} else {
+		p, err = project.Nearest(a.cwd, stateHome)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

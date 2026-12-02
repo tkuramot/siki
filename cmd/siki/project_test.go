@@ -99,7 +99,7 @@ func TestProjectShow(t *testing.T) {
 	}
 }
 
-func TestProjectResolvesByName(t *testing.T) {
+func TestProjectFoundByName(t *testing.T) {
 	newProject(t)
 	t.Setenv("SIKI_PROJECT", "e2e")
 	if _, err := sikiErr(t.TempDir(), "project", "show"); err != nil {

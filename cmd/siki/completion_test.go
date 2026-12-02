@@ -153,7 +153,7 @@ func TestCompletionScript(t *testing.T) {
 func appendEvents(t *testing.T, dir string, events ...event.Event) {
 	t.Helper()
 	stateHome, _ := project.StateHome(os.Getenv)
-	p, err := project.Resolve("", dir, stateHome)
+	p, err := project.Nearest(dir, stateHome)
 	if err != nil {
 		t.Fatal(err)
 	}

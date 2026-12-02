@@ -63,7 +63,7 @@ func newProject(t *testing.T) string {
 func startTask(t *testing.T, dir, id string) {
 	t.Helper()
 	stateHome, _ := project.StateHome(os.Getenv)
-	p, err := project.Resolve("", dir, stateHome)
+	p, err := project.Nearest(dir, stateHome)
 	if err != nil {
 		t.Fatal(err)
 	}

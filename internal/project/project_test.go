@@ -10,7 +10,7 @@ import (
 	"github.com/tkuramot/siki/internal/config"
 )
 
-func TestInitAndResolve(t *testing.T) {
+func TestInitAndFind(t *testing.T) {
 	stateHome := t.TempDir()
 	dir := filepath.Join(t.TempDir(), "Checkout V2")
 	sub := filepath.Join(dir, "worktree", "src")
@@ -18,8 +18,8 @@ func TestInitAndResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Resolve("", dir, stateHome); err == nil {
-		t.Fatal("Resolve before init succeeded")
+	if _, err := Nearest(dir, stateHome); err == nil {
+		t.Fatal("Nearest before init succeeded")
 	}
 	p, err := Init(dir, stateHome, false)
 	if err != nil {
@@ -29,13 +29,13 @@ func TestInitAndResolve(t *testing.T) {
 		t.Errorf("template name = %q, want checkout-v2", p.Name)
 	}
 
-	byDir, err := Resolve("", sub, stateHome)
+	byDir, err := Nearest(sub, stateHome)
 	if err != nil || byDir.ConfigPath != p.ConfigPath {
-		t.Errorf("Resolve from a subdirectory = %v, %v", byDir, err)
+		t.Errorf("Nearest from a subdirectory = %v, %v", byDir, err)
 	}
-	byName, err := Resolve("checkout-v2", t.TempDir(), stateHome)
+	byName, err := Named("checkout-v2", stateHome)
 	if err != nil || byName.ConfigPath != p.ConfigPath {
-		t.Errorf("Resolve by name = %v, %v", byName, err)
+		t.Errorf("Named = %v, %v", byName, err)
 	}
 }
 
@@ -53,20 +53,20 @@ func TestInitRefusesAnotherConfigWithTheSameName(t *testing.T) {
 	if _, err := Init(two, stateHome, false); err == nil || !strings.Contains(err.Error(), "--force") {
 		t.Errorf("second Init err = %v, want a refusal naming --force", err)
 	}
-	if _, err := Resolve("", two, stateHome); err == nil {
-		t.Error("Resolve of the other siki.yaml succeeded")
+	if _, err := Nearest(two, stateHome); err == nil {
+		t.Error("Nearest of the other siki.yaml succeeded")
 	}
 	if _, err := Init(two, stateHome, true); err != nil {
 		t.Errorf("Init --force: %v", err)
 	}
-	if _, err := Resolve("", two, stateHome); err != nil {
-		t.Errorf("Resolve after --force: %v", err)
+	if _, err := Nearest(two, stateHome); err != nil {
+		t.Errorf("Nearest after --force: %v", err)
 	}
 }
 
-// Resolving by name reads only config-path, so a malformed siki.yaml does not
+// Named reads only config-path, so a malformed siki.yaml does not
 // stop it; ReadConfig parses the file and checks it still names the project (§8).
-func TestResolveByNameDoesNotParse(t *testing.T) {
+func TestNamedDoesNotParse(t *testing.T) {
 	stateHome := t.TempDir()
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, ConfigFile)
@@ -91,12 +91,12 @@ func TestResolveByNameDoesNotParse(t *testing.T) {
 			if err := os.WriteFile(configPath, []byte(tt.content), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			p, err := Resolve("one", t.TempDir(), stateHome)
+			p, err := Named("one", stateHome)
 			if err != nil {
-				t.Fatalf("Resolve by name: %v", err)
+				t.Fatalf("Named: %v", err)
 			}
 			if p.Name != "one" || p.ConfigPath != configPath || p.StateDir != StateDir(filepath.Join(stateHome, "one")) {
-				t.Errorf("Resolve by name = %+v", p)
+				t.Errorf("Named = %+v", p)
 			}
 			_, err = p.ReadConfig()
 			if tt.wantRead == "" {

@@ -31,7 +31,7 @@ type Project struct {
 func (p *Project) Dir() string { return filepath.Dir(p.ConfigPath) }
 
 // ReadConfig parses siki.yaml. It fails if the file now names another project,
-// since the state directory belongs to the name it was resolved by.
+// since the state directory belongs to the name it was found by.
 func (p *Project) ReadConfig() (*config.Config, error) {
 	cfg, err := parseConfig(p.ConfigPath)
 	if err != nil {
@@ -90,13 +90,9 @@ func Names(stateHome string) ([]string, error) {
 	return names, nil
 }
 
-// Resolve finds the project a command acts on: the one named projectName if
-// it is not empty, else the nearest siki.yaml from cwd upward (§7). The
-// caller passes --project, falling back to $SIKI_PROJECT.
-func Resolve(projectName, cwd, stateHome string) (*Project, error) {
-	if projectName != "" {
-		return resolveNamed(projectName, stateHome)
-	}
+// Nearest returns the project of the nearest siki.yaml from cwd upward (§7).
+// It parses siki.yaml to learn the project's name.
+func Nearest(cwd, stateHome string) (*Project, error) {
 	configPath, err := findConfig(cwd)
 	if err != nil {
 		return nil, err
@@ -119,9 +115,10 @@ func Resolve(projectName, cwd, stateHome string) (*Project, error) {
 	}
 }
 
-// resolveNamed resolves a project by name from its config-path alone. It does
-// not parse siki.yaml, so a human's half-saved edit cannot fail a pipeline (§8).
-func resolveNamed(projectName, stateHome string) (*Project, error) {
+// Named returns the project named projectName, from its config-path alone. It
+// does not parse siki.yaml, so a human's half-saved edit cannot fail a
+// pipeline (§8).
+func Named(projectName, stateHome string) (*Project, error) {
 	if !name.Valid(projectName) {
 		return nil, fmt.Errorf("project name %q must match [a-z0-9-]+", projectName)
 	}
