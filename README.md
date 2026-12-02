@@ -1,17 +1,16 @@
 # siki
 
-siki is a scheduler for coding agents working through tickets in parallel. It starts each task as soon as its dependencies allow, can start a task on an unmerged PR instead of waiting for the merge, and caps each bottleneck, such as review load or a shared environment, only at the step where it matters.
-
-siki knows nothing about agents, git, or GitHub. Each task is run by a script you or your agent write (the *pipeline*), which calls whatever tools you use: Claude Code or Codex, GitHub or GitLab, tmux or zellij. siki decides when each task starts and records what the pipeline reports. It is not a general-purpose workflow engine, and it runs on one machine, on macOS or Linux.
+siki is a scheduler for coding agents working through tickets in parallel. It decides when each task starts and records what each one reports; the work itself is done by a script per task that you or your agent write. It is not a general-purpose workflow engine, and it runs on one machine, on macOS or Linux.
 
 ## Why siki
 
 Running five agents side by side is easy. Keeping them busy without burying yourself in PRs is not.
 
-- **Dependent tickets wait for merges.** Ticket B needs A's code, so a plain queue holds B until A is merged, which can take days of review. In siki, A's pipeline reports a *milestone* such as `ready` when its PR opens, and B starts on A's branch right away.
-- **The bottleneck moves during a task.** While an agent implements, agent sessions are scarce; once the PR is open, your review time is. A single parallelism limit gets one of them wrong. In siki, the pipeline acquires a *resource* for each step and releases it after, so an `agents` resource of capacity 3 bounds implementers and an `open-prs` resource of capacity 5 bounds what waits for your review.
-- **Long-running work gets interrupted.** Tasks run for hours or days, across reboots and crashes. siki keeps all state in an append-only event log, relaunches pipelines after a restart, and fences writes from stale processes.
-- **Plans change while work runs.** You can revise the plan, pause, stop a task, and retry it without restarting the others.
+- **Don't wait for dependencies to finish.** A ticket that builds on another usually waits until that one is final, which for a reviewed PR can take days. In siki, a task can start once its dependency reaches a point you define, such as its PR opening (a *milestone*).
+- **Limit each step, not the whole task.** Implementing is limited by agents, reviewing by your time. A single parallelism limit either leaves agents idle or buries you in PRs. In siki, each step holds a capacity (a *resource*) only while it runs.
+- **Bring your own tools.** The script for each task, the *pipeline*, calls whatever you use: Claude Code or Codex, GitHub or GitLab, tmux or zellij. siki knows none of them, and your agent can write the script. siki handles what such scripts tend to get wrong: when to start, all-or-nothing grants, and recovery from crashes.
+
+All state lives in an append-only log, so work survives restarts, and you can pause, stop, retry, or replan at any time without disturbing the other tasks.
 
 ## How it works
 
@@ -168,9 +167,9 @@ Whoever writes the pipeline, check these rules, because siki depends on them to 
 - **Acquire resources in the order they are declared** in `siki.yaml`: while holding resources, a task may acquire only resources declared after them. `acquire` rejects a request that breaks this.
 - **Don't leak the variables into a shared tmux server.** If the pipeline may be the one that starts the server, start it with `env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux ...`.
 
-## Milestones: start on unmerged work
+## Milestones: start before a dependency finishes
 
-A milestone is a name declared in `siki.yaml` that the pipeline reports with `siki task milestone`, such as `ready` when the PR opens. A dependency waits either for the task to be `done` or for one of its milestones:
+A milestone is a name declared in `siki.yaml` that the pipeline reports with `siki task milestone`, such as `ready` when the PR opens. A task can wait for a dependency to be `done`, or only until the dependency reaches a milestone:
 
 ```yaml
 tasks:
