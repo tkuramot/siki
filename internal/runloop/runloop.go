@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/lock"
@@ -28,6 +29,7 @@ type Options struct {
 // runner is one Run. Only Run's goroutine touches it.
 type runner struct {
 	p         *project.Project
+	cfg       *config.Config // as read when run started; run takes only pipeline from it (D22)
 	store     *store.Store
 	opts      Options
 	pipelines map[string]*pipeline // running, by task ID
@@ -38,19 +40,19 @@ type runner struct {
 
 // Run runs the runloop until ctx is done, then kills its pipelines without
 // recording their exits, so their tasks stay active and are relaunched by the
-// next run (§6.2).
-func Run(ctx context.Context, p *project.Project, st *store.Store, opts Options) error {
+// next run (§6.2). cfg is the project's siki.yaml as read at start.
+func Run(ctx context.Context, p *project.Project, cfg *config.Config, st *store.Store, opts Options) error {
 	runLock, err := lock.TryAcquire(p.StateDir.RunLockFile())
 	if err != nil {
 		return err
 	}
 	if runLock == nil {
-		return fmt.Errorf("project %s: another siki project run is running", p.Config.Name)
+		return fmt.Errorf("project %s: another siki project run is running", p.Name)
 	}
 	defer runLock.Release()
 
-	r := &runner{p: p, store: st, opts: opts, pipelines: map[string]*pipeline{}, exits: make(chan exit), stopping: make(chan struct{})}
-	if err := checkPipelineExecutable(p); err != nil {
+	r := &runner{p: p, cfg: cfg, store: st, opts: opts, pipelines: map[string]*pipeline{}, exits: make(chan exit), stopping: make(chan struct{})}
+	if err := checkPipelineExecutable(p, cfg); err != nil {
 		return err
 	}
 	defer r.stop()
@@ -161,7 +163,7 @@ func (r *runner) decide(ctx context.Context) error {
 // start spawns a pipeline and watches it. A spawn failure is recorded as the
 // task failing.
 func (r *runner) start(ctx context.Context, taskID string, attempt int, token string) error {
-	pl, err := spawn(r.p, taskID, attempt, token)
+	pl, err := spawn(r.p, r.cfg, taskID, attempt, token)
 	if err != nil {
 		return r.recordExit(ctx, exit{taskID: taskID, attempt: attempt, errText: err.Error()})
 	}

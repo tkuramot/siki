@@ -18,9 +18,11 @@ import (
 // ConfigFile is the name of a project's configuration file.
 const ConfigFile = "siki.yaml"
 
-// Project is a resolved project: its configuration and where its state lives.
+// Project is a resolved project: its name, its siki.yaml, and where its
+// state lives. Its configuration is read only by the commands that need it
+// (ReadConfig, §8).
 type Project struct {
-	Config     *config.Config
+	Name       string
 	ConfigPath string // absolute path of siki.yaml
 	StateDir   StateDir
 }
@@ -28,11 +30,25 @@ type Project struct {
 // Dir is the directory of siki.yaml, where pipelines run.
 func (p *Project) Dir() string { return filepath.Dir(p.ConfigPath) }
 
-// PipelineCommand returns the pipeline command as run starts it in Dir: a
-// relative path in its first word is resolved against Dir, and a bare name is
-// left to be found in PATH (§6.1).
-func (p *Project) PipelineCommand() []string {
-	cmd := slices.Clone(p.Config.Pipeline)
+// ReadConfig parses siki.yaml. It fails if the file now names another project,
+// since the state directory belongs to the name it was resolved by.
+func (p *Project) ReadConfig() (*config.Config, error) {
+	cfg, err := parseConfig(p.ConfigPath)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Name != p.Name {
+		return nil, fmt.Errorf("%s names project %s, not %s; after renaming, run siki project init next to it",
+			p.ConfigPath, cfg.Name, p.Name)
+	}
+	return cfg, nil
+}
+
+// PipelineCommand returns the pipeline command of cfg as run starts it in Dir:
+// a relative path in its first word is resolved against Dir, and a bare name
+// is left to be found in PATH (§6.1).
+func (p *Project) PipelineCommand(cfg *config.Config) []string {
+	cmd := slices.Clone(cfg.Pipeline)
 	if strings.Contains(cmd[0], "/") && !filepath.IsAbs(cmd[0]) {
 		cmd[0] = filepath.Join(p.Dir(), cmd[0])
 	}
@@ -78,7 +94,10 @@ func Names(stateHome string) ([]string, error) {
 // it is not empty, else the nearest siki.yaml from cwd upward (§7). The
 // caller passes --project, falling back to $SIKI_PROJECT.
 func Resolve(projectName, cwd, stateHome string) (*Project, error) {
-	configPath, err := locate(projectName, cwd, stateHome)
+	if projectName != "" {
+		return resolveNamed(projectName, stateHome)
+	}
+	configPath, err := findConfig(cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +111,7 @@ func Resolve(projectName, cwd, stateHome string) (*Project, error) {
 	}
 	switch recorded {
 	case "":
-		return nil, fmt.Errorf("project %s is not initialized; run siki project init in %s", p.Config.Name, p.Dir())
+		return nil, fmt.Errorf("project %s is not initialized; run siki project init in %s", p.Name, p.Dir())
 	case p.ConfigPath:
 		return p, nil
 	default:
@@ -100,22 +119,21 @@ func Resolve(projectName, cwd, stateHome string) (*Project, error) {
 	}
 }
 
-// locate returns the siki.yaml of the named project, or the nearest one from cwd.
-func locate(projectName, cwd, stateHome string) (string, error) {
-	if projectName == "" {
-		return findConfig(cwd)
-	}
+// resolveNamed resolves a project by name from its config-path alone. It does
+// not parse siki.yaml, so a human's half-saved edit cannot fail a pipeline (§8).
+func resolveNamed(projectName, stateHome string) (*Project, error) {
 	if !name.Valid(projectName) {
-		return "", fmt.Errorf("project name %q must match [a-z0-9-]+", projectName)
+		return nil, fmt.Errorf("project name %q must match [a-z0-9-]+", projectName)
 	}
-	path, err := StateDir(filepath.Join(stateHome, projectName)).readConfigPath()
+	dir := StateDir(filepath.Join(stateHome, projectName))
+	path, err := dir.readConfigPath()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if path == "" {
-		return "", fmt.Errorf("project %s is not initialized; run siki project init next to its siki.yaml", projectName)
+		return nil, fmt.Errorf("project %s is not initialized; run siki project init next to its siki.yaml", projectName)
 	}
-	return path, nil
+	return &Project{Name: projectName, ConfigPath: path, StateDir: dir}, nil
 }
 
 // Init writes a template siki.yaml in dir unless one exists, creates the
@@ -140,12 +158,25 @@ func Init(dir, stateHome string, force bool) (*Project, error) {
 		return nil, p.errBelongsElsewhere(recorded)
 	}
 	if err := p.StateDir.writeConfigPath(p.ConfigPath); err != nil {
-		return nil, fmt.Errorf("project %s: %w", p.Config.Name, err)
+		return nil, fmt.Errorf("project %s: %w", p.Name, err)
 	}
 	return p, nil
 }
 
+// load parses siki.yaml for its name and returns the project it names.
 func load(configPath, stateHome string) (*Project, error) {
+	cfg, err := parseConfig(configPath)
+	if err != nil {
+		return nil, err
+	}
+	return &Project{
+		Name:       cfg.Name,
+		ConfigPath: configPath,
+		StateDir:   StateDir(filepath.Join(stateHome, cfg.Name)),
+	}, nil
+}
+
+func parseConfig(configPath string) (*config.Config, error) {
 	data, err := os.ReadFile(configPath)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", configPath, err)
@@ -154,16 +185,12 @@ func load(configPath, stateHome string) (*Project, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", configPath, err)
 	}
-	return &Project{
-		Config:     cfg,
-		ConfigPath: configPath,
-		StateDir:   StateDir(filepath.Join(stateHome, cfg.Name)),
-	}, nil
+	return cfg, nil
 }
 
 func (p *Project) errBelongsElsewhere(recorded string) error {
 	return fmt.Errorf("project %s belongs to %s, not %s; if siki.yaml moved, run siki project init --force next to it",
-		p.Config.Name, recorded, p.ConfigPath)
+		p.Name, recorded, p.ConfigPath)
 }
 
 // findConfig returns the absolute path of the nearest siki.yaml from dir upward.

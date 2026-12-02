@@ -173,3 +173,37 @@ func TestProjectRunWarnsUnloaded(t *testing.T) {
 		t.Errorf("run warning = %q", stderr.String())
 	}
 }
+
+// A pipeline names its project by $SIKI_PROJECT, so a half-saved siki.yaml
+// does not fail its reads and writes; the commands that read siki.yaml stop,
+// except show, which warns (§8).
+func TestMalformedConfig(t *testing.T) {
+	dir := newProject(t)
+	siki(t, dir, "project", "apply", "plan.yaml")
+	startTask(t, dir, "a")
+	writeFile(t, filepath.Join(dir, "siki.yaml"), "name: e2e\nresourc", 0o644)
+
+	t.Setenv("SIKI_PROJECT", "e2e")
+	siki(t, dir, "task", "set", "ref=abc")
+	siki(t, dir, "task", "milestone", "ready")
+	siki(t, dir, "resource", "release", "agents")
+	siki(t, dir, "task", "show", ".")
+	siki(t, dir, "event", "list")
+	var stderr bytes.Buffer
+	if err := newApp(dir, io.Discard, &stderr).dispatch(context.Background(), []string{"project", "show"}); err != nil {
+		t.Errorf("show: %v", err)
+	}
+	if !strings.Contains(stderr.String(), "warning: ") || !strings.Contains(stderr.String(), "siki.yaml") {
+		t.Errorf("show warning = %q, want one naming siki.yaml", stderr.String())
+	}
+	for _, args := range [][]string{{"project", "load"}, {"project", "run"}} {
+		if _, err := sikiErr(dir, args...); err == nil {
+			t.Errorf("%s with a malformed siki.yaml succeeded", strings.Join(args, " "))
+		}
+	}
+
+	t.Setenv("SIKI_PROJECT", "")
+	if _, err := sikiErr(dir, "project", "show"); err == nil {
+		t.Error("show found from the directory of a malformed siki.yaml succeeded")
+	}
+}

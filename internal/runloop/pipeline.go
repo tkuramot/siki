@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"syscall"
 
+	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/project"
 )
 
@@ -30,9 +31,9 @@ type exit struct {
 // checkPipelineExecutable reports an error unless the pipeline's first word
 // resolves to an executable, relative to siki.yaml or in PATH. run checks it
 // once at start so that a typo does not fail every startable task (§6.2).
-func checkPipelineExecutable(p *project.Project) error {
-	if _, err := exec.LookPath(p.PipelineCommand()[0]); err != nil {
-		return fmt.Errorf("pipeline %s: %w", p.Config.Pipeline[0], err)
+func checkPipelineExecutable(p *project.Project, cfg *config.Config) error {
+	if _, err := exec.LookPath(p.PipelineCommand(cfg)[0]); err != nil {
+		return fmt.Errorf("pipeline %s: %w", cfg.Pipeline[0], err)
 	}
 	return nil
 }
@@ -40,7 +41,7 @@ func checkPipelineExecutable(p *project.Project) error {
 // spawn starts the pipeline of a task's attempt as §6.1 describes: in the
 // directory of siki.yaml, stdin from /dev/null, output appended to the
 // attempt's pipeline log, and the three SIKI_ variables added to the environment.
-func spawn(p *project.Project, taskID string, attempt int, token string) (*pipeline, error) {
+func spawn(p *project.Project, cfg *config.Config, taskID string, attempt int, token string) (*pipeline, error) {
 	dir := p.StateDir
 	// The task directory also holds the pid file, so it is created with the attempt's.
 	if err := os.MkdirAll(dir.AttemptDir(taskID, attempt), 0o755); err != nil {
@@ -52,13 +53,12 @@ func spawn(p *project.Project, taskID string, attempt int, token string) (*pipel
 	}
 	defer out.Close()
 
-	cfg := p.Config
-	argv := p.PipelineCommand()
+	argv := p.PipelineCommand(cfg)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = p.Dir()
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Env = append(os.Environ(),
-		"SIKI_PROJECT="+cfg.Name,
+		"SIKI_PROJECT="+p.Name,
 		"SIKI_TASK="+taskID,
 		"SIKI_ATTEMPT_TOKEN="+token,
 	)

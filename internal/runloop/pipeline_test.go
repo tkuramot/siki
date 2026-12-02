@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tkuramot/siki/internal/config"
 )
 
 func TestCheckPipelineExecutable(t *testing.T) {
@@ -21,8 +23,7 @@ func TestCheckPipelineExecutable(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p, _ := newProject(t)
-			p.Config.Pipeline = tt.pipeline
-			if err := checkPipelineExecutable(p); (err != nil) != tt.wantErr {
+			if err := checkPipelineExecutable(p, &config.Config{Pipeline: tt.pipeline}); (err != nil) != tt.wantErr {
 				t.Errorf("checkPipelineExecutable err = %v, wantErr %v", err, tt.wantErr)
 			}
 		})
@@ -33,7 +34,7 @@ func TestCheckPipelineExecutable(t *testing.T) {
 // three variables, writing to the attempt's log.
 func TestSpawn(t *testing.T) {
 	p, _ := newProject(t, "ok")
-	pl, err := spawn(p, "ok", 2, "tok")
+	pl, err := spawn(p, readConfig(t, p), "ok", 2, "tok")
 	if err != nil {
 		t.Fatal(err)
 	}

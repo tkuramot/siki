@@ -13,7 +13,7 @@ import (
 
 // The task JSON is a contract (§6.3): every field, spelled out, never the token.
 func TestTaskViewContract(t *testing.T) {
-	p := &project.Project{Config: &config.Config{Name: "test"}, StateDir: project.StateDir(t.TempDir())}
+	p := &project.Project{Name: "test", StateDir: project.StateDir(t.TempDir())}
 	b, _ := coretest.Replay(t,
 		coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready"), coretest.OnDone("a"))),
 		coretest.Started("a", 1),
@@ -151,10 +151,7 @@ func TestResourceViewContract(t *testing.T) {
 
 // The project JSON carries the declarations in effect, not those of siki.yaml (§6.3, D22).
 func TestProjectViewContract(t *testing.T) {
-	p := &project.Project{
-		Config:   &config.Config{Name: "test", Declarations: config.Declarations{Milestones: []string{"unloaded"}}},
-		StateDir: project.StateDir(t.TempDir()),
-	}
+	p := &project.Project{Name: "test", StateDir: project.StateDir(t.TempDir())}
 	b, _ := coretest.Replay(t,
 		coretest.Paused(),
 		coretest.MilestonesDeclared("ready", "merged"),

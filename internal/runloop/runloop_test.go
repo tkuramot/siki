@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
@@ -49,6 +50,16 @@ func newProject(t *testing.T, taskIDs ...string) (*project.Project, *store.Store
 	return p, st
 }
 
+// readConfig reads the project's siki.yaml, as siki project run does before Run.
+func readConfig(t *testing.T, p *project.Project) *config.Config {
+	t.Helper()
+	cfg, err := p.ReadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cfg
+}
+
 func writeFile(t *testing.T, path, content string, perm os.FileMode) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(content), perm); err != nil {
@@ -72,7 +83,7 @@ func background(t *testing.T, p *project.Project, st *store.Store) (stop func())
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan error, 1)
-	go func() { errc <- Run(ctx, p, st, Options{PollInterval: 10 * time.Millisecond}) }()
+	go func() { errc <- Run(ctx, p, readConfig(t, p), st, Options{PollInterval: 10 * time.Millisecond}) }()
 	return func() {
 		cancel()
 		if err := <-errc; err != nil {
@@ -192,7 +203,7 @@ func TestRunRefuses(t *testing.T) {
 		// A Run that wrongly proceeds returns nil when ctx ends, instead of hanging the test.
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := Run(ctx, p, st, Options{PollInterval: time.Second}); err == nil {
+		if err := Run(ctx, p, readConfig(t, p), st, Options{PollInterval: time.Second}); err == nil {
 			t.Error("second Run succeeded")
 		}
 	})
@@ -201,7 +212,7 @@ func TestRunRefuses(t *testing.T) {
 		if err := os.Remove(filepath.Join(p.Dir(), "pipeline")); err != nil {
 			t.Fatal(err)
 		}
-		if err := Run(context.Background(), p, st, Options{PollInterval: time.Second}); err == nil {
+		if err := Run(context.Background(), p, readConfig(t, p), st, Options{PollInterval: time.Second}); err == nil {
 			t.Error("Run without a pipeline succeeded")
 		}
 	})
@@ -298,7 +309,7 @@ func TestRunStopsOnUnreadableToken(t *testing.T) {
 	appendEvents(t, st, coretest.Started("slow", 1))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := Run(ctx, p, st, Options{PollInterval: 10 * time.Millisecond}); err == nil {
+	if err := Run(ctx, p, readConfig(t, p), st, Options{PollInterval: 10 * time.Millisecond}); err == nil {
 		t.Error("Run continued past an unreadable token")
 	}
 	if got := read(t, st).Tasks.Get("slow").State; got != core.Active {

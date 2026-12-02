@@ -171,7 +171,7 @@ func waitKind(k core.WaitKind) string {
 
 func projectView(p *project.Project, b *core.Board) projectJSON {
 	v := projectJSON{
-		Name:       p.Config.Name,
+		Name:       p.Name,
 		Paused:     b.Paused,
 		PlanSeq:    b.PlanSeq,
 		LastSeq:    b.LastSeq,

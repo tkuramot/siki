@@ -10,6 +10,7 @@ import (
 
 	"github.com/urfave/cli/v3"
 
+	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/event"
 	"github.com/tkuramot/siki/internal/plan"
@@ -29,7 +30,7 @@ func (a *app) projectInit(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(a.stdout, "project %s: %s (state in %s)\n", p.Config.Name, p.ConfigPath, p.StateDir)
+	fmt.Fprintf(a.stdout, "project %s: %s (state in %s)\n", p.Name, p.ConfigPath, p.StateDir)
 	return nil
 }
 
@@ -43,11 +44,15 @@ func (a *app) projectLoad(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	cfg, err := p.ReadConfig()
+	if err != nil {
+		return err
+	}
 	var keys []string
 	_, err = st.Update(ctx, func(b *core.Board) ([]event.Event, error) {
 		var events []event.Event
 		var err error
-		keys, events, err = b.Load(p.Config.Declarations)
+		keys, events, err = b.Load(cfg.Declarations)
 		return events, err
 	})
 	if err != nil {
@@ -63,8 +68,8 @@ func (a *app) projectLoad(ctx context.Context, cmd *cli.Command) error {
 
 // warnUnloaded warns people that siki.yaml declares what is not in effect
 // until siki project load (§8).
-func (a *app) warnUnloaded(p *project.Project, b *core.Board) {
-	if keys := p.Config.ChangedKeys(&b.Declared); len(keys) > 0 {
+func (a *app) warnUnloaded(cfg *config.Config, b *core.Board) {
+	if keys := cfg.ChangedKeys(&b.Declared); len(keys) > 0 {
 		fmt.Fprintf(a.stderr, "warning: %s in siki.yaml not in effect; run siki project load\n", strings.Join(keys, ", "))
 	}
 }
@@ -164,12 +169,16 @@ func (a *app) projectRun(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	cfg, err := p.ReadConfig()
+	if err != nil {
+		return err
+	}
 	b, err := st.Read()
 	if err != nil {
 		return err
 	}
-	a.warnUnloaded(p, b)
-	return runloop.Run(ctx, p, st, runloop.Options{PollInterval: a.poll})
+	a.warnUnloaded(cfg, b)
+	return runloop.Run(ctx, p, cfg, st, runloop.Options{PollInterval: a.poll})
 }
 
 func (a *app) projectPause(ctx context.Context, cmd *cli.Command) error {
@@ -208,7 +217,12 @@ func (a *app) projectShow(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	a.warnUnloaded(p, b)
+	// The board is shown whatever state siki.yaml is in: it may be mid-edit (§8).
+	if cfg, err := p.ReadConfig(); err != nil {
+		fmt.Fprintf(a.stderr, "warning: %v\n", err)
+	} else {
+		a.warnUnloaded(cfg, b)
+	}
 	v := projectView(p, b)
 	if cmd.Bool("json") {
 		return printJSON(a.stdout, v)

@@ -25,8 +25,8 @@ func TestInitAndResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Config.Name != "checkout-v2" {
-		t.Errorf("template name = %q, want checkout-v2", p.Config.Name)
+	if p.Name != "checkout-v2" {
+		t.Errorf("template name = %q, want checkout-v2", p.Name)
 	}
 
 	byDir, err := Resolve("", sub, stateHome)
@@ -64,6 +64,52 @@ func TestInitRefusesAnotherConfigWithTheSameName(t *testing.T) {
 	}
 }
 
+// Resolving by name reads only config-path, so a malformed siki.yaml does not
+// stop it; ReadConfig parses the file and checks it still names the project (§8).
+func TestResolveByNameDoesNotParse(t *testing.T) {
+	stateHome := t.TempDir()
+	dir := t.TempDir()
+	configPath := filepath.Join(dir, ConfigFile)
+	if err := os.WriteFile(configPath, []byte("name: one\npipeline: [x]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Init(dir, stateHome, false); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name     string
+		content  string
+		wantRead string // substring of ReadConfig's error, or "" for success
+	}{
+		{name: "valid", content: "name: one\npipeline: [x]\n"},
+		{name: "malformed", content: "name: one\npipelin", wantRead: "siki.yaml"},
+		{name: "unknown key", content: "name: one\npipeline: [x]\nresourc: []\n", wantRead: "siki.yaml"},
+		{name: "renamed", content: "name: two\npipeline: [x]\n", wantRead: "names project two, not one"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := os.WriteFile(configPath, []byte(tt.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			p, err := Resolve("one", t.TempDir(), stateHome)
+			if err != nil {
+				t.Fatalf("Resolve by name: %v", err)
+			}
+			if p.Name != "one" || p.ConfigPath != configPath || p.StateDir != StateDir(filepath.Join(stateHome, "one")) {
+				t.Errorf("Resolve by name = %+v", p)
+			}
+			_, err = p.ReadConfig()
+			if tt.wantRead == "" {
+				if err != nil {
+					t.Errorf("ReadConfig: %v", err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tt.wantRead) {
+				t.Errorf("ReadConfig err = %v, want one containing %q", err, tt.wantRead)
+			}
+		})
+	}
+}
+
 func TestPipelineCommand(t *testing.T) {
 	tests := []struct {
 		pipeline []string
@@ -75,12 +121,13 @@ func TestPipelineCommand(t *testing.T) {
 		{[]string{"pipeline"}, []string{"pipeline"}},
 	}
 	for _, tt := range tests {
-		p := &Project{Config: &config.Config{Pipeline: slices.Clone(tt.pipeline)}, ConfigPath: "/work/checkout/siki.yaml"}
-		if got := p.PipelineCommand(); !slices.Equal(got, tt.want) {
+		p := &Project{ConfigPath: "/work/checkout/siki.yaml"}
+		cfg := &config.Config{Pipeline: slices.Clone(tt.pipeline)}
+		if got := p.PipelineCommand(cfg); !slices.Equal(got, tt.want) {
 			t.Errorf("PipelineCommand() for %v = %v, want %v", tt.pipeline, got, tt.want)
 		}
-		if !slices.Equal(p.Config.Pipeline, tt.pipeline) {
-			t.Errorf("PipelineCommand() changed the configuration to %v", p.Config.Pipeline)
+		if !slices.Equal(cfg.Pipeline, tt.pipeline) {
+			t.Errorf("PipelineCommand() changed the configuration to %v", cfg.Pipeline)
 		}
 	}
 }
