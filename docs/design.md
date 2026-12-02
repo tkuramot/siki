@@ -721,8 +721,6 @@ v1 commits to these rules so that later versions can add features without breaki
 4. **New checks are opt-in.** A check that could reject what v1 accepts applies only when the caller provides the new input.
 5. **Reserved names.** `canceled`, `siki task cancel`, `siki task pause`, `hooks`, and `retry` are reserved for the features below.
 
-**Logs from before D22** record no declarations, so after upgrading run `siki project load` before `siki project run`. Otherwise nothing is declared: relaunched pipelines fail when they report a milestone or acquire a resource, and their waiting requests are never granted. run warns on start (§8) but does not refuse.
-
 ### 11.2 Candidates
 
 | Feature | What it adds | How it stays compatible |

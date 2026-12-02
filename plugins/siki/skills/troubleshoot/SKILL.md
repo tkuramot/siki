@@ -60,7 +60,7 @@ A task marked `(history)` is not in the plan and never starts. Add it back with 
 
 `siki task show <task>` shows `exit code`, or `error` when there is none, and the log path. Read the end of the log.
 
-- **`error` instead of an exit code**: the pipeline was killed (by hand, or out of memory: the signal is named), could not be started, or could not be continued after run restarted, because its attempt's token file was missing or did not match (§6.2). A missing or non-executable `pipeline[0]` is refused before the first start. A failure recorded by an older siki may carry neither.
+- **`error` instead of an exit code**: the pipeline was killed (by hand, or out of memory: the signal is named), could not be started, or could not be continued after run restarted, because its attempt's token file was missing or did not match (§6.2). A missing or non-executable `pipeline[0]` is refused before the first start.
 - **A non-zero exit**: the pipeline's own error. Fix the cause before proposing `siki task retry <task>`. The retry starts a new attempt with a new token, keeps outputs, and clears milestones and holdings.
 
 ### A write that was rejected
