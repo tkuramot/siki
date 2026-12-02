@@ -48,8 +48,9 @@ type app struct {
 	version        string
 }
 
-// buildVersion is the version siki was released as, else the module version
-// that go install recorded, else "devel" for a build from a clone.
+// buildVersion is the version siki was released as, else the version Go
+// recorded at build time (the module's for go install, a pseudo-version from
+// git for a build in a clone), else "devel".
 func buildVersion() string {
 	if version != "" {
 		return version

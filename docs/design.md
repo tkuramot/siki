@@ -493,7 +493,7 @@ Every command sits under the noun it acts on — `project`, `task`, `resource`, 
 
 **Project resolution** (every command): `--project <name>`, else `$SIKI_PROJECT`, else the nearest `siki.yaml` from the current directory upward.
 
-**Arguments:** flags may come before or after positional arguments, and `--` ends the flags. Every command takes `--help`, and `siki --version` prints the version: the release's, else the module version `go install` recorded, else `devel`. Commands a pipeline uses to write its own task (`task set`, `task milestone`, `resource acquire` / `release`) take no task argument; they act on `$SIKI_TASK` and require `$SIKI_ATTEMPT_TOKEN` (§6.1).
+**Arguments:** flags may come before or after positional arguments, and `--` ends the flags. Every command takes `--help`, and `siki --version` prints the version: the release's, else the one Go recorded at build time (the module version for `go install`, a pseudo-version from git for a build in a clone), else `devel`. Commands a pipeline uses to write its own task (`task set`, `task milestone`, `resource acquire` / `release`) take no task argument; they act on `$SIKI_TASK` and require `$SIKI_ATTEMPT_TOKEN` (§6.1).
 
 **Output:** by default for people, in a format that may change. `--json` prints the public contract (§11.1): `show` and `apply` print one JSON object, `list` one object per line. Every command that reads state takes `--json`, and so does `apply`. Other commands that write print nothing on success, except `project init`, which says where it put the state directory (D14). This includes `project run`: what it decides is in the log, including why a pipeline failed (§5.3), so `siki event list --follow` is the one way to watch it.
 
