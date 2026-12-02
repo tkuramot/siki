@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -16,6 +17,10 @@ import (
 
 	"github.com/tkuramot/siki/internal/core"
 )
+
+// version is set at release build time with -ldflags "-X main.version=...".
+// It is the one package-level variable, since -X can set nothing else.
+var version string
 
 // errUsage reports a malformed command line; main exits 2 for it.
 var errUsage = errors.New("invalid arguments")
@@ -29,7 +34,7 @@ func main() {
 		os.Exit(1)
 	}
 	// run and a waiting acquire re-read the log every second (§12).
-	a := &app{stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv, cwd: cwd, now: time.Now, poll: time.Second}
+	a := &app{stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv, cwd: cwd, now: time.Now, poll: time.Second, version: buildVersion()}
 	os.Exit(a.main(ctx, os.Args[1:]))
 }
 
@@ -40,6 +45,19 @@ type app struct {
 	cwd            string
 	now            func() time.Time
 	poll           time.Duration // how often to re-read the log while waiting
+	version        string
+}
+
+// buildVersion is the version siki was released as, else the module version
+// that go install recorded, else "devel" for a build from a clone.
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "devel"
 }
 
 // main runs one command and returns the process exit code.
@@ -64,8 +82,9 @@ func (a *app) dispatch(ctx context.Context, args []string) error {
 // command builds the command tree of §7: nouns, each with its verbs (D16).
 func (a *app) command() *cli.Command {
 	root := &cli.Command{
-		Name:  "siki",
-		Usage: "schedule tasks in parallel within their dependencies and resource limits",
+		Name:    "siki",
+		Version: a.version,
+		Usage:   "schedule tasks in parallel within their dependencies and resource limits",
 		Description: "Every command takes --project <name>; it defaults to $SIKI_PROJECT,\n" +
 			"then the nearest siki.yaml.",
 		Flags:           []cli.Flag{&cli.StringFlag{Name: "project", Usage: "project `name`"}},

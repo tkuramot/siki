@@ -200,3 +200,17 @@ func TestEndToEnd(t *testing.T) {
 		t.Errorf("agents still held by %v", p.Resources[0].Holders)
 	}
 }
+
+func TestVersion(t *testing.T) {
+	for _, flag := range []string{"--version", "-v"} {
+		var out bytes.Buffer
+		a := newApp(t.TempDir(), &out, io.Discard)
+		a.version = "v1.2.3"
+		if err := a.dispatch(context.Background(), []string{flag}); err != nil {
+			t.Fatalf("%s: %v", flag, err)
+		}
+		if got, want := out.String(), "siki version v1.2.3\n"; got != want {
+			t.Errorf("%s printed %q, want %q", flag, got, want)
+		}
+	}
+}
