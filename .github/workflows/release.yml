@@ -1,10 +1,14 @@
 name: Release
 
-# Run by hand with the version to release, e.g. 0.2.0. Every check runs before
-# the tag is pushed, so a failed check leaves no tag behind: once the Go module
-# proxy has fetched a tag, it can never point at another commit. Nothing is
-# committed to main. A run that fails after pushing the tag can be run again
-# with the same version from the same commit.
+# Run by hand from main with the version to release, e.g. 0.2.0. Every check,
+# including a full build with the real tag, runs before the tag is pushed, so a
+# failed check leaves no tag behind: once the Go module proxy has fetched a tag,
+# it can never point at another commit. Nothing is committed to main.
+#
+# If publishing fails after the tag is pushed, run again with the same version:
+# that recovers from causes outside the repository, such as the token or the
+# network. A cause that needs a commit, such as a wrong tap in .goreleaser.yaml,
+# costs the version; release the next one.
 on:
   workflow_dispatch:
     inputs:
@@ -18,12 +22,14 @@ permissions:
 
 concurrency: release
 
+env:
+  VERSION: ${{ inputs.version }}
+  # goreleaser would otherwise pick the highest of the tags on the commit.
+  GORELEASER_CURRENT_TAG: v${{ inputs.version }}
+
 jobs:
   release:
     runs-on: ubuntu-latest
-    env:
-      VERSION: ${{ inputs.version }}
-      HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,7 +44,9 @@ jobs:
             echo "release from main, not $GITHUB_REF" >&2
             exit 1
           fi
-          if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+          # SemVer without build metadata, which Go module versions do not allow.
+          id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          if ! printf '%s\n' "$VERSION" | grep -Eq "^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-$id(\.$id)*)?\$"; then
             echo "version $VERSION is not like 0.2.0 or 0.2.0-rc.1" >&2
             exit 1
           fi
@@ -50,6 +58,8 @@ jobs:
             fi
           fi
       - name: check the tap token
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
         run: |
           if [ -z "$HOMEBREW_TAP_GITHUB_TOKEN" ]; then
             echo "secret HOMEBREW_TAP_GITHUB_TOKEN is not set" >&2
@@ -68,19 +78,19 @@ jobs:
           fi
       - name: test (race)
         run: make race
-      - name: build
+
+      - name: tag locally
+        run: git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null || git tag "v$VERSION"
+      - name: build with the tag
         uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --snapshot --clean
-
-      - name: tag
-        run: |
-          if ! git rev-parse --verify --quiet "refs/tags/v$VERSION" >/dev/null; then
-            git tag "v$VERSION"
-            git push origin "v$VERSION"
-          fi
+          args: release --clean --skip=publish --release-notes "${{ runner.temp }}/notes.md"
+        env:
+          HOMEBREW_TAP_GITHUB_TOKEN: unused
+      - name: push the tag
+        run: git push origin "v$VERSION"
       - name: publish
         uses: goreleaser/goreleaser-action@v6
         with:
@@ -89,3 +99,4 @@ jobs:
           args: release --clean --release-notes "${{ runner.temp }}/notes.md"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
