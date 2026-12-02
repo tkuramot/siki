@@ -75,11 +75,17 @@ siki project init && siki project load && siki project apply plan.yaml
 siki project run                      # stays in the foreground and prints nothing
 ```
 
-[Its README](contrib/examples/quickstart) shows how to watch what run decides, and walks you through stopping and restarting run, and failing and retrying a task.
+To see it, from another terminal in the same directory:
+
+```sh
+siki event list --follow --type task.started --type milestone.reached --type task.done
+```
+
+[Its README](contrib/examples/quickstart) explains the output, and walks you through stopping and restarting run, and failing and retrying a task.
 
 ## Your own project
 
-A project is three files in a directory of your choice, inside a repository or beside the repositories it works on. `siki project init` writes a template `siki.yaml` there:
+A project is three files in a directory of your choice, inside a repository or beside the repositories it works on:
 
 ```yaml
 # siki.yaml
@@ -115,7 +121,15 @@ siki task milestone ready                                   # add-orders-api sta
 # ...wait until the PR is merged, then exit 0: the task is done
 ```
 
-Make it executable, then run `siki project load` to put `siki.yaml` in effect, `siki project apply plan.yaml`, and `siki project run`.
+Then, in that directory:
+
+```sh
+chmod +x pipeline
+siki project init                   # registers the project named in siki.yaml; writes a template if there is none
+siki project load                   # puts the milestones and resources of siki.yaml in effect
+siki project apply plan.yaml
+siki project run
+```
 
 This sketch redoes its work when run restarts; a real pipeline must not (see [Reviewing a pipeline](#reviewing-a-pipeline)), so it is longer. You rarely write it from scratch:
 
@@ -151,7 +165,7 @@ Whoever writes the pipeline, check these rules, because siki depends on them to 
 
 - **Exit 0 only when the work is final** (e.g. the PR is merged). Exiting is the only way a task becomes `done`. If the pipeline hands work to tmux or another detached process, it must wait for the result instead of exiting.
 - **Be safe to re-run.** Stopping `siki project run` kills the pipelines, and starting it again relaunches them. A relaunched pipeline must continue the work, not redo it: reuse the worktree, don't open a second PR. Outputs persist across relaunches and retries, so record progress with `siki task set`.
-- **Acquire resources in the order they are declared** in `siki.yaml` (see [Resources](#resources-cap-each-bottleneck-where-it-bites)).
+- **Acquire resources in the order they are declared** in `siki.yaml`: while holding resources, a task may acquire only resources declared after them. `acquire` rejects a request that breaks this.
 - **Don't leak the variables into a shared tmux server.** If the pipeline may be the one that starts the server, start it with `env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux ...`.
 
 ## Milestones: start on unmerged work
@@ -193,7 +207,7 @@ Unlike a semaphore improvised in shell:
 - deadlock cannot happen, because `acquire` rejects a request that breaks the declaration order;
 - holdings belong to the task, not the process, so they survive a relaunch of the pipeline, and are released when the task finishes.
 
-A resource counts units; it does not name them. For three interchangeable dev environments, declare `capacity: 3`; picking a free one is the pipeline's job.
+A resource counts units; it does not name them. For three interchangeable dev environments, declare `capacity: 3`; picking a free one, for example with a lock file per environment, is the job of the pipeline or an adapter. If each task can instead get its own environment, such as a port derived from its ID, the capacity just bounds how many run at once.
 
 ## Operating a project
 
@@ -234,7 +248,7 @@ If you move `siki.yaml`, run `siki project init --force` in its new directory. s
 
 ## Stability
 
-siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the [compatibility rules](docs/design.md#111-compatibility-rules) of the design; a release that must break one says so in [CHANGELOG.md](CHANGELOG.md), with how to migrate.
+siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the [compatibility rules](docs/design.md#111-compatibility-rules) of the design; a 0.x release that must break one bumps the minor version and says so in [CHANGELOG.md](CHANGELOG.md), with how to migrate. An older siki refuses an event log it cannot read rather than misread it.
 
 ## Further reading
 
