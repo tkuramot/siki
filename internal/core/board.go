@@ -2,8 +2,8 @@
 // randomness. Reduce replays the event log into a Board, made of Tasks. Each
 // rule lives with what it is about: a Task validates the writes for itself,
 // including its resource requests; Tasks checks dependencies and new plans and
-// grants requests in priority order; and the Board adds the project-wide parts
-// and combines them into run's decisions. Each returns the events to append.
+// grants requests in priority order; and the Board adds the project-wide parts,
+// the declarations in effect among them, and combines them into run's decisions. Each returns the events to append.
 package core
 
 import (
@@ -48,7 +48,7 @@ func (b *Board) Blockers(t *Task) []Wait {
 	if b.Paused {
 		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return append(waits, b.Tasks.DepWaits(&b.Declared, t)...)
+	return append(waits, b.Tasks.depWaits(&b.Declared, t)...)
 }
 
 // Waits returns what a task waits for: its blockers while pending in
@@ -84,7 +84,7 @@ func (b *Board) Apply(p plan.Plan, opts ApplyOptions) ([]Change, []event.Event, 
 	if opts.BaseSeq != nil && *opts.BaseSeq != b.PlanSeq {
 		return nil, nil, fmt.Errorf("the plan changed since --base-seq %d (now %d); re-read it and apply again", *opts.BaseSeq, b.PlanSeq)
 	}
-	changes, err := b.Tasks.Diff(p, &b.Declared, opts)
+	changes, err := b.Tasks.diff(p, &b.Declared, opts)
 	if err != nil || len(changes) == 0 {
 		// An unchanged plan appends nothing, so it does not make other planners' --base-seq stale.
 		return changes, nil, err
@@ -116,6 +116,24 @@ func (b *Board) Load(d config.Declarations) ([]string, []event.Event, error) {
 		}
 	}
 	return keys, events, nil
+}
+
+// The writes below need the declarations in effect, which only the board
+// has; taking them here keeps a caller from passing siki.yaml's (D22).
+
+// ReachMilestone validates siki task milestone for t (§4.3).
+func (b *Board) ReachMilestone(t *Task, token, milestone string) ([]event.Event, error) {
+	return t.reachMilestone(&b.Declared, token, milestone)
+}
+
+// Acquire validates siki resource acquire for t (§4.4).
+func (b *Board) Acquire(t *Task, token string, resources []string) ([]event.Event, error) {
+	return t.acquire(&b.Declared, token, resources)
+}
+
+// Release validates siki resource release for t (§4.4).
+func (b *Board) Release(t *Task, token string, resources []string) ([]event.Event, error) {
+	return t.release(&b.Declared, token, resources)
 }
 
 // Retry validates siki task retry: every named task must be failed and in the plan.

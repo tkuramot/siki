@@ -12,7 +12,7 @@ import (
 	"github.com/tkuramot/siki/internal/plan"
 )
 
-func TestTasksDiff(t *testing.T) {
+func TestApplyDiff(t *testing.T) {
 	history := []event.Event{
 		coretest.Applied(coretest.Task("pending"), coretest.Task("active"), coretest.Task("failed"), coretest.Task("done")),
 		coretest.Started("active", 1), coretest.Started("failed", 1), coretest.Failed("failed"), coretest.Started("done", 1), coretest.Done("done"),
@@ -60,8 +60,8 @@ func TestTasksDiff(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b, _ := coretest.Replay(t, slices.Clone(history)...)
-			changes, err := b.Tasks.Diff(plan.Plan{Tasks: tt.plan}, coretest.Declarations(1), tt.opts)
+			b, _ := coretest.Replay(t, append(slices.Clone(history), coretest.Loaded(coretest.Declarations(1))...)...)
+			changes, _, err := b.Apply(plan.Plan{Tasks: tt.plan}, tt.opts)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -79,27 +79,27 @@ func TestTasksDiff(t *testing.T) {
 	}
 }
 
-func TestTasksDiffRestore(t *testing.T) {
+func TestApplyRestore(t *testing.T) {
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Started("a", 1), coretest.Done("a"), coretest.Applied(coretest.Task("b")))
 	both := plan.Plan{Tasks: []plan.Task{coretest.Task("a"), coretest.Task("b")}}
-	if _, err := b.Tasks.Diff(both, coretest.Declarations(1), core.ApplyOptions{}); err == nil {
+	if _, _, err := b.Apply(both, core.ApplyOptions{}); err == nil {
 		t.Error("restoring history without --allow-restore accepted")
 	}
-	if _, err := b.Tasks.Diff(both, coretest.Declarations(1), core.ApplyOptions{AllowRestore: true}); err != nil {
+	if _, _, err := b.Apply(both, core.ApplyOptions{AllowRestore: true}); err != nil {
 		t.Errorf("restore with --allow-restore: %v", err)
 	}
 }
 
-func TestTasksDepWaits(t *testing.T) {
+func TestBlockersDependencies(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
 	b, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"))
-	got := b.Tasks.DepWaits(coretest.Declarations(1), b.Tasks.Get("c"))
+	got := b.Blockers(b.Tasks.Get("c"))
 	want := []core.Wait{
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
 		{Kind: core.WaitDepDone, TaskID: "a"},
 	}
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("DepWaits = %v, want %v", got, want)
+		t.Errorf("Blockers = %v, want %v", got, want)
 	}
 }
 

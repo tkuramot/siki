@@ -42,7 +42,7 @@ func TestTaskSetOutputsRejectsMalformedKey(t *testing.T) {
 }
 
 func TestTaskReachMilestone(t *testing.T) {
-	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Reached("a", "ready"))
+	reached := []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Reached("a", "ready")}
 	dropped := &config.Declarations{Milestones: []string{"merged"}}
 	tests := []struct {
 		name      string
@@ -62,7 +62,8 @@ func TestTaskReachMilestone(t *testing.T) {
 			if decl == nil {
 				decl = coretest.Declarations(1)
 			}
-			got, err := b.Tasks.Get("a").ReachMilestone(decl, coretest.Token("a", 1), tt.milestone)
+			b, _ := coretest.Replay(t, append(slices.Clone(reached), coretest.Loaded(decl)...)...)
+			got, err := b.ReachMilestone(b.Tasks.Get("a"), coretest.Token("a", 1), tt.milestone)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
@@ -103,8 +104,9 @@ func TestTaskAcquire(t *testing.T) {
 			if tt.waiting != nil {
 				events = append(events, coretest.Requested("a", tt.waiting...))
 			}
-			b, _ := coretest.Replay(t, events...)
-			got, err := b.Tasks.Get("a").Acquire(c, coretest.Token("a", 1), tt.request)
+			// Loaded last, so the seqs above stay as written.
+			b, _ := coretest.Replay(t, append(events, coretest.Loaded(c)...)...)
+			got, err := b.Acquire(b.Tasks.Get("a"), coretest.Token("a", 1), tt.request)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -126,7 +128,7 @@ func TestTaskAcquire(t *testing.T) {
 func TestTaskRelease(t *testing.T) {
 	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
 	// db was declared when it was granted, and a load dropped it since.
-	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents", "db"), coretest.Granted("a", 3, "agents", "db"))
+	b, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents", "db"), coretest.Granted("a", 3, "agents", "db")}, coretest.Loaded(c)...)...)
 	tests := []struct {
 		name      string
 		resources []string
@@ -141,7 +143,7 @@ func TestTaskRelease(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := b.Tasks.Get("a").Release(c, coretest.Token("a", 1), tt.resources)
+			got, err := b.Release(b.Tasks.Get("a"), coretest.Token("a", 1), tt.resources)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Errorf("Release = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
@@ -208,8 +210,8 @@ func TestTaskDecideExit(t *testing.T) {
 // one waiting request per task rules this out (§4.4, §9.3).
 func TestTaskAcquirePreventsConcurrentWaitCycle(t *testing.T) {
 	c := coretest.Declarations(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
-	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
-	if _, err := b.Tasks.Get("t").Acquire(c, coretest.Token("t", 1), []string{"b"}); err == nil {
+	b, _ := coretest.Replay(t, append([]event.Event{coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c")}, coretest.Loaded(c)...)...)
+	if _, err := b.Acquire(b.Tasks.Get("t"), coretest.Token("t", 1), []string{"b"}); err == nil {
 		t.Error("second concurrent request accepted")
 	}
 }

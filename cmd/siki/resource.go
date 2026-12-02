@@ -28,7 +28,7 @@ func (a *app) resourceAcquire(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return nil, err
 		}
-		return t.Acquire(&b.Declared, token, names)
+		return b.Acquire(t, token, names)
 	})
 	if err != nil || len(requested) == 0 {
 		return err
@@ -62,7 +62,7 @@ func (a *app) resourceRelease(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return nil, err
 		}
-		return t.Release(&b.Declared, token, names)
+		return b.Release(t, token, names)
 	})
 	return err
 }

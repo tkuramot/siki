@@ -32,19 +32,19 @@ func (ts *Tasks) Lookup(id string) (*Task, error) {
 	return nil, fmt.Errorf("task %s: %w", id, ErrNotFound)
 }
 
-// DepWaits returns a Wait for each dependency of t that is not satisfied (§4.3).
-func (ts *Tasks) DepWaits(decl *config.Declarations, t *Task) []Wait {
+// depWaits returns a Wait for each dependency of t that is not satisfied (§4.3).
+func (ts *Tasks) depWaits(decl *config.Declarations, t *Task) []Wait {
 	var waits []Wait
 	for _, d := range t.Deps {
-		if w, ok := ts.DepWait(decl, d); ok {
+		if w, ok := ts.depWait(decl, d); ok {
 			waits = append(waits, w)
 		}
 	}
 	return waits
 }
 
-// DepWait returns why the dependency is not satisfied, and false if it is (§4.3).
-func (ts *Tasks) DepWait(decl *config.Declarations, d plan.Dep) (Wait, bool) {
+// depWait returns why the dependency is not satisfied, and false if it is (§4.3).
+func (ts *Tasks) depWait(decl *config.Declarations, d plan.Dep) (Wait, bool) {
 	dep := ts.Get(d.TaskID)
 	switch {
 	case dep != nil && dep.State == Done:
@@ -144,10 +144,10 @@ func (ts *Tasks) waitingRequester(seq int64) *Task {
 	return nil
 }
 
-// Diff checks p against the tasks as they are and the milestones in effect,
+// diff checks p against the tasks as they are and the milestones in effect,
 // and returns what applying it changes (§4.6). p must already satisfy
 // plan.Validate.
-func (ts *Tasks) Diff(p plan.Plan, decl *config.Declarations, opts ApplyOptions) ([]Change, error) {
+func (ts *Tasks) diff(p plan.Plan, decl *config.Declarations, opts ApplyOptions) ([]Change, error) {
 	inPlan := make(map[string]bool, len(p.Tasks))
 	for _, pt := range p.Tasks {
 		inPlan[pt.ID] = true

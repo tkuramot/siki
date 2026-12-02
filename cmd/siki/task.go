@@ -169,7 +169,7 @@ func (a *app) taskMilestone(ctx context.Context, cmd *cli.Command) error {
 		if err != nil {
 			return nil, err
 		}
-		return t.ReachMilestone(&b.Declared, token, pos[0])
+		return b.ReachMilestone(t, token, pos[0])
 	})
 	return err
 }

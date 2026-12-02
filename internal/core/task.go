@@ -114,9 +114,9 @@ func (t *Task) SetOutputs(token string, outputs map[string]string) ([]event.Even
 	return t.event(event.OutputsSet, event.OutputsSetData{Outputs: outputs}), nil
 }
 
-// ReachMilestone validates siki task milestone. Reaching a milestone again
-// appends nothing, even one no longer declared.
-func (t *Task) ReachMilestone(decl *config.Declarations, token, milestone string) ([]event.Event, error) {
+// reachMilestone validates siki task milestone against the milestones in
+// effect. Reaching a milestone again appends nothing, even one no longer declared.
+func (t *Task) reachMilestone(decl *config.Declarations, token, milestone string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
@@ -130,11 +130,11 @@ func (t *Task) ReachMilestone(decl *config.Declarations, token, milestone string
 	return t.event(event.MilestoneReached, event.MilestoneReachedData{Milestone: milestone}), nil
 }
 
-// Acquire validates siki resource acquire. Resources the task already holds
+// acquire validates siki resource acquire against the resources in effect. Resources the task already holds
 // are left out; when that leaves nothing, it appends nothing. New resources
 // must all be declared after every held one, and only one request may wait at
 // a time, which together rule out deadlock (§4.4).
-func (t *Task) Acquire(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
+func (t *Task) acquire(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
@@ -174,9 +174,9 @@ func (t *Task) outOfOrder(decl *config.Declarations, need []string) (resource, h
 	return "", "", false
 }
 
-// Release validates siki resource release. Releasing declared resources the
+// release validates siki resource release against the resources in effect. Releasing declared resources the
 // task does not hold does nothing, so a relaunched pipeline can repeat it.
-func (t *Task) Release(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
+func (t *Task) release(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
