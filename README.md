@@ -149,7 +149,7 @@ siki runs the pipeline in the directory of `siki.yaml` with `SIKI_PROJECT`, `SIK
 siki task show . --json | jq -er .vars.repo                    # "." is this task
 siki task show add-orders-table --json | jq -er .outputs.ref   # a dependency's output
 siki task set key=value ...                  # outputs; only while the task is active
-siki task milestone <name>                   # must be declared in siki.yaml
+siki task milestone <name>                   # must be declared in siki.yaml and loaded
 siki resource acquire <name>...              # all at once or nothing; blocks
 siki resource release <name>...              # all holdings are released when the task finishes
 ```
