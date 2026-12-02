@@ -20,6 +20,8 @@ jobs:
           go-version-file: go.mod
       - name: gofmt
         run: make fmt
+      - name: go.mod is tidy
+        run: go mod tidy -diff
       - name: vet
         run: make vet
       - name: build
