@@ -290,6 +290,7 @@ A type is `<noun>.<past participle>`: what the event happened to, then what happ
 - `milestone.declared` and `resource.declared` carry the whole list as declared in `siki.yaml`, in declaration order: `milestones` is a list of names, `resources` a list of `{"name", "capacity"}`. The `limits` of `limits.set` is every limit, defaults applied (`{"speculation_depth": 1}`). A log without these events has no milestones or resources declared and the default limits, as an empty `siki.yaml` would.
 - `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
 - A `task.failed` carries `exit_code` if the pipeline exited with one, and otherwise `error`: why there is none, for people, such as the signal that killed the pipeline or why it could not be started or continued (§6.2). Its wording may change. One written before `error` existed carries neither.
+
 Replaying an event changes the board as follows. Every event also sets `last_seq`; types siki does not know are skipped (§11.1).
 
 | type | Effect on the board |
@@ -309,7 +310,7 @@ Replaying an event changes the board as follows. Every event also sets `last_seq
 | `task.done` | → `done`; drops holdings and the waiting request |
 | `task.failed` | → `failed` with the event's `exit_code` and `error`; drops holdings and the waiting request |
 
-- The events written with an attempt token are `outputs.set`, `milestone.reached`, `resource.requested`, and `resource.released` (§6.1).
+The events written with an attempt token are `outputs.set`, `milestone.reached`, `resource.requested`, and `resource.released` (§6.1).
 
 ### 5.4 Reading the log: `siki event list`
 
@@ -337,7 +338,7 @@ done
 
 - **Committed events only.** A line is printed once it is complete. An append that crashed halfway leaves a partial last line, which the next append drops; a reader of the raw file, such as `tail -F`, can glue it onto the next line.
 - **The reader owns its cursor.** siki records nothing about who has read what. A reader that saves the last `seq` it handled, after handling it, sees every event at least once across its own restarts.
-- **`--type` filters on the contract, `--match` on bytes.** Event types are a public contract (§11.1); the bytes of a line are not: key order, spacing, and escaping may differ between siki versions, (this version writes `&`, `<`, and `>` unescaped, so `--match` can find them as written), and a pattern may also match inside a payload, such as a plan or vars. Whoever writes a pattern owns both.
+- **`--type` filters on the contract, `--match` on bytes.** Event types are a public contract (§11.1); the bytes of a line are not: key order, spacing, and escaping may differ between siki versions (this version writes `&`, `<`, and `>` unescaped, so `--match` finds them as written), and a pattern may also match inside a payload, such as a plan or vars. Whoever writes a pattern owns both.
 - **Each call reads the log from the start**, skipping to `--after-seq`; the log has no index from `seq` to position (§12).
 
 ## 6. Pipelines
