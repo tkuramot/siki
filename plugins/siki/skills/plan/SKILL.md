@@ -54,10 +54,10 @@ Several pipelines may replan at once, and the plan file on disk may be stale. St
 ```sh
 board=$(siki project show --json)    # one read, so seq and the plan match
 seq=$(printf '%s\n' "$board" | jq -er .plan_seq)
-printf '%s\n' "$board" | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, deps, vars}]}' > plan.json
+printf '%s\n' "$board" | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, deps, vars}]}' > plan.yaml
 ```
 
-To show the human the diff before applying, run `siki project apply plan.json --base-seq "$seq" --dry-run --json`; then apply with `--base-seq` set to its `base_seq`, so the plan applied is the one the human approved. The applied `--json` output's `plan_seq` is the `--base-seq` of a further revision.
+To show the human the diff before applying, run `siki project apply plan.yaml --base-seq "$seq" --dry-run --json`; then apply with `--base-seq` set to its `base_seq`, so the plan applied is the one the human approved. The applied `--json` output's `plan_seq` is the `--base-seq` of a further revision.
 
 If the apply is rejected because the plan changed since `--base-seq`, export again and redo the edits.
 
