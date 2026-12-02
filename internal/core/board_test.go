@@ -558,3 +558,14 @@ func TestBoardLoadKeepsDeclarationOrder(t *testing.T) {
 		t.Fatal("load of an order that t1's waiting request breaks succeeded")
 	}
 }
+
+// A limit that limits.set leaves out has its default (§11.1).
+func TestReduceLimitsSetDefaults(t *testing.T) {
+	for _, data := range []string{`{}`, `{"limits":null}`, `{"limits":{}}`} {
+		e := event.Event{Type: event.LimitsSet, Data: []byte(data)}
+		b, _ := coretest.Replay(t, e)
+		if b.Declared.Limits != config.DefaultLimits() {
+			t.Errorf("limits after limits.set %s = %+v, want the defaults", data, b.Declared.Limits)
+		}
+	}
+}

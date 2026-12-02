@@ -193,7 +193,8 @@ func (b *Board) reduce(e event.Event) error {
 		b.Declared.Resources = d.Resources
 		return nil
 	case event.LimitsSet:
-		var d event.LimitsSetData
+		// A limit the payload leaves out keeps its default, as in siki.yaml (§11.1).
+		d := event.LimitsSetData{Limits: config.DefaultLimits()}
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
