@@ -28,6 +28,7 @@ plan.yaml ──siki project apply──▶ event log ◀── siki task set / 
 |---|---|
 | task | One unit of work in the plan, usually a ticket. Its state is `pending`, `active`, `done`, or `failed` |
 | pipeline | Your command that performs one task. Exit 0 means `done`; any other exit means `failed` |
+| run | `siki project run`, the one process per project that starts pipelines and records what they report |
 | vars | String inputs to a task, set by the plan |
 | outputs | String results written by the pipeline with `siki task set`; dependents read them |
 | milestone | A named point the pipeline reports reaching, such as `ready` when a PR opens. Dependents can start on it before the task is done |
@@ -35,6 +36,123 @@ plan.yaml ──siki project apply──▶ event log ◀── siki task set / 
 | attempt | One run of a task's pipeline. A retry starts a new attempt |
 
 There is no parallelism limit by default: every task whose dependencies are satisfied starts. To cap it, declare a resource such as `agents` first in `resources`, and acquire it at the top of the pipeline.
+
+## Install
+
+On macOS, with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask tkuramot/tap/siki
+```
+
+Elsewhere, take a binary from the [releases](https://github.com/tkuramot/siki/releases), or build one with Go 1.27.4 or later:
+
+```sh
+go install github.com/tkuramot/siki/cmd/siki@latest
+siki --version               # if not found, add $(go env GOPATH)/bin to PATH
+```
+
+Pipelines read task data as JSON, so you also need [jq](https://jqlang.org). Keep only one siki on `PATH`: pipelines run whichever they find first, and an older siki may refuse a project that a newer one has written to.
+
+For zsh completion of commands, flags, task IDs, resources, projects, and event types, add this line to `~/.zshrc`, after `compinit`:
+
+```sh
+source <(siki completion zsh)
+```
+
+## Quick start
+
+[`contrib/examples/quickstart`](contrib/examples/quickstart) runs three tickets in about 30 seconds, with `sleep` standing in for the agent and the review, so it needs only `siki` and `jq`. You see `add-orders-api` start as soon as `add-orders-table`'s PR is open, while `backfill-orders` waits for the merge.
+
+The examples in `contrib/` are not installed with the binary. Use them from a clone, checked out at the release you installed, so that they match it:
+
+```sh
+git clone https://github.com/tkuramot/siki
+cd siki
+git checkout "$(siki --version | awk '{print $NF}')"   # your release's tag; skip for a siki built from main
+cd contrib/examples/quickstart
+siki project init && siki project load && siki project apply plan.yaml
+siki project run                      # stays in the foreground and prints nothing
+```
+
+[Its README](contrib/examples/quickstart) shows how to watch what run decides, and walks you through stopping and restarting run, and failing and retrying a task.
+
+## Your own project
+
+A project is three files in a directory of your choice, inside a repository or beside the repositories it works on. `siki project init` writes a template `siki.yaml` there:
+
+```yaml
+# siki.yaml
+name: checkout-v2
+pipeline: [./pipeline]              # run once per attempt, from this directory, without a shell
+milestones: [ready]
+resources:
+  - {name: agents, capacity: 3}
+```
+
+```yaml
+# plan.yaml
+tasks:
+  - id: add-orders-table
+    vars: {ticket: "12"}
+  - id: add-orders-api
+    deps: [{task_id: add-orders-table, milestone: ready}]
+    vars: {ticket: "13"}
+```
+
+```sh
+#!/bin/sh
+# pipeline
+set -eu
+ticket=$(siki task show . --json | jq -er .vars.ticket)     # "." is this task
+siki resource acquire agents
+# ...an agent implements $ticket in a worktree; wait until it is done
+siki resource release agents
+branch="siki/$SIKI_TASK"
+# ...push $branch and open the PR
+siki task set ref="$branch"                                 # dependents build on it
+siki task milestone ready                                   # add-orders-api starts now
+# ...wait until the PR is merged, then exit 0: the task is done
+```
+
+Make it executable, then run `siki project load` to put `siki.yaml` in effect, `siki project apply plan.yaml`, and `siki project run`.
+
+This sketch redoes its work when run restarts; a real pipeline must not (see [Reviewing a pipeline](#reviewing-a-pipeline)), so it is longer. You rarely write it from scratch:
+
+- **Ask your agent.** The `siki` Claude Code plugin has skills that write and review a pipeline for your repository and tools (`workflow`), turn tickets into a plan (`plan`), and diagnose a stuck project (`troubleshoot`). The `workflow` skill also writes adapters for tools the examples don't cover, such as GitLab, Codex, or zellij:
+
+  ```
+  /plugin marketplace add tkuramot/siki
+  /plugin install siki@siki
+  ```
+
+  The plugin follows the main branch, and its `workflow` skill checks your siki's commands before using them. To pin it to your release instead, add the marketplace as `tkuramot/siki#v<version>`.
+
+- **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, you review the draft PR, and teammates review it after you; the pipeline merges it once a teammate approves. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
+
+### Writing a pipeline
+
+run starts the pipeline in the directory of `siki.yaml` with `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN` set. Child processes inherit them, so any script or agent the pipeline starts can call `siki` without passing a project or task ID. A pipeline reads anything through the CLI, and writes only to its own task:
+
+```sh
+siki task show . --json | jq -er .vars.repo                    # "." is this task
+siki task show add-orders-table --json | jq -er .outputs.ref   # a dependency's output
+siki task set key=value ...                  # outputs; only while the task is active
+siki task milestone <name>                   # must be declared in siki.yaml and loaded
+siki resource acquire <name>...              # all at once or nothing; blocks
+siki resource release <name>...              # all holdings are released when the task finishes
+```
+
+When a task is retried, siki rejects writes from processes of the earlier attempt, because they carry an old `SIKI_ATTEMPT_TOKEN`. See [§6 of the design](docs/design.md#6-pipelines) for the full contract.
+
+### Reviewing a pipeline
+
+Whoever writes the pipeline, check these rules, because siki depends on them to survive restarts:
+
+- **Exit 0 only when the work is final** (e.g. the PR is merged). Exiting is the only way a task becomes `done`. If the pipeline hands work to tmux or another detached process, it must wait for the result instead of exiting.
+- **Be safe to re-run.** Stopping `siki project run` kills the pipelines, and starting it again relaunches them. A relaunched pipeline must continue the work, not redo it: reuse the worktree, don't open a second PR. Outputs persist across relaunches and retries, so record progress with `siki task set`.
+- **Acquire resources in the order they are declared** in `siki.yaml` (see [Resources](#resources-cap-each-bottleneck-where-it-bites)).
+- **Don't leak the variables into a shared tmux server.** If the pipeline may be the one that starts the server, start it with `env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux ...`.
 
 ## Milestones: start on unmerged work
 
@@ -53,14 +171,7 @@ A dependent that starts on a milestone reads the dependency's outputs, such as i
 
 ## Resources: cap each bottleneck where it bites
 
-A resource is a named capacity declared in `siki.yaml`. The pipeline acquires it right before the step that needs it and releases it right after, so a task waiting days for review does not hold an `agents` unit. Anything scarce that tasks compete for at the same time can be a resource. A resource bounds how many tasks hold it at once; it does not express rates over time.
-
-| Kind | Examples | Typically held |
-|---|---|---|
-| People's attention | `open-prs` awaiting your review, a security reviewer, a QA owner | From opening the PR until it merges |
-| Agents and compute | `agents` (concurrent sessions), reviewer calls to `claude -p`, heavy builds or E2E runs on your machine, a GPU | While the agent works, or during one command |
-| Shared environments | The local dev server or compose stack, a test database, staging, a simulator or device | While verifying a change |
-| External services | Self-hosted CI runners, concurrent calls to a rate-limited API, a deploy slot | While calling the service |
+A resource is a named capacity declared in `siki.yaml`, such as `open-prs` awaiting your review, concurrent `agents`, a shared dev server, or a rate-limited API. The pipeline acquires it right before the step that needs it and releases it right after, so a task waiting days for review does not hold an `agents` unit. A resource bounds how many tasks hold it at once; it does not express rates over time.
 
 ```yaml
 resources:                     # long-held first: a task may acquire only resources declared after those it holds
@@ -76,105 +187,13 @@ siki resource acquire local-env  # borrow the dev server while holding open-prs
 siki resource release local-env
 ```
 
-Unlike a semaphore improvised in shell, siki guarantees that:
+Unlike a semaphore improvised in shell:
 
 - an `acquire` of several resources is granted all at once or not at all;
-- deadlock cannot happen, because the declaration order is enforced (§4.4 of the design);
+- deadlock cannot happen, because `acquire` rejects a request that breaks the declaration order;
 - holdings belong to the task, not the process, so they survive a relaunch of the pipeline, and are released when the task finishes.
 
-A resource counts units; it does not name them. For three interchangeable dev environments, declare `capacity: 3`; picking a free one, for example with a lock file per environment, is the job of the pipeline or an adapter. If each task can instead get its own environment, such as a port derived from its ID, the capacity just bounds how many run at once.
-
-## Install
-
-On macOS, with [Homebrew](https://brew.sh):
-
-```sh
-brew install --cask tkuramot/tap/siki
-```
-
-Elsewhere, take a binary from the [releases](https://github.com/tkuramot/siki/releases), or build one with Go 1.27.4 or later:
-
-```sh
-go install github.com/tkuramot/siki/cmd/siki@latest
-siki --version               # if not found, add $(go env GOPATH)/bin to PATH
-```
-
-Pipelines read task data as JSON, so the examples below also use [jq](https://jqlang.org). Keep one siki on `PATH`: pipelines call whichever `siki` they find first, and a siki older than the one that last wrote a project's log refuses to work on it.
-
-zsh completion covers commands, flags, task IDs, resource names, project names, and event types. Add this line to `~/.zshrc`, after `compinit`:
-
-```sh
-source <(siki completion zsh)
-```
-
-The examples in `contrib/` are not installed with the binary. Use them from a clone, checked out at the release you installed, so that they match it.
-
-## Quick start
-
-[`contrib/examples/quickstart`](contrib/examples/quickstart) runs three tickets with `sleep` standing in for the agent and the review, so it needs only `siki` and `jq`. `add-orders-api` starts as soon as `add-orders-table`'s PR is open; `backfill-orders` waits for the table to merge. Two agents may implement at once, but only one PR may wait for review. The run takes about 30 seconds.
-
-```sh
-git clone https://github.com/tkuramot/siki
-cd siki
-git checkout "$(siki --version | cut -d' ' -f3)"   # the example matches your siki; skip for one built from main
-cd contrib/examples/quickstart
-siki project init && siki project load && siki project apply plan.yaml
-siki project run                      # stays in the foreground and prints nothing
-```
-
-From another terminal, in the same directory, watch what run decides:
-
-```console
-$ siki event list --follow --type task.started --type milestone.reached --type task.done
-2  2026-12-02 03:18:37  task.started  add-orders-table  (attempt 1)  {"token_hash":"7636d75d…"}
-10  2026-12-02 03:18:50  milestone.reached  add-orders-table  (attempt 1)  {"milestone":"ready"}
-11  2026-12-02 03:18:50  task.started  add-orders-api  (attempt 1)  {"token_hash":"8e758be4…"}   # the table's PR is open; no merge needed
-14  2026-12-02 03:18:55  task.done  add-orders-table  (attempt 1)
-15  2026-12-02 03:18:55  task.started  backfill-orders  (attempt 1)  {"token_hash":"baf5e794…"}  # the table merged
-...
-30  2026-12-02 03:19:08  milestone.reached  backfill-orders  (attempt 1)  {"milestone":"ready"}   # waited for open-prs until the API merged
-```
-
-The [example's README](contrib/examples/quickstart) explains its three files, and walks you through stopping and restarting run, and failing and retrying a task.
-
-## Using siki with your agents
-
-A real pipeline creates a worktree, starts an agent, opens a PR, and waits for the merge. You rarely write it from scratch:
-
-- **Ask your agent.** The `siki` Claude Code plugin has skills that write and review a pipeline for your repository and tools (`workflow`), turn tickets into a plan (`plan`), and diagnose a stuck project (`troubleshoot`). The `workflow` skill also writes adapters for tools the examples don't cover, such as GitLab, Codex, or zellij:
-
-  ```
-  /plugin marketplace add tkuramot/siki
-  /plugin install siki@siki
-  ```
-
-  The plugin follows the main branch, which may be ahead of the latest release; its `workflow` skill checks the installed siki before writing a command into a pipeline. To pin it to your release instead, add the marketplace as `tkuramot/siki#v<version>`.
-
-- **Adapt an example.** [`contrib/examples/claude-tmux-github`](contrib/examples/claude-tmux-github) runs one GitHub issue per task: Claude Code implements it in a tmux window, an independent Claude reviews the diff, you review the draft PR, and teammates review it after you; the pipeline merges it once a teammate approves. Its adapters in [`contrib/adapters`](contrib/adapters) wrap git worktrees, tmux, Claude Code, and `gh`.
-
-### Writing a pipeline
-
-siki runs the pipeline in the directory of `siki.yaml` with `SIKI_PROJECT`, `SIKI_TASK`, and `SIKI_ATTEMPT_TOKEN` set. Child processes inherit them, so any script or agent the pipeline starts can call `siki` without passing a project or task ID. A pipeline reads anything through the CLI, and writes only to its own task:
-
-```sh
-siki task show . --json | jq -er .vars.repo                    # "." is this task
-siki task show add-orders-table --json | jq -er .outputs.ref   # a dependency's output
-siki task set key=value ...                  # outputs; only while the task is active
-siki task milestone <name>                   # must be declared in siki.yaml and loaded
-siki resource acquire <name>...              # all at once or nothing; blocks
-siki resource release <name>...              # all holdings are released when the task finishes
-```
-
-When a task is retried, siki rejects writes from processes of the earlier attempt, because they carry an old `SIKI_ATTEMPT_TOKEN`. See [§6 of the design](docs/design.md#6-pipelines) for the full contract.
-
-### Reviewing a pipeline
-
-Whoever writes the pipeline, these are the rules to check, because siki depends on them to survive restarts:
-
-- **Exit 0 only when the work is final** (e.g. the PR is merged). Exiting is the only way a task becomes `done`. If the pipeline hands work to tmux or another detached process, it must wait for the result instead of exiting.
-- **Be safe to re-run.** Stopping `siki project run` kills the pipelines, and starting it again relaunches them. A relaunched pipeline must continue the work, not redo it: reuse the worktree, don't open a second PR. Outputs persist across relaunches and retries, so record progress with `siki task set`.
-- **Acquire resources in the order they are declared** in `siki.yaml`. A task that holds a resource may request only resources declared after it. `acquire` rejects a request that breaks this order.
-- **Don't leak the variables into a shared tmux server.** If the pipeline may be the one that starts the server, start it with `env -u SIKI_PROJECT -u SIKI_TASK -u SIKI_ATTEMPT_TOKEN tmux ...`.
+A resource counts units; it does not name them. For three interchangeable dev environments, declare `capacity: 3`; picking a free one is the pipeline's job.
 
 ## Operating a project
 
@@ -215,7 +234,7 @@ If you move `siki.yaml`, run `siki project init --force` in its new directory. s
 
 ## Stability
 
-siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the compatibility rules in [§11.1 of the design](docs/design.md#111-compatibility-rules) wherever possible. If a 0.x release must break one, it bumps the minor version and its entry in [CHANGELOG.md](CHANGELOG.md) says so under **Breaking**, with how to migrate. An older siki refuses an event log it cannot read rather than misread it.
+siki is at 0.x. `siki.yaml`, the `--json` output, and the event log follow the [compatibility rules](docs/design.md#111-compatibility-rules) of the design; a release that must break one says so in [CHANGELOG.md](CHANGELOG.md), with how to migrate.
 
 ## Further reading
 
