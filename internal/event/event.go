@@ -64,9 +64,8 @@ const Format = 1
 // Log.Update. Every task event carries TaskID and Attempt, the attempt it
 // belongs to (§5.1).
 type Event struct {
-	Seq int64 `json:"seq"`
-	// Format is absent from events appended before it was recorded; they are format 1.
-	Format  int             `json:"format,omitempty"`
+	Seq     int64           `json:"seq"`
+	Format  int             `json:"format"`
 	Time    time.Time       `json:"time"`
 	Type    Type            `json:"type"`
 	TaskID  string          `json:"task_id,omitempty"`

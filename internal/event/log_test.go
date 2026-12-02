@@ -211,12 +211,9 @@ func TestUpdateKeepsHTMLCharacters(t *testing.T) {
 	}
 }
 
-// Appended events record the format; events from before it was recorded read as format 1.
+// Appended events record the format (§5.1).
 func TestFormatRecorded(t *testing.T) {
 	l, path := newTestLog(t)
-	if err := os.WriteFile(path, []byte(`{"seq":1,"time":"2026-12-01T00:00:00Z","type":"project.paused"}`+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
 	if err := appendOne(context.Background(), l); err != nil {
 		t.Fatal(err)
 	}
@@ -224,8 +221,8 @@ func TestFormatRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := []int{events[0].Format, events[1].Format}; !slices.Equal(got, []int{0, Format}) {
-		t.Errorf("formats %v, want [0 %d]", got, Format)
+	if events[0].Format != Format {
+		t.Errorf("format %d, want %d", events[0].Format, Format)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
