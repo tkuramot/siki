@@ -38,7 +38,7 @@ Write the simplest code that satisfies the design. Specifically:
 - **Interfaces** are declared by the consumer and only when there are two implementations or a test needs a fake. Return concrete types.
 - **Errors:** wrap with `fmt.Errorf("...: %w", err)` adding context the caller lacks; compare with `errors.Is` / `errors.As`. No panics for expected failures. A rejected write names the task and its current attempt (§6.1).
 - **Concurrency:** blocking operations (`acquire`, the runloop, waiting on children) take a `context.Context` as the first parameter. Every goroutine has an owner that waits for it to exit.
-- **No package-level mutable state.** Pass the project, paths, and clock explicitly.
+- **No package-level mutable state.** Pass the project, paths, and clock explicitly. The one exception is `version` in `cmd/siki`, which release builds set with `-ldflags -X`.
 - **Vocabulary:** use the terms in §2 exactly (task, attempt, milestone, resource, pipeline, run, history) in identifiers, messages, and comments. Don't introduce synonyms such as job, step, or lock for resource.
 - **Tests:** table-driven, stdlib `testing` only, `t.TempDir()` for state directories. Guarantee tests (§9) drive the core with event sequences; process tests use a dummy pipeline script, never tmux, git, or gh.
 
@@ -53,4 +53,5 @@ Write the simplest code that satisfies the design. Specifically:
 - One commit per logical change: a feature, a fix, or a refactor. Don't mix a refactor or formatting change with a behavior change.
 - Each commit builds and passes `go test ./...` on its own.
 - A code change that diverges from `docs/design.md` updates the design in the same commit.
+- A change people using siki would notice (the CLI, `siki.yaml`, the `--json` output, the event log, `contrib/`, the plugin) adds a line to `## [Unreleased]` in `CHANGELOG.md` in the same commit. A break of a §11.1 rule goes under `### Breaking`, with how to migrate.
 - Message: imperative subject line (e.g. `Add Reduce for task events`), body only when the *why* isn't obvious.
