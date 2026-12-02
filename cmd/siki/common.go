@@ -42,8 +42,8 @@ func (a *app) open(cmd *cli.Command) (*project.Project, *store.Store, error) {
 	return p, store.Open(p.StateDir, a.now), nil
 }
 
-// resolveTask resolves a task argument; "." means $SIKI_TASK (§6.3).
-func (a *app) resolveTask(b *core.Board, id string) (*core.Task, error) {
+// lookupTask returns the task an argument names; "." means $SIKI_TASK (§6.3).
+func (a *app) lookupTask(b *core.Board, id string) (*core.Task, error) {
 	if id == "." {
 		id = a.getenv("SIKI_TASK")
 		if id == "" {

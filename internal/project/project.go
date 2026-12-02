@@ -1,4 +1,4 @@
-// Package project resolves which project a command acts on and ties its
+// Package project finds the project a command acts on and ties its
 // siki.yaml to its state directory (§7, §8).
 package project
 
@@ -18,9 +18,9 @@ import (
 // ConfigFile is the name of a project's configuration file.
 const ConfigFile = "siki.yaml"
 
-// Project is a resolved project: its name, its siki.yaml, and where its
-// state lives. Its configuration is read only by the commands that need it
-// (ReadConfig, §8).
+// Project is the project a command acts on: its name, its siki.yaml, and
+// where its state lives. Its configuration is read only by the commands that
+// need it (ReadConfig, §8).
 type Project struct {
 	Name       string
 	ConfigPath string // absolute path of siki.yaml

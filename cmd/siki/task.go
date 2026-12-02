@@ -31,7 +31,7 @@ func (a *app) taskShow(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
-	t, err := a.resolveTask(b, pos[0])
+	t, err := a.lookupTask(b, pos[0])
 	if err != nil {
 		return err
 	}
