@@ -157,7 +157,7 @@ func (b *Board) Withdraw(seq int64) []event.Event {
 // Reduce replays events into a Board. Event types it does not know are
 // skipped, so logs written by later versions stay readable (§11.1).
 func Reduce(events []event.Event) (*Board, error) {
-	// A log that records no declarations has none, like an empty siki.yaml (§5.3).
+	// A log that records no declarations has none, like an empty siki.yaml (D22).
 	b := &Board{Declared: config.Declarations{Limits: config.DefaultLimits()}}
 	for _, e := range events {
 		if err := b.reduce(e); err != nil {

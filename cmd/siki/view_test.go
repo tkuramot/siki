@@ -131,13 +131,13 @@ func TestApplyViewContract(t *testing.T) {
 // Holders and waiters carry what resource list shows people (D14).
 func TestResourceViewContract(t *testing.T) {
 	b, _ := coretest.Replay(t,
+		coretest.ResourcesDeclared(config.Resource{Name: "agents", Capacity: 1}),
 		coretest.Applied(coretest.Task("a"), coretest.Task("b")),
 		coretest.Started("a", 1),
-		coretest.Requested("a", "agents"), // seq 3
-		coretest.Granted("a", 3, "agents"),
+		coretest.Requested("a", "agents"), // seq 4
+		coretest.Granted("a", 4, "agents"),
 		coretest.Started("b", 1),
 		coretest.Requested("b", "agents"),
-		coretest.ResourcesDeclared(config.Resource{Name: "agents", Capacity: 1}),
 	)
 	data, err := json.Marshal(resourceViews(b))
 	if err != nil {

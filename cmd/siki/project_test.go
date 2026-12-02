@@ -159,3 +159,17 @@ func TestProjectLoad(t *testing.T) {
 		t.Errorf("milestones after a rejected load = %v", got)
 	}
 }
+
+// run warns on start while siki.yaml differs from what is in effect (§8, D22).
+func TestProjectRunWarnsUnloaded(t *testing.T) {
+	dir := newProject(t)
+	writeFile(t, filepath.Join(dir, "siki.yaml"), strings.Replace(testConfig, "capacity: 1}", "capacity: 2}", 1), 0o644)
+	var stderr bytes.Buffer
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	// The warning comes before run starts, so whether it then runs does not matter here.
+	_ = newApp(dir, io.Discard, &stderr).dispatch(ctx, []string{"project", "run"})
+	if !strings.Contains(stderr.String(), "resources in siki.yaml not in effect; run siki project load") {
+		t.Errorf("run warning = %q", stderr.String())
+	}
+}

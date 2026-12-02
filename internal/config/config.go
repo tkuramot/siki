@@ -29,13 +29,15 @@ type Declarations struct {
 	Limits     Limits
 }
 
-// Resource is a declared resource and its capacity.
+// Resource is a declared resource and its capacity. Its JSON is the
+// resource.declared payload, a public contract (§5.3, §11.1).
 type Resource struct {
 	Name     string `json:"name"`
 	Capacity int    `json:"capacity"`
 }
 
-// Limits are the limits of siki.yaml.
+// Limits are the limits of siki.yaml. Its JSON is the limits.set payload,
+// a public contract (§5.3, §11.1).
 type Limits struct {
 	SpeculationDepth int `json:"speculation_depth"`
 }
@@ -140,12 +142,9 @@ func (d *Declarations) Capacity(resource string) int {
 	return 0
 }
 
-// CheckDeclared rejects an empty list or any resource not declared, so a typo
-// cannot name a resource that limits nothing (§4.4).
+// CheckDeclared rejects any resource not declared, so a typo cannot name a
+// resource that limits nothing (§4.4).
 func (d *Declarations) CheckDeclared(resources []string) error {
-	if len(resources) == 0 {
-		return errors.New("no resource named")
-	}
 	for _, r := range resources {
 		if d.ResourceIndex(r) < 0 {
 			return fmt.Errorf("resource %q is not declared", r)

@@ -224,8 +224,8 @@ func TestDecideStarts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b, _ := coretest.Replay(t, tt.events...)
-			b.Declared = *coretest.Declarations(tt.maxDepth)
+			// Loaded last, so the seqs above stay as written.
+			b, _ := coretest.Replay(t, append(slices.Clone(tt.events), coretest.Loaded(coretest.Declarations(tt.maxDepth))...)...)
 			got := coretest.TypesAndTaskIDs(b.Decide(coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
@@ -313,8 +313,7 @@ func TestDecideGrants(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			b, _ := coretest.Replay(t, tt.events...)
-			b.Declared = *c
+			b, _ := coretest.Replay(t, append(slices.Clone(tt.events), coretest.Loaded(c)...)...)
 			got := coretest.TypesAndTaskIDs(b.Decide(coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
@@ -418,11 +417,8 @@ func TestTaskEventsCarryAttempt(t *testing.T) {
 		},
 		{
 			name:   "granted",
-			events: []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 2), coretest.Requested("a", "agents")},
-			decide: func(b *core.Board) []event.Event {
-				b.Declared = *c
-				return b.Decide(coretest.FixedToken)
-			},
+			events: append(coretest.Loaded(c), coretest.Applied(coretest.Task("a")), coretest.Started("a", 2), coretest.Requested("a", "agents")),
+			decide: func(b *core.Board) []event.Event { return b.Decide(coretest.FixedToken) },
 		},
 		{
 			name:   "done",
@@ -504,6 +500,9 @@ func TestBoardLoad(t *testing.T) {
 		{name: "unchanged", events: loaded, load: config.Declarations{Milestones: []string{"ready", "merged"}, Resources: []config.Resource{a, bRes}, Limits: config.DefaultLimits()}},
 		{name: "milestones reordered", events: loaded, load: config.Declarations{Milestones: []string{"merged", "ready"}, Resources: []config.Resource{a, bRes}, Limits: config.DefaultLimits()}, wantKeys: []string{"milestones"}},
 		{name: "drop a milestone the plan names", events: planned, load: config.Declarations{Milestones: []string{"merged"}, Resources: []config.Resource{a, bRes}, Limits: config.DefaultLimits()}, wantErr: true},
+		{name: "drop a milestone a done task in the plan names", events: all(coretest.Applied(coretest.Task("w"), coretest.Task("x", coretest.OnMilestone("w", "merged"))),
+			coretest.Started("w", 1), coretest.Done("w"), coretest.Started("x", 1), coretest.Done("x")),
+			load: config.Declarations{Milestones: []string{"ready"}, Resources: []config.Resource{a, bRes}, Limits: config.DefaultLimits()}, wantErr: true},
 		{name: "drop a milestone only history names", events: planned, load: config.Declarations{Milestones: []string{"ready"}, Resources: []config.Resource{a, bRes}, Limits: config.DefaultLimits()}, wantKeys: []string{"milestones"}},
 		{name: "drop a held resource", events: all(coretest.Applied(coretest.Task("w")), coretest.Started("w", 1), coretest.Requested("w", "b"), coretest.Granted("w", 5, "b")),
 			load: config.Declarations{Milestones: []string{"ready", "merged"}, Resources: []config.Resource{a}, Limits: config.DefaultLimits()}, wantKeys: []string{"resources"}},
@@ -567,5 +566,27 @@ func TestReduceLimitsSetDefaults(t *testing.T) {
 		if b.Declared.Limits != config.DefaultLimits() {
 			t.Errorf("limits after limits.set %s = %+v, want the defaults", data, b.Declared.Limits)
 		}
+	}
+}
+
+// run decides from the declarations in effect, so a load takes effect at its
+// next decision, without a restart (D22).
+func TestDecideAfterLoad(t *testing.T) {
+	one := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1})
+	two := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 2})
+	events := append(coretest.Loaded(one),
+		coretest.Applied(coretest.Task("a"), coretest.Task("b")),
+		coretest.Started("a", 1), coretest.Started("b", 1),
+		coretest.Requested("a", "agents"), // seq 7
+		coretest.Granted("a", 7, "agents"),
+		coretest.Requested("b", "agents"),
+	)
+	b, _ := coretest.Replay(t, slices.Clone(events)...)
+	if got := b.Decide(coretest.FixedToken); len(got) != 0 {
+		t.Fatalf("Decide at capacity 1 = %v, want nothing", coretest.TypesAndTaskIDs(got))
+	}
+	b, _ = coretest.Replay(t, append(events, coretest.ResourcesDeclared(two.Resources...))...)
+	if got := coretest.TypesAndTaskIDs(b.Decide(coretest.FixedToken)); !slices.Equal(got, []string{"resource.granted b"}) {
+		t.Errorf("Decide after raising the capacity = %v, want b granted", got)
 	}
 }

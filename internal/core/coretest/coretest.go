@@ -79,6 +79,11 @@ func LimitsSet(depth int) event.Event {
 	return event.New(event.LimitsSet, "", event.LimitsSetData{Limits: config.Limits{SpeculationDepth: depth}})
 }
 
+// Loaded is what siki project load appends to make d the declarations in effect.
+func Loaded(d *config.Declarations) []event.Event {
+	return []event.Event{MilestonesDeclared(d.Milestones...), ResourcesDeclared(d.Resources...), LimitsSet(d.Limits.SpeculationDepth)}
+}
+
 // Paused is a project.paused.
 func Paused() event.Event { return event.New(event.ProjectPaused, "", nil) }
 
