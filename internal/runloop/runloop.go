@@ -130,7 +130,7 @@ func (r *runner) decide(ctx context.Context) error {
 	tokens := map[string]string{}
 	decisions, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
 		clear(tokens)
-		decisions := b.Decide(r.p.Config, func(taskID string) string {
+		decisions := b.Decide(&r.p.Config.Declarations, func(taskID string) string {
 			tokens[taskID] = newToken()
 			return tokens[taskID]
 		})

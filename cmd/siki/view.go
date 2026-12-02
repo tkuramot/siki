@@ -122,7 +122,7 @@ func taskView(p *project.Project, b *core.Board, t *core.Task) taskJSON {
 	if v.Outputs == nil {
 		v.Outputs = map[string]string{}
 	}
-	for _, w := range b.Waits(p.Config, t) {
+	for _, w := range b.Waits(&p.Config.Declarations, t) {
 		wv := waitJSON{
 			Kind: waitKind(w.Kind), TaskID: w.TaskID, Milestone: w.Milestone, Depth: w.Depth, Resources: w.Resources,
 		}
@@ -176,7 +176,7 @@ func projectView(p *project.Project, b *core.Board) projectJSON {
 		PlanSeq:    b.PlanSeq,
 		LastSeq:    b.LastSeq,
 		Milestones: nonNil(p.Config.Milestones),
-		Limits:     limitsJSON{SpeculationDepth: p.Config.MaxSpeculationDepth},
+		Limits:     limitsJSON{SpeculationDepth: p.Config.Limits.SpeculationDepth},
 		Tasks:      []taskJSON{},
 		Resources:  resourceViews(p, b),
 	}

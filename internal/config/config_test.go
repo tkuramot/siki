@@ -48,7 +48,7 @@ func TestParseKeepsResourceOrder(t *testing.T) {
 	if !slices.Equal(c.Resources, want) {
 		t.Errorf("resources = %v, want %v", c.Resources, want)
 	}
-	if c.MaxSpeculationDepth != 1 {
-		t.Errorf("default limits.speculation_depth = %d, want 1", c.MaxSpeculationDepth)
+	if c.Limits.SpeculationDepth != 1 {
+		t.Errorf("default limits.speculation_depth = %d, want 1", c.Limits.SpeculationDepth)
 	}
 }

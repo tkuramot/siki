@@ -14,7 +14,7 @@ import (
 // The task JSON is a contract (§6.3): every field, spelled out, never the token.
 func TestTaskViewContract(t *testing.T) {
 	p := &project.Project{
-		Config:   coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}),
+		Config:   viewConfig(config.Resource{Name: "agents", Capacity: 1}),
 		StateDir: project.StateDir(t.TempDir()),
 	}
 	b, _ := coretest.Replay(t,
@@ -133,7 +133,7 @@ func TestApplyViewContract(t *testing.T) {
 
 // Holders and waiters carry what resource list shows people (D14).
 func TestResourceViewContract(t *testing.T) {
-	p := &project.Project{Config: coretest.Config(1, config.Resource{Name: "agents", Capacity: 1})}
+	p := &project.Project{Config: viewConfig(config.Resource{Name: "agents", Capacity: 1})}
 	b, _ := coretest.Replay(t,
 		coretest.Applied(coretest.Task("a"), coretest.Task("b")),
 		coretest.Started("a", 1),
@@ -155,7 +155,7 @@ func TestResourceViewContract(t *testing.T) {
 // The project JSON carries what siki.yaml declares beside the board (§6.3).
 func TestProjectViewContract(t *testing.T) {
 	p := &project.Project{
-		Config:   coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}),
+		Config:   viewConfig(config.Resource{Name: "agents", Capacity: 1}),
 		StateDir: project.StateDir(t.TempDir()),
 	}
 	b, _ := coretest.Replay(t, coretest.Paused())
@@ -168,4 +168,9 @@ func TestProjectViewContract(t *testing.T) {
 	if string(data) != want {
 		t.Errorf("project JSON = %s\nwant %s", data, want)
 	}
+}
+
+// viewConfig is a siki.yaml of project test declaring the resources.
+func viewConfig(resources ...config.Resource) *config.Config {
+	return &config.Config{Name: "test", Pipeline: []string{"./pipeline"}, Declarations: *coretest.Declarations(1, resources...)}
 }

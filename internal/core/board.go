@@ -29,33 +29,33 @@ type Board struct {
 // for every pending task in the plan with nothing to wait for, then every
 // grantable resource request. newToken supplies the token of the attempt it
 // starts for a task; the decision records only its hash.
-func (b *Board) Decide(cfg *config.Config, newToken func(taskID string) string) []event.Event {
+func (b *Board) Decide(decl *config.Declarations, newToken func(taskID string) string) []event.Event {
 	var decisions []event.Event
 	for _, t := range b.Tasks.All() {
-		if t.State == Pending && t.InPlan && len(b.Blockers(cfg, t)) == 0 {
+		if t.State == Pending && t.InPlan && len(b.Blockers(decl, t)) == 0 {
 			e := event.New(event.TaskStarted, t.ID, event.TaskStartedData{TokenHash: event.HashToken(newToken(t.ID))})
 			e.Attempt = t.Attempt + 1
 			decisions = append(decisions, e)
 		}
 	}
-	return append(decisions, b.Tasks.decideGrants(cfg)...)
+	return append(decisions, b.Tasks.decideGrants(decl)...)
 }
 
 // Blockers returns why a pending task cannot start yet; none means it can (§9.4).
-func (b *Board) Blockers(cfg *config.Config, t *Task) []Wait {
+func (b *Board) Blockers(decl *config.Declarations, t *Task) []Wait {
 	var waits []Wait
 	if b.Paused {
 		waits = append(waits, Wait{Kind: WaitPaused})
 	}
-	return append(waits, b.Tasks.DepWaits(cfg, t)...)
+	return append(waits, b.Tasks.DepWaits(decl, t)...)
 }
 
 // Waits returns what a task waits for: its blockers while pending in
 // the plan, its resource requests while active.
-func (b *Board) Waits(cfg *config.Config, t *Task) []Wait {
+func (b *Board) Waits(decl *config.Declarations, t *Task) []Wait {
 	switch {
 	case t.State == Pending && t.InPlan:
-		return b.Blockers(cfg, t)
+		return b.Blockers(decl, t)
 	case t.State == Active:
 		if t.WaitingRequest != nil {
 			return []Wait{{Kind: WaitResource, Resources: t.WaitingRequest.Resources}}

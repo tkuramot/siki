@@ -225,7 +225,7 @@ func TestDecideStarts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			b, _ := coretest.Replay(t, tt.events...)
-			got := coretest.TypesAndTaskIDs(b.Decide(coretest.Config(tt.maxDepth), coretest.FixedToken))
+			got := coretest.TypesAndTaskIDs(b.Decide(coretest.Declarations(tt.maxDepth), coretest.FixedToken))
 			if !slices.Equal(got, tt.want) {
 				t.Errorf("Decide = %v, want %v", got, tt.want)
 			}
@@ -235,7 +235,7 @@ func TestDecideStarts(t *testing.T) {
 
 func TestDecideStartsNextAttemptWithNewToken(t *testing.T) {
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Failed("a"), coretest.Retried("a"))
-	got := b.Decide(coretest.Config(1), coretest.FixedToken)
+	got := b.Decide(coretest.Declarations(1), coretest.FixedToken)
 	if len(got) != 1 {
 		t.Fatalf("Decide = %v, want one start", coretest.TypesAndTaskIDs(got))
 	}
@@ -260,7 +260,7 @@ func TestDecideRelaunches(t *testing.T) {
 // Guarantee 3: capacity is respected, a multi-resource request is granted all
 // at once or not at all, and earlier tasks in the plan go first.
 func TestDecideGrants(t *testing.T) {
-	c := coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
+	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
 	// Every task is active, so Decide returns only grants. The first request below gets seq 5.
 	all := func(events ...event.Event) []event.Event {
 		return append([]event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b"), coretest.Task("c")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("c", 1)}, events...)
@@ -360,7 +360,7 @@ func TestBoardBlockers(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
 	b, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"),
 		coretest.Paused())
-	got := b.Blockers(coretest.Config(1), b.Tasks.Get("c"))
+	got := b.Blockers(coretest.Declarations(1), b.Tasks.Get("c"))
 	want := []core.Wait{
 		{Kind: core.WaitPaused},
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
@@ -373,10 +373,10 @@ func TestBoardBlockers(t *testing.T) {
 
 func TestBoardWaits(t *testing.T) {
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnDone("a"))), coretest.Started("a", 1), coretest.Requested("a", "agents"))
-	if got := b.Waits(coretest.Config(1), b.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
+	if got := b.Waits(coretest.Declarations(1), b.Tasks.Get("a")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitResource, Resources: []string{"agents"}}}) {
 		t.Errorf("Waits(active a) = %v", got)
 	}
-	if got := b.Waits(coretest.Config(1), b.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDepDone, TaskID: "a"}}) {
+	if got := b.Waits(coretest.Declarations(1), b.Tasks.Get("b")); !reflect.DeepEqual(got, []core.Wait{{Kind: core.WaitDepDone, TaskID: "a"}}) {
 		t.Errorf("Waits(pending b) = %v", got)
 	}
 }
@@ -402,7 +402,7 @@ func TestBoardApply(t *testing.T) {
 // Every task event names the attempt it belongs to, so a reader of the log can
 // tell which attempt finished or was granted without replaying it (§5.1).
 func TestTaskEventsCarryAttempt(t *testing.T) {
-	c := coretest.Config(1, config.Resource{Name: "agents", Capacity: 1})
+	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1})
 	exit1 := 1
 	tests := []struct {
 		name   string

@@ -55,7 +55,7 @@ func TestTaskReachMilestone(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := b.Tasks.Get("a").ReachMilestone(coretest.Config(1), coretest.Token("a", 1), tt.milestone)
+			got, err := b.Tasks.Get("a").ReachMilestone(coretest.Declarations(1), coretest.Token("a", 1), tt.milestone)
 			if (err != nil) != tt.wantErr || len(got) != tt.wantN {
 				t.Fatalf("ReachMilestone = %v, %v; want %d events, wantErr %v", coretest.TypesAndTaskIDs(got), err, tt.wantN, tt.wantErr)
 			}
@@ -68,7 +68,7 @@ func TestTaskReachMilestone(t *testing.T) {
 
 // Guarantee 3: acquisition in declaration order prevents deadlock (§4.4).
 func TestTaskAcquire(t *testing.T) {
-	c := coretest.Config(1, config.Resource{Name: "open-prs", Capacity: 2}, config.Resource{Name: "staging", Capacity: 1})
+	c := coretest.Declarations(1, config.Resource{Name: "open-prs", Capacity: 2}, config.Resource{Name: "staging", Capacity: 1})
 	tests := []struct {
 		name    string
 		holding []string
@@ -115,7 +115,7 @@ func TestTaskAcquire(t *testing.T) {
 }
 
 func TestTaskRelease(t *testing.T) {
-	c := coretest.Config(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
+	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents"), coretest.Granted("a", 3, "agents"))
 	tests := []struct {
 		name      string
@@ -195,7 +195,7 @@ func TestTaskDecideExit(t *testing.T) {
 // granted, wait for B while another task holds B and waits for C. Allowing
 // one waiting request per task rules this out (§4.4, §9.3).
 func TestTaskAcquirePreventsConcurrentWaitCycle(t *testing.T) {
-	c := coretest.Config(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
+	c := coretest.Declarations(1, config.Resource{Name: "a", Capacity: 1}, config.Resource{Name: "b", Capacity: 1}, config.Resource{Name: "c", Capacity: 1})
 	b, _ := coretest.Replay(t, coretest.Applied(coretest.Task("t")), coretest.Started("t", 1), coretest.Requested("t", "a"), coretest.Granted("t", 3, "a"), coretest.Requested("t", "c"))
 	if _, err := b.Tasks.Get("t").Acquire(c, coretest.Token("t", 1), []string{"b"}); err == nil {
 		t.Error("second concurrent request accepted")

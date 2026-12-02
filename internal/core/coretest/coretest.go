@@ -103,14 +103,13 @@ func Replay(t testing.TB, events ...event.Event) (*core.Board, []event.Event) {
 	return b, events
 }
 
-// Config is a siki.yaml declaring the milestones ready and merged and the resources.
-func Config(maxDepth int, resources ...config.Resource) *config.Config {
-	return &config.Config{
-		Name:                "test",
-		Pipeline:            []string{"./pipeline"},
-		Milestones:          []string{"ready", "merged"},
-		Resources:           resources,
-		MaxSpeculationDepth: maxDepth,
+// Declarations declare the milestones ready and merged and the resources,
+// with maxDepth as limits.speculation_depth.
+func Declarations(maxDepth int, resources ...config.Resource) *config.Declarations {
+	return &config.Declarations{
+		Milestones: []string{"ready", "merged"},
+		Resources:  resources,
+		Limits:     config.Limits{SpeculationDepth: maxDepth},
 	}
 }
 

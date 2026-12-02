@@ -16,20 +16,32 @@ import (
 
 // Config is a parsed siki.yaml (§8).
 type Config struct {
-	Name                string
-	Pipeline            []string
-	Milestones          []string
-	Resources           []Resource // in declaration order, which acquire relies on (§4.4)
-	MaxSpeculationDepth int
+	Name     string
+	Pipeline []string
+	Declarations
+}
+
+// Declarations are the milestones, resources, and limits of siki.yaml, which
+// siki project load makes those in effect (D22).
+type Declarations struct {
+	Milestones []string
+	Resources  []Resource // in declaration order, which acquire relies on (§4.4)
+	Limits     Limits
 }
 
 // Resource is a declared resource and its capacity.
 type Resource struct {
-	Name     string
-	Capacity int
+	Name     string `json:"name"`
+	Capacity int    `json:"capacity"`
 }
 
-const defaultMaxSpeculationDepth = 1
+// Limits are the limits of siki.yaml.
+type Limits struct {
+	SpeculationDepth int `json:"speculation_depth"`
+}
+
+// DefaultLimits are the limits of a siki.yaml that sets none.
+func DefaultLimits() Limits { return Limits{SpeculationDepth: 1} }
 
 type rawConfig struct {
 	Name       string   `yaml:"name"`
@@ -57,10 +69,12 @@ func Parse(data []byte) (*Config, error) {
 	}
 
 	c := &Config{
-		Name:                raw.Name,
-		Pipeline:            raw.Pipeline,
-		Milestones:          raw.Milestones,
-		MaxSpeculationDepth: defaultMaxSpeculationDepth,
+		Name:     raw.Name,
+		Pipeline: raw.Pipeline,
+		Declarations: Declarations{
+			Milestones: raw.Milestones,
+			Limits:     DefaultLimits(),
+		},
 	}
 	if !name.Valid(c.Name) {
 		return nil, fmt.Errorf("siki.yaml: name %q must match [a-z0-9-]+", c.Name)
@@ -92,32 +106,32 @@ func Parse(data []byte) (*Config, error) {
 		if *d < 0 {
 			return nil, errors.New("siki.yaml: limits.speculation_depth must not be negative")
 		}
-		c.MaxSpeculationDepth = *d
+		c.Limits.SpeculationDepth = *d
 	}
 	return c, nil
 }
 
 // ResourceIndex returns the declaration index of the named resource, or -1 if it is not declared.
-func (c *Config) ResourceIndex(resource string) int {
-	return slices.IndexFunc(c.Resources, func(r Resource) bool { return r.Name == resource })
+func (d *Declarations) ResourceIndex(resource string) int {
+	return slices.IndexFunc(d.Resources, func(r Resource) bool { return r.Name == resource })
 }
 
 // Capacity returns the capacity of the named resource, or 0 if it is not declared.
-func (c *Config) Capacity(resource string) int {
-	if i := c.ResourceIndex(resource); i >= 0 {
-		return c.Resources[i].Capacity
+func (d *Declarations) Capacity(resource string) int {
+	if i := d.ResourceIndex(resource); i >= 0 {
+		return d.Resources[i].Capacity
 	}
 	return 0
 }
 
 // CheckDeclared rejects an empty list or any resource not declared, so a typo
 // cannot name a resource that limits nothing (§4.4).
-func (c *Config) CheckDeclared(resources []string) error {
+func (d *Declarations) CheckDeclared(resources []string) error {
 	if len(resources) == 0 {
 		return errors.New("no resource named")
 	}
 	for _, r := range resources {
-		if c.ResourceIndex(r) < 0 {
+		if d.ResourceIndex(r) < 0 {
 			return fmt.Errorf("resource %q is not declared in siki.yaml", r)
 		}
 	}
@@ -125,8 +139,8 @@ func (c *Config) CheckDeclared(resources []string) error {
 }
 
 // HasMilestone reports whether m is declared.
-func (c *Config) HasMilestone(m string) bool {
-	return slices.Contains(c.Milestones, m)
+func (d *Declarations) HasMilestone(m string) bool {
+	return slices.Contains(d.Milestones, m)
 }
 
 // checkSingleDocument rejects documents after the first, which Decode would

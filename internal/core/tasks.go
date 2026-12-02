@@ -33,10 +33,10 @@ func (ts *Tasks) Lookup(id string) (*Task, error) {
 }
 
 // DepWaits returns a Wait for each dependency of t that is not satisfied (§4.3).
-func (ts *Tasks) DepWaits(cfg *config.Config, t *Task) []Wait {
+func (ts *Tasks) DepWaits(decl *config.Declarations, t *Task) []Wait {
 	var waits []Wait
 	for _, d := range t.Deps {
-		if w, ok := ts.DepWait(cfg, d); ok {
+		if w, ok := ts.DepWait(decl, d); ok {
 			waits = append(waits, w)
 		}
 	}
@@ -44,7 +44,7 @@ func (ts *Tasks) DepWaits(cfg *config.Config, t *Task) []Wait {
 }
 
 // DepWait returns why the dependency is not satisfied, and false if it is (§4.3).
-func (ts *Tasks) DepWait(cfg *config.Config, d plan.Dep) (Wait, bool) {
+func (ts *Tasks) DepWait(decl *config.Declarations, d plan.Dep) (Wait, bool) {
 	dep := ts.Get(d.TaskID)
 	switch {
 	case dep != nil && dep.State == Done:
@@ -54,7 +54,7 @@ func (ts *Tasks) DepWait(cfg *config.Config, d plan.Dep) (Wait, bool) {
 	case dep.State != Active || !slices.Contains(dep.Milestones, d.Milestone):
 		return Wait{Kind: WaitMilestone, TaskID: d.TaskID, Milestone: d.Milestone}, true
 	}
-	if n := ts.speculationDepth(d.TaskID, map[string]int{}); n > cfg.MaxSpeculationDepth {
+	if n := ts.speculationDepth(d.TaskID, map[string]int{}); n > decl.Limits.SpeculationDepth {
 		return Wait{Kind: WaitDepth, TaskID: d.TaskID, Milestone: d.Milestone, Depth: n}, true
 	}
 	return Wait{}, false
@@ -109,10 +109,10 @@ func (ts *Tasks) Waiters(resource string) []Request {
 // decideGrants returns a grant for each waiting request that can be granted
 // in full, in grant order. A request that cannot be granted yet does not
 // block later ones; a resource the task already holds takes no further unit.
-func (ts *Tasks) decideGrants(cfg *config.Config) []event.Event {
+func (ts *Tasks) decideGrants(decl *config.Declarations) []event.Event {
 	granting := map[string]int{} // units granted by this decision, not yet in any Holdings
 	full := func(resource string) bool {
-		return len(ts.Holders(resource))+granting[resource] >= cfg.Capacity(resource)
+		return len(ts.Holders(resource))+granting[resource] >= decl.Capacity(resource)
 	}
 	var decisions []event.Event
 	for _, t := range ts.list {

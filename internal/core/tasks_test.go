@@ -91,7 +91,7 @@ func TestTasksDiffRestore(t *testing.T) {
 func TestTasksDepWaits(t *testing.T) {
 	chain := coretest.Applied(coretest.Task("a"), coretest.Task("b", coretest.OnMilestone("a", "ready")), coretest.Task("c", coretest.OnMilestone("b", "ready"), coretest.OnDone("a")))
 	b, _ := coretest.Replay(t, chain, coretest.Started("a", 1), coretest.Reached("a", "ready"), coretest.Started("b", 1), coretest.Reached("b", "ready"))
-	got := b.Tasks.DepWaits(coretest.Config(1), b.Tasks.Get("c"))
+	got := b.Tasks.DepWaits(coretest.Declarations(1), b.Tasks.Get("c"))
 	want := []core.Wait{
 		{Kind: core.WaitDepth, TaskID: "b", Milestone: "ready", Depth: 2},
 		{Kind: core.WaitDepDone, TaskID: "a"},

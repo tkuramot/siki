@@ -115,11 +115,11 @@ func (t *Task) SetOutputs(token string, outputs map[string]string) ([]event.Even
 }
 
 // ReachMilestone validates siki task milestone. Reaching a milestone again appends nothing.
-func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]event.Event, error) {
+func (t *Task) ReachMilestone(decl *config.Declarations, token, milestone string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
-	if !cfg.HasMilestone(milestone) {
+	if !decl.HasMilestone(milestone) {
 		return nil, fmt.Errorf("milestone %q is not declared in siki.yaml", milestone)
 	}
 	if slices.Contains(t.Milestones, milestone) {
@@ -132,11 +132,11 @@ func (t *Task) ReachMilestone(cfg *config.Config, token, milestone string) ([]ev
 // are left out; when that leaves nothing, it appends nothing. New resources
 // must all be declared after every held one, and only one request may wait at
 // a time, which together rule out deadlock (§4.4).
-func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]event.Event, error) {
+func (t *Task) Acquire(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
-	if err := cfg.CheckDeclared(resources); err != nil {
+	if err := decl.CheckDeclared(resources); err != nil {
 		return nil, err
 	}
 	need := t.unheld(resources)
@@ -149,7 +149,7 @@ func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]
 	}
 	for _, h := range t.Holdings {
 		for _, r := range need {
-			if cfg.ResourceIndex(r) < cfg.ResourceIndex(h.Resource) {
+			if decl.ResourceIndex(r) < decl.ResourceIndex(h.Resource) {
 				return nil, fmt.Errorf("task %s (attempt %d): cannot acquire %s while holding %s, which is declared after it (§4.4)",
 					t.ID, t.Attempt, r, h.Resource)
 			}
@@ -160,11 +160,11 @@ func (t *Task) Acquire(cfg *config.Config, token string, resources []string) ([]
 
 // Release validates siki resource release. Releasing resources the task does
 // not hold does nothing, so a relaunched pipeline can repeat it.
-func (t *Task) Release(cfg *config.Config, token string, resources []string) ([]event.Event, error) {
+func (t *Task) Release(decl *config.Declarations, token string, resources []string) ([]event.Event, error) {
 	if err := t.authorize(token); err != nil {
 		return nil, err
 	}
-	if err := cfg.CheckDeclared(resources); err != nil {
+	if err := decl.CheckDeclared(resources); err != nil {
 		return nil, err
 	}
 	var held []string
