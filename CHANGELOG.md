@@ -4,6 +4,8 @@ Changes that matter to people using siki, in the [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added
 
 - A task's `priority` in the plan, `normal` (the default) or `high`, and a resource's `reserved` units in `siki.yaml`. `high` tasks are granted resources first and may take reserved units, so urgent work added while a resource is full need not wait for a holder to release. `--json` shows `priority` on tasks and `reserved` on resources, and apply reports `priority` in `fields`.
