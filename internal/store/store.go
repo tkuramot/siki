@@ -38,7 +38,7 @@ func (s *Store) Read() (*core.Board, error) {
 
 // Update replays the log under the append lock, lets write validate against
 // the board, and appends the events it returns. It returns them with seq
-// and time assigned.
+// and time assigned. write must not keep the board past its return.
 func (s *Store) Update(ctx context.Context, write func(*core.Board) ([]event.Event, error)) ([]event.Event, error) {
 	return s.log.Update(ctx, func(events []event.Event) ([]event.Event, error) {
 		b, err := core.Reduce(events)

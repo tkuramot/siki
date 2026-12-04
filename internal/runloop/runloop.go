@@ -88,17 +88,27 @@ func (r *runner) loop(ctx context.Context) error {
 // relaunch continues every active task's attempt with its existing token. All
 // relaunches are appended before any grant (§4.4).
 func (r *runner) relaunch(ctx context.Context) error {
-	var board *core.Board
-	relaunched, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
-		board = b
-		return b.DecideRelaunches(), nil
+	type continued struct {
+		taskID    string
+		attempt   int
+		tokenHash string
+	}
+	// Copied out, since the board is valid only inside write.
+	var attempts []continued
+	_, err := r.store.Update(ctx, func(b *core.Board) ([]event.Event, error) {
+		relaunched := b.DecideRelaunches()
+		attempts = attempts[:0]
+		for _, e := range relaunched {
+			t := b.Tasks.Get(e.TaskID)
+			attempts = append(attempts, continued{taskID: t.ID, attempt: t.Attempt, tokenHash: t.TokenHash})
+		}
+		return relaunched, nil
 	})
 	if err != nil {
 		return err
 	}
-	for _, e := range relaunched {
-		t := board.Tasks.Get(e.TaskID)
-		token, err := r.p.StateDir.ReadToken(t.ID, t.Attempt)
+	for _, t := range attempts {
+		token, err := r.p.StateDir.ReadToken(t.taskID, t.attempt)
 		var errText string
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -107,18 +117,18 @@ func (r *runner) relaunch(ctx context.Context) error {
 			// Possibly transient (permissions, I/O): stop rather than fail an
 			// attempt that a later run could continue.
 			return err
-		case event.HashToken(token) != t.TokenHash:
+		case event.HashToken(token) != t.tokenHash:
 			errText = "the attempt's token file does not match the log"
 		}
 		if errText != "" {
 			// Without the attempt's token the pipeline could not write; the attempt
 			// cannot be continued, so it fails like one that cannot be started (§6.2).
-			if err := r.recordExit(ctx, exit{taskID: t.ID, attempt: t.Attempt, errText: errText}); err != nil {
+			if err := r.recordExit(ctx, exit{taskID: t.taskID, attempt: t.attempt, errText: errText}); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := r.start(ctx, t.ID, t.Attempt, token); err != nil {
+		if err := r.start(ctx, t.taskID, t.attempt, token); err != nil {
 			return err
 		}
 	}
