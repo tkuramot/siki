@@ -19,7 +19,7 @@ func newTestLog(t *testing.T) (*Log, string) {
 }
 
 func appendOne(ctx context.Context, l *Log) error {
-	_, err := l.Update(ctx, func([]Event) ([]Event, error) {
+	_, err := l.Update(ctx, Cursor{}, func(Tail) ([]Event, error) {
 		return []Event{New(ProjectPaused, "", nil)}, nil
 	})
 	return err
@@ -101,9 +101,47 @@ func TestPartialLine(t *testing.T) {
 	}
 }
 
+// ReadAfter returns only the events after the cursor, and a cursor never
+// moves past a partial line, which the next append replaces.
+func TestReadAfter(t *testing.T) {
+	l, path := newTestLog(t)
+	ctx := context.Background()
+	seqs := func(tl Tail) []int64 {
+		var s []int64
+		for _, e := range tl.Events {
+			s = append(s, e.Seq)
+		}
+		return s
+	}
+	if err := appendOne(ctx, l); err != nil {
+		t.Fatal(err)
+	}
+	tl, err := l.ReadAfter(Cursor{})
+	if err != nil || !slices.Equal(seqs(tl), []int64{1}) || !tl.FromStart {
+		t.Fatalf("from the start: %v, from start %v, %v", seqs(tl), tl.FromStart, err)
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.WriteString(`{"seq":2,"type":"proj`)
+	f.Close()
+	if tl, err = l.ReadAfter(tl.Next); err != nil || len(tl.Events) != 0 || tl.FromStart {
+		t.Fatalf("with a partial line: %v, from start %v, %v", seqs(tl), tl.FromStart, err)
+	}
+	for range 2 {
+		if err := appendOne(ctx, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if tl, err = l.ReadAfter(tl.Next); err != nil || !slices.Equal(seqs(tl), []int64{2, 3}) || tl.FromStart {
+		t.Fatalf("after appends: %v, from start %v, %v", seqs(tl), tl.FromStart, err)
+	}
+}
+
 func TestUpdateErrorAppendsNothing(t *testing.T) {
 	l, _ := newTestLog(t)
-	_, err := l.Update(context.Background(), func([]Event) ([]Event, error) {
+	_, err := l.Update(context.Background(), Cursor{}, func(Tail) ([]Event, error) {
 		return []Event{New(ProjectPaused, "", nil)}, os.ErrInvalid
 	})
 	if err == nil {
@@ -195,7 +233,7 @@ func TestScanKeepsLines(t *testing.T) {
 // A value keeps & < > as written, so a --match pattern can name them (§5.4).
 func TestUpdateKeepsHTMLCharacters(t *testing.T) {
 	l, _ := newTestLog(t)
-	_, err := l.Update(context.Background(), func([]Event) ([]Event, error) {
+	_, err := l.Update(context.Background(), Cursor{}, func(Tail) ([]Event, error) {
 		return []Event{New(OutputsSet, "a", map[string]any{"outputs": map[string]string{"url": "https://x/?a=1&b=<2>"}})}, nil
 	})
 	if err != nil {

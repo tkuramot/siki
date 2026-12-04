@@ -4,6 +4,10 @@ Changes that matter to people using siki, in the [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Changed
+
+- `siki project run` and a waiting `siki resource acquire` read only the events appended since their last read, instead of the whole log every second, so a long log no longer slows them.
+
 ## [0.2.0]
 
 ### Added

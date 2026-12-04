@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"reflect"
 	"strconv"
 	"testing"
 	"time"
@@ -34,6 +36,9 @@ func newStore(t *testing.T) (*Store, int64) {
 	return s, evs[2].Seq
 }
 
+// another returns a store on the same log, standing in for another process.
+func another(s *Store) *Store { return &Store{log: s.log} }
+
 func appendEvent(s *Store, e event.Event) error {
 	_, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return []event.Event{e}, nil })
 	return err
@@ -50,6 +55,71 @@ func TestUpdateValidatesAgainstState(t *testing.T) {
 	b, err := s.Read()
 	if err != nil || len(b.Tasks.Get("a").Outputs) != 0 {
 		t.Errorf("rejected write changed the state: %v, %v", b.Tasks.Get("a").Outputs, err)
+	}
+}
+
+// The board a store keeps matches a replay of the whole log, whatever was
+// appended meanwhile and from where.
+func TestUpdateReplaysAppendedEvents(t *testing.T) {
+	s, seq := newStore(t)
+	other := another(s)
+	steps := []struct {
+		name  string
+		store *Store
+		e     event.Event
+	}{
+		{"granted by another", other, coretest.Granted("a", seq, "agents")},
+		{"outputs set here", s, coretest.OutputsSet("a", map[string]string{"ref": "x"})},
+		{"released by another", other, coretest.Released("a", "agents")},
+		{"reached by another", other, coretest.Reached("a", "ready")},
+	}
+	for _, step := range steps {
+		if err := appendEvent(step.store, step.e); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		want, err := s.Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.Update(context.Background(), func(got *core.Board) ([]event.Event, error) {
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: kept board\n%+v\nwant\n%+v", step.name, got, want)
+			}
+			return nil, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A store notices that the log was replaced by a shorter one and replays it
+// from the start.
+func TestUpdateReplacedLog(t *testing.T) {
+	dir := project.StateDir(t.TempDir())
+	s := Open(dir, time.Now)
+	for _, e := range []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Paused()} {
+		if err := appendEvent(s, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return nil, nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(dir.EventsFile()); err != nil {
+		t.Fatal(err)
+	}
+	if err := appendEvent(another(s), coretest.Applied(coretest.Task("d"))); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Update(context.Background(), func(b *core.Board) ([]event.Event, error) {
+		if b.Paused || b.Tasks.Get("a") != nil || b.Tasks.Get("d") == nil || b.LastSeq != 1 {
+			t.Errorf("board kept the replaced log: paused %v, tasks %v, last seq %d", b.Paused, b.Tasks.All(), b.LastSeq)
+		}
+		return nil, nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -74,9 +144,10 @@ func TestAwaitGrant(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s, seq := newStore(t)
+			run := another(s)
 			go func() {
 				time.Sleep(20 * time.Millisecond)
-				if err := appendEvent(s, tt.settle(seq)); err != nil {
+				if err := appendEvent(run, tt.settle(seq)); err != nil {
 					t.Error(err)
 				}
 			}()

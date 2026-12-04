@@ -177,13 +177,22 @@ func (b *Board) Withdraw(seq int64) []event.Event {
 func Reduce(events []event.Event) (*Board, error) {
 	// A log that records no declarations has none, like an empty siki.yaml (D22).
 	b := &Board{Declared: config.Declarations{Limits: config.DefaultLimits()}}
+	if err := b.Replay(events); err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+// Replay replays events that follow the ones b was reduced from onto b, as
+// Reduce would have. After an error, b is partly replayed and must not be used.
+func (b *Board) Replay(events []event.Event) error {
 	for _, e := range events {
 		if err := b.reduce(e); err != nil {
-			return nil, err
+			return err
 		}
 		b.LastSeq = e.Seq
 	}
-	return b, nil
+	return nil
 }
 
 func (b *Board) reduce(e event.Event) error {
