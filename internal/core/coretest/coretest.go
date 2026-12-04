@@ -13,7 +13,9 @@ import (
 )
 
 // Task returns a plan task with the given dependencies.
-func Task(id string, deps ...plan.Dep) plan.Task { return plan.Task{ID: id, Deps: deps} }
+func Task(id string, deps ...plan.Dep) plan.Task {
+	return plan.Task{ID: id, Priority: plan.Normal, Deps: deps}
+}
 
 // OnDone is a dependency that waits for id to be done.
 func OnDone(id string) plan.Dep { return plan.Dep{TaskID: id} }

@@ -107,8 +107,8 @@ func (ts *Tasks) Waiters(resource string) []Request {
 	return reqs
 }
 
-// waiting returns the tasks that have a waiting request, in grant order: the
-// order the requests were appended (§4.4).
+// waiting returns the tasks that have a waiting request, in grant order:
+// high-priority tasks first, then by the order the requests were appended (§4.4).
 func (ts *Tasks) waiting() []*Task {
 	var ws []*Task
 	for _, t := range ts.list {
@@ -116,24 +116,32 @@ func (ts *Tasks) waiting() []*Task {
 			ws = append(ws, t)
 		}
 	}
-	slices.SortFunc(ws, func(a, b *Task) int { return cmp.Compare(a.WaitingRequest.Seq, b.WaitingRequest.Seq) })
+	slices.SortFunc(ws, func(a, b *Task) int {
+		if a.high() != b.high() {
+			if a.high() {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Compare(a.WaitingRequest.Seq, b.WaitingRequest.Seq)
+	})
 	return ws
 }
 
 // decideGrants returns a grant for each waiting request that can be granted
 // in full, in grant order. A request that cannot be granted yet does not
 // block later ones; a resource the task already holds takes no further unit.
+// Only high-priority tasks may take reserved units (§4.4).
 func (ts *Tasks) decideGrants(decl *config.Declarations) []event.Event {
 	granting := map[string]int{} // units granted by this decision, not yet in any Holdings
-	full := func(resource string) bool {
-		return len(ts.Holders(resource))+granting[resource] >= decl.Capacity(resource)
-	}
 	var decisions []event.Event
 	for _, t := range ts.waiting() {
 		r := t.WaitingRequest
 		// One waiting request per task, so no grant in this loop changes what t holds.
 		need := t.unheld(r.Resources)
-		if slices.ContainsFunc(need, full) {
+		if slices.ContainsFunc(need, func(resource string) bool {
+			return len(ts.Holders(resource))+granting[resource] >= decl.Bound(resource, t.high())
+		}) {
 			continue
 		}
 		for _, name := range need {
@@ -278,7 +286,7 @@ func (ts *Tasks) replace(p plan.Plan) {
 			t = &Task{ID: pt.ID, State: Pending, Outputs: map[string]string{}}
 			ts.byID[pt.ID] = t
 		}
-		t.Title, t.Deps, t.Vars, t.InPlan = pt.Title, pt.Deps, pt.Vars, true
+		t.Title, t.Priority, t.Deps, t.Vars, t.InPlan = pt.Title, pt.Priority, pt.Deps, pt.Vars, true
 		list = append(list, t)
 		inPlan[pt.ID] = true
 	}

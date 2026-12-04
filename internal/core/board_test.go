@@ -322,6 +322,70 @@ func TestDecideGrants(t *testing.T) {
 	}
 }
 
+// Guarantee 3 with reserved units: only high-priority tasks take them, and
+// their requests go first (§4.4, D23).
+func TestDecideGrantsByPriority(t *testing.T) {
+	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 2, Reserved: 1})
+	high := func(id string) plan.Task { return plan.Task{ID: id, Priority: plan.High} }
+	// The first request below gets seq 5.
+	all := func(events ...event.Event) []event.Event {
+		return append([]event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b"), high("h")), coretest.Started("a", 1), coretest.Started("b", 1), coretest.Started("h", 1)}, events...)
+	}
+	tests := []struct {
+		name   string
+		events []event.Event
+		want   []string
+	}{
+		{
+			name:   "a normal task does not take a reserved unit",
+			events: all(coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("b", "agents")),
+		},
+		{
+			name:   "a high task takes a reserved unit",
+			events: all(coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("h", "agents")),
+			want:   []string{"resource.granted h"},
+		},
+		{
+			name:   "a high task goes first",
+			events: all(coretest.Requested("b", "agents"), coretest.Requested("h", "agents")),
+			want:   []string{"resource.granted h"},
+		},
+		{
+			name: "a priority applied while waiting reorders the request",
+			events: all(coretest.Requested("a", "agents"), coretest.Requested("b", "agents"),
+				coretest.Applied(coretest.Task("a"), high("b"), high("h"))),
+			want: []string{"resource.granted b"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, _ := coretest.Replay(t, append(slices.Clone(tt.events), coretest.Loaded(c)...)...)
+			got := coretest.TypesAndTaskIDs(b.Decide(coretest.FixedToken))
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("Decide = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// A log of format 1 has no priority or reserved units: tasks are normal and
+// nothing is reserved (§5.1).
+func TestReduceFormat1Defaults(t *testing.T) {
+	b, err := core.Reduce([]event.Event{
+		{Seq: 1, Format: 1, Type: event.PlanApplied, Data: []byte(`{"plan":{"tasks":[{"id":"a","title":"","deps":[],"vars":{}}]}}`)},
+		{Seq: 2, Format: 1, Type: event.ResourceDeclared, Data: []byte(`{"resources":[{"name":"agents","capacity":2}]}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := b.Tasks.Get("a").Priority; got != plan.Normal {
+		t.Errorf("priority = %q, want normal", got)
+	}
+	if got := b.Declared.Bound("agents", false); got != 2 {
+		t.Errorf("bound for a normal task = %d, want 2", got)
+	}
+}
+
 func TestBoardOutcome(t *testing.T) {
 	base := []event.Event{coretest.Applied(coretest.Task("a")), coretest.Started("a", 1), coretest.Requested("a", "agents")} // request seq 3
 	tests := []struct {

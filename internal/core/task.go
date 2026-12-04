@@ -32,6 +32,7 @@ const (
 type Task struct {
 	ID             string
 	Title          string
+	Priority       plan.Priority
 	InPlan         bool // false for history (§4.6)
 	State          TaskState
 	Attempt        int    // 0 before the first start
@@ -63,6 +64,10 @@ type Request struct {
 	Resources []string
 	Since     time.Time
 }
+
+// high reports whether the task is of high priority, which goes first for
+// resources and may take reserved units (§4.4).
+func (t *Task) high() bool { return t.Priority == plan.High }
 
 // Holds reports whether the task holds the resource.
 func (t *Task) Holds(resource string) bool {
@@ -282,11 +287,14 @@ func (t *Task) reach(milestone string) {
 	}
 }
 
-// changedFields returns which of title, deps, and vars pt changes.
+// changedFields returns which of title, priority, deps, and vars pt changes.
 func (t *Task) changedFields(pt plan.Task) []ChangeField {
 	var fields []ChangeField
 	if t.Title != pt.Title {
 		fields = append(fields, FieldTitle)
+	}
+	if t.Priority != pt.Priority {
+		fields = append(fields, FieldPriority)
 	}
 	if !slices.Equal(t.Deps, pt.Deps) {
 		fields = append(fields, FieldDeps)

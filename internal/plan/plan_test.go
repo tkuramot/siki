@@ -24,6 +24,8 @@ tasks:
 `},
 		{name: "dependency outside the plan", yaml: "tasks: [{id: a, deps: [done-elsewhere]}]"},
 		{name: "JSON", yaml: `{"tasks": [{"id": "a"}, {"id": "b", "deps": ["a", {"task_id": "a", "milestone": "ready"}], "vars": {"repo": "backend"}}]}`},
+		{name: "priority", yaml: "tasks: [{id: a, priority: high}, {id: b, priority: normal}]"},
+		{name: "unknown priority", yaml: "tasks: [{id: a, priority: urgent}]", wantErr: true},
 		{name: "second document", yaml: "tasks: [{id: a}]\n---\ntasks: [{id: b}]", wantErr: true},
 		{name: "unknown task key", yaml: "tasks: [{id: a, holds: [x]}]", wantErr: true},
 		{name: "unknown dependency key", yaml: "tasks: [{id: a}, {id: b, deps: [{task: a}]}]", wantErr: true},
@@ -50,10 +52,14 @@ tasks:
   - id: a
     vars: {restart: 1}
   - id: b
+    priority: high
     deps: [a, {task_id: a, milestone: ready}]
 `))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := []Priority{p.Tasks[0].Priority, p.Tasks[1].Priority}; !slices.Equal(got, []Priority{Normal, High}) {
+		t.Errorf("priorities = %v, want normal by default, then high", got)
 	}
 	if got := p.Tasks[0].Vars["restart"]; got != "1" {
 		t.Errorf("var = %q, want the string 1", got)
@@ -72,13 +78,13 @@ func TestTaskJSON(t *testing.T) {
 		task Task
 		want string
 	}{
-		{name: "empty", task: Task{ID: "a"}, want: `{"id":"a","title":"","deps":[],"vars":{}}`},
+		{name: "empty", task: Task{ID: "a", Priority: Normal}, want: `{"id":"a","title":"","priority":"normal","deps":[],"vars":{}}`},
 		{
 			name: "full",
-			task: Task{ID: "b", Title: "B", Deps: []Dep{{TaskID: "a"}, {TaskID: "c", Milestone: "ready"}}, Vars: map[string]string{"repo": "x"}},
-			want: `{"id":"b","title":"B","deps":[{"task_id":"a"},{"task_id":"c","milestone":"ready"}],"vars":{"repo":"x"}}`,
+			task: Task{ID: "b", Title: "B", Priority: High, Deps: []Dep{{TaskID: "a"}, {TaskID: "c", Milestone: "ready"}}, Vars: map[string]string{"repo": "x"}},
+			want: `{"id":"b","title":"B","priority":"high","deps":[{"task_id":"a"},{"task_id":"c","milestone":"ready"}],"vars":{"repo":"x"}}`,
 		},
-		{name: "html characters", task: Task{ID: "a", Title: "<a&b>"}, want: `{"id":"a","title":"<a&b>","deps":[],"vars":{}}`},
+		{name: "html characters", task: Task{ID: "a", Title: "<a&b>", Priority: Normal}, want: `{"id":"a","title":"<a&b>","priority":"normal","deps":[],"vars":{}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

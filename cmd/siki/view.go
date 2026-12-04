@@ -21,6 +21,7 @@ import (
 type taskJSON struct {
 	ID          string            `json:"id"`
 	Title       string            `json:"title"`
+	Priority    string            `json:"priority"`
 	InPlan      bool              `json:"in_plan"`
 	State       string            `json:"state"`
 	Attempt     int               `json:"attempt"`
@@ -71,6 +72,7 @@ type limitsJSON struct {
 type resourceJSON struct {
 	Name     string       `json:"name"`
 	Capacity int          `json:"capacity"`
+	Reserved int          `json:"reserved"` // units only high-priority tasks may take (§4.4)
 	Holders  []holderJSON `json:"holders"`
 	Waiters  []waiterJSON `json:"waiters"` // in grant order
 }
@@ -103,6 +105,7 @@ func taskView(p *project.Project, b *core.Board, t *core.Task) taskJSON {
 	v := taskJSON{
 		ID:         t.ID,
 		Title:      t.Title,
+		Priority:   priorityName(t.Priority),
 		InPlan:     t.InPlan,
 		State:      taskState(t.State),
 		Attempt:    t.Attempt,
@@ -154,6 +157,16 @@ func taskState(s core.TaskState) string {
 	return string(s)
 }
 
+func priorityName(p plan.Priority) string {
+	switch p {
+	case plan.Normal:
+		return "normal"
+	case plan.High:
+		return "high"
+	}
+	return string(p)
+}
+
 func waitKind(k core.WaitKind) string {
 	switch k {
 	case core.WaitPaused:
@@ -191,7 +204,7 @@ func projectView(p *project.Project, b *core.Board) projectJSON {
 func resourceViews(b *core.Board) []resourceJSON {
 	vs := []resourceJSON{}
 	for _, r := range b.Declared.Resources {
-		v := resourceJSON{Name: r.Name, Capacity: r.Capacity, Holders: []holderJSON{}, Waiters: []waiterJSON{}}
+		v := resourceJSON{Name: r.Name, Capacity: r.Capacity, Reserved: r.Reserved, Holders: []holderJSON{}, Waiters: []waiterJSON{}}
 		for _, h := range b.Tasks.Holders(r.Name) {
 			v.Holders = append(v.Holders, holderJSON{TaskID: h.TaskID, Attempt: h.Attempt, Since: h.Since})
 		}
@@ -220,6 +233,8 @@ func changeField(f core.ChangeField) string {
 	switch f {
 	case core.FieldTitle:
 		return "title"
+	case core.FieldPriority:
+		return "priority"
 	case core.FieldDeps:
 		return "deps"
 	case core.FieldVars:

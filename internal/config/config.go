@@ -29,11 +29,13 @@ type Declarations struct {
 	Limits     Limits
 }
 
-// Resource is a declared resource and its capacity. Its JSON is the
-// resource.declared payload, a public contract (§5.3, §11.1).
+// Resource is a declared resource, its capacity, and the units of it reserved
+// for high-priority tasks (§4.4, D23). Its JSON is the resource.declared
+// payload, a public contract (§5.3, §11.1).
 type Resource struct {
 	Name     string `json:"name"`
 	Capacity int    `json:"capacity"`
+	Reserved int    `json:"reserved"`
 }
 
 // Limits are the limits of siki.yaml. Its JSON is the limits.set payload,
@@ -54,6 +56,7 @@ type rawConfig struct {
 	Resources  []struct {
 		Name     string `yaml:"name"`
 		Capacity int    `yaml:"capacity"`
+		Reserved int    `yaml:"reserved"`
 	} `yaml:"resources"`
 	Limits Limits `yaml:"limits"`
 }
@@ -102,7 +105,11 @@ func Parse(data []byte) (*Config, error) {
 		if r.Capacity < 1 {
 			return nil, fmt.Errorf("siki.yaml: resource %s: capacity must be a positive integer", r.Name)
 		}
-		c.Resources = append(c.Resources, Resource{Name: r.Name, Capacity: r.Capacity})
+		// Below capacity, so a normal-priority request can always be granted eventually (D23).
+		if r.Reserved < 0 || r.Reserved >= r.Capacity {
+			return nil, fmt.Errorf("siki.yaml: resource %s: reserved must be at least 0 and below capacity", r.Name)
+		}
+		c.Resources = append(c.Resources, Resource{Name: r.Name, Capacity: r.Capacity, Reserved: r.Reserved})
 	}
 	if c.Limits.SpeculationDepth < 0 {
 		return nil, errors.New("siki.yaml: limits.speculation_depth must not be negative")
@@ -131,12 +138,19 @@ func (d *Declarations) ResourceIndex(resource string) int {
 	return slices.IndexFunc(d.Resources, func(r Resource) bool { return r.Name == resource })
 }
 
-// Capacity returns the capacity of the named resource, or 0 if it is not declared.
-func (d *Declarations) Capacity(resource string) int {
-	if i := d.ResourceIndex(resource); i >= 0 {
+// Bound returns how many holders the named resource may have before a request
+// from a task of the given priority waits: its capacity, less its reserved
+// units unless the task is high priority (§4.4). It is 0 if the resource is
+// not declared.
+func (d *Declarations) Bound(resource string, high bool) int {
+	i := d.ResourceIndex(resource)
+	switch {
+	case i < 0:
+		return 0
+	case high:
 		return d.Resources[i].Capacity
 	}
-	return 0
+	return d.Resources[i].Capacity - d.Resources[i].Reserved
 }
 
 // CheckDeclared rejects any resource not declared, so a typo cannot name a

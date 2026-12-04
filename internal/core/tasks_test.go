@@ -31,6 +31,10 @@ func TestApplyDiff(t *testing.T) {
 		},
 		{name: "added", plan: append(slices.Clone(unchanged), coretest.Task("new")), want: []string{"add new"}},
 		{
+			name: "priority", plan: []plan.Task{{ID: "pending", Priority: plan.High}, coretest.Task("active"), coretest.Task("failed"), coretest.Task("done")},
+			want: []string{"modify pending"},
+		},
+		{
 			name: "active cannot be removed", plan: []plan.Task{coretest.Task("pending"), coretest.Task("failed"), coretest.Task("done")},
 			opts: core.ApplyOptions{AllowRemove: true}, wantErr: true,
 		},

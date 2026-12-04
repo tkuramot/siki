@@ -23,9 +23,10 @@ type ChangeField string
 
 // Change fields.
 const (
-	FieldTitle ChangeField = "title"
-	FieldDeps  ChangeField = "deps"
-	FieldVars  ChangeField = "vars"
+	FieldTitle    ChangeField = "title"
+	FieldPriority ChangeField = "priority"
+	FieldDeps     ChangeField = "deps"
+	FieldVars     ChangeField = "vars"
 )
 
 // Change is what applying a plan does to one task: one entry of the diff apply prints.

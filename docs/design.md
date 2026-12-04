@@ -113,6 +113,9 @@ tasks:
     deps:
       - {task_id: add-orders-table, milestone: ready}
     vars: {repo: frontend, ticket: tickets/14.md}
+  - id: fix-login
+    priority: high                   # normal (default) or high (§4.4)
+    vars: {repo: backend, ticket: tickets/15.md}
 ```
 
 - Keys of `vars` and `outputs` match `[a-z0-9_][a-z0-9_-]*`; values are strings. Structured data goes in a file whose path is stored as a value.
@@ -120,6 +123,7 @@ tasks:
 - YAML is a superset of JSON, so a planner may write the plan as JSON: `{"tasks": [{"id": "a", "deps": ["b"]}]}`.
 - The plan does not mention resources. To keep two tasks from running at the same time, make one depend on the other (D5).
 - Plan order means nothing to scheduling: tasks start when their dependencies allow and are granted resources in the order they ask (§4.4). It is kept for display, as of the last plan applied: a plan that only moves tasks is not a change (§4.6), so it appends nothing and the board keeps the old order.
+- `priority` is `normal` or `high`. It affects only resource grants: a `high` task's requests go first and may use reserved units (§4.4). It does not affect starts, which are not limited (D23).
 
 ### 4.2 States
 
@@ -166,12 +170,12 @@ The core does not pick a starting point (git base) for the task; the pipeline re
 ```yaml
 # siki.yaml
 resources:                  # a list: the order matters (below)
-  - {name: open-prs, capacity: 6}
+  - {name: open-prs, capacity: 6, reserved: 1}   # 5 for any task, 1 more for high-priority ones
   - {name: staging, capacity: 1}
   - {name: test-db, capacity: 1}
 ```
 
-A resource has a name and a capacity. Every resource must be declared; acquiring or releasing an undeclared name that the task does not hold is an error (D5). As with milestones, "declared" means in effect: an edit to `siki.yaml` takes effect with `siki project load` (D22). The pipeline acquires and releases resources mid-run, only while its task is `active`:
+A resource has a name, a capacity, and a number of reserved units (`0` unless given, below `capacity`). Every resource must be declared; acquiring or releasing an undeclared name that the task does not hold is an error (D5). As with milestones, "declared" means in effect: an edit to `siki.yaml` takes effect with `siki project load` (D22). The pipeline acquires and releases resources mid-run, only while its task is `active`:
 
 ```sh
 siki resource acquire open-prs            # blocks until granted
@@ -182,9 +186,10 @@ siki resource release staging test-db
 - **All or nothing.** `acquire` takes one unit of each named resource. It blocks until all of them can be granted together and never grants part of the request.
 - **Declaration order.** A task may acquire again while holding resources, but every resource it newly requests must come after every resource it holds in the `resources` list. A task may also have only one request waiting at a time. `acquire` rejects a request that breaks either rule. Together they make a cycle of waits, and so deadlock, impossible (D5). Declare long-held resources first: holding `open-prs` while briefly borrowing `staging` needs `open-prs` declared before `staging`.
 - **Holdings belong to the task**, not the process, so they survive a relaunch. `acquire` of an already held resource returns at once for that resource and is exempt from the order check; `release` of a declared resource not held does nothing. A relaunched pipeline can therefore pass its acquire and release steps again. A resource that `load` drops while it is held stays held until released or the task finishes, and `acquire` and `release` accept it as for a declared one. It takes no part in the order check, since no task can wait for it, and it appears only in the task's `resources`, not among the project's (§6.3).
-- **Changed declarations.** `load` may change `resources` while tasks hold and wait. It rejects dropping a resource that a waiting request names, since the request could never be granted. It also rejects a new order that a waiting request breaks, checked as `acquire` would check the request now. So every waiting request obeys the order in effect, and a cycle of waits stays impossible. A capacity lowered below the current holders grants nothing until enough are released.
+- **Changed declarations.** `load` may change `resources` while tasks hold and wait. It rejects dropping a resource that a waiting request names, since the request could never be granted. It also rejects a new order that a waiting request breaks, checked as `acquire` would check the request now. So every waiting request obeys the order in effect, and a cycle of waits stays impossible. A capacity lowered below the current holders, or reserved units raised above the free ones, grants nothing until enough are released.
 - All holdings are released when the task finishes. A retried attempt starts with none.
-- **Grant order.** Waiting requests are granted in the order they were made. Plan order plays no part: what must run first is a dependency, and reordering a plan changes nothing. A request that cannot be granted yet does not block later requests that can, so a request for several resources may wait long (§12). Grants require run; while it is down, `acquire` keeps waiting.
+- **Reserved units.** A request from a task of `normal` priority is granted only while the resource's holders number fewer than `capacity` minus `reserved`; one from a `high` task, while they number fewer than `capacity`. Holders of either priority count toward both. So `capacity` stays the bound on holders, and reserved units stay free for a `high` task even when no such task waits (D23). Lowering a task's priority leaves its holdings as they are.
+- **Grant order.** Waiting requests from `high` tasks are granted first, then those from `normal` tasks; within a priority, in the order they were made. A task's priority is read from the plan in effect, so applying a new priority reorders a request that is already waiting. Plan order plays no part: what must run first is a dependency, and reordering a plan changes nothing. A request that cannot be granted yet does not block later requests that can, so a request for several resources may wait long (§12). Grants require run; while it is down, `acquire` keeps waiting.
 - **Parallelism** is unlimited by default: every task whose dependencies are satisfied starts. To bound it, declare a resource such as `{name: agents, capacity: 4}` first in `resources`, acquire it first thing in the pipeline, and release it once the agent's work is done, so that a task waiting days for review does not hold a unit.
 - A task starts on the state of its dependencies at start time. If it then waits long for a resource, a dependency may have failed meanwhile; a pipeline that cares re-reads its dependencies after `acquire` returns.
 
@@ -214,6 +219,7 @@ To retry from scratch instead, the human changes a var the pipeline keys on (e.g
 | Change | `pending` | `active` | `failed` | `done` |
 |---|---|---|---|---|
 | `title`, `vars` | Immediate | Immediate (re-reading is the pipeline's business) | Immediate | Immediate |
+| `priority` | Immediate | Immediate: applies to its waiting request and later ones | Immediate | Immediate |
 | `deps` | Immediate | Recorded; effective from the next attempt | Recorded; effective on retry | Recorded; never takes effect |
 | Task missing from file | Deleted if it never started (`attempt` 0); otherwise kept as history. Needs `--allow-remove` | Error (stop it first, §4.2) | Kept as history. Needs `--allow-remove` | Kept as history |
 
@@ -237,7 +243,7 @@ To retry from scratch instead, the human changes a var the pipeline keys on (e.g
 | `base_seq` | The `plan_seq` the diff was taken against |
 | `plan_seq` | The plan's `plan_seq` after the apply; equals `base_seq` if nothing changed. Absent with `--dry-run` |
 | `kind` | `add`, `modify`, `restore`, or `remove` (dropped from the plan; kept as history if it ever started) |
-| `fields` | For `modify` and `restore`: which of `title`, `deps`, `vars` differ. Moving a task within the plan is not a change |
+| `fields` | For `modify` and `restore`: which of `title`, `deps`, `vars`, `priority` differ. Moving a task within the plan is not a change |
 
 A replan script shows the dry run's diff to the human and applies with `--base-seq` set to its `base_seq`, so what is applied is exactly what was approved; the resulting `plan_seq` is the `--base-seq` of the next revision.
 
@@ -290,8 +296,8 @@ Because appends are ordered, outputs set before `siki task milestone` are readab
 
 A type is `<noun>.<past participle>`: what the event happened to, then what happened to it. A payload about that noun is under its name, plural for a list (`milestone.reached` → `milestone`, `resource.requested` → `resources`).
 
-- The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`, `deps`, and `vars` written as in the task JSON (§6.3), empty ones included.
-- `milestone.declared` and `resource.declared` carry the whole list as declared in `siki.yaml`, in declaration order: `milestones` is a list of names, `resources` a list of `{"name", "capacity"}`. The `limits` of `limits.set` is every limit, defaults applied (`{"speculation_depth": 1}`). A log without these events has no milestones or resources declared and the default limits, as an empty `siki.yaml` would.
+- The `plan` of `plan.applied` is `{"tasks": [...]}`, each task with `id`, `title`, `deps`, `vars`, and `priority` written as in the task JSON (§6.3), empty ones and the default priority included.
+- `milestone.declared` and `resource.declared` carry the whole list as declared in `siki.yaml`, in declaration order: `milestones` is a list of names, `resources` a list of `{"name", "capacity", "reserved"}`. The `limits` of `limits.set` is every limit, defaults applied (`{"speculation_depth": 1}`). A log without these events has no milestones or resources declared and the default limits, as an empty `siki.yaml` would.
 - `request_seq` is the `seq` of the `resource.requested` that a grant or withdrawal settles, so a waiting `acquire` can tell its own request's outcome.
 - A `task.failed` carries `exit_code` if the pipeline exited with one, and otherwise `error`: why there is none, for people, such as the signal that killed the pipeline or why it could not be started or continued (§6.2). Its wording may change. One written before `error` existed carries neither.
 
@@ -427,7 +433,7 @@ Each command builds one view of the board and renders it either as JSON or as te
 **Task.**
 
 ```json
-{"id": "orders-page", "title": "", "in_plan": true, "state": "pending", "attempt": 0,
+{"id": "orders-page", "title": "", "priority": "normal", "in_plan": true, "state": "pending", "attempt": 0,
  "deps": [{"task_id": "add-orders-table", "milestone": "ready"}],
  "milestones": [], "resources": [],
  "vars": {"repo": "frontend", "ticket": "tickets/14.md"}, "outputs": {},
@@ -436,7 +442,7 @@ Each command builds one view of the board and renders it either as JSON or as te
 
 | Key | Meaning |
 |---|---|
-| `title`, `deps`, `vars` | As in the plan file (§4.1), so the project's tasks can be turned back into a plan and applied. A dependency on `done` has no `milestone` |
+| `title`, `deps`, `vars`, `priority` | As in the plan file (§4.1), defaults written out, so the project's tasks can be turned back into a plan and applied. A dependency on `done` has no `milestone` |
 | `in_plan` | `false` for history tasks |
 | `attempt` | `0` before the first start |
 | `milestones` | Those reached in the current attempt |
@@ -470,7 +476,7 @@ A task's JSON does not embed its dependencies' state; read each with `siki task 
 | `resources` | Those in effect, each as below |
 
 ```json
-{"name": "open-prs", "capacity": 6,
+{"name": "open-prs", "capacity": 6, "reserved": 1,
  "holders": [{"task_id": "add-orders-table", "attempt": 1, "since": "2026-12-01T09:12:03Z"}],
  "waiters": [{"task_id": "orders-page", "attempt": 1, "since": "2026-12-01T09:40:55Z"}]}
 ```
@@ -532,7 +538,7 @@ limits:
 | `name` | yes | — | Project name, `[a-z0-9][a-z0-9-]*`. Names the state directory |
 | `pipeline` | yes | — | Argument list started once per attempt (§6), without a shell, in the directory of `siki.yaml`. Use `[sh, -c, "..."]` for shell features |
 | `milestones` | no | none | Declared milestone names (§4.3) |
-| `resources` | no | none | List of `{name, capacity}`, in declaration order (§4.4) |
+| `resources` | no | none | List of `{name, capacity, reserved}`, in declaration order; `reserved` defaults to `0` and must be below `capacity` (§4.4) |
 | `limits.speculation_depth` | no | `1` | §4.3 |
 
 An edit to `milestones`, `resources`, or `limits` takes effect with `siki project load`, which records it in the log (D22). `load` compares each key with the one in effect, lists in order and `limits` with defaults applied, and appends one event per key that differs, or nothing; it prints the keys it changed, or that nothing changed. If a change breaks §4.3 or §4.4, it appends nothing and exits non-zero, naming the milestone and the task whose dependency names it, or the resource and the task whose waiting request it affects. It has no `--dry-run`: a rejected load changes nothing, and the change is the edit itself. Until the edit is loaded, `siki project run` on start and `siki project show` warn that `siki.yaml` differs from what is in effect.
@@ -572,7 +578,7 @@ These are the properties siki v1 promises. The implementation is tested against 
 
 1. **Replayable board.** The board, every task and resource included, is a replay of `events.jsonl`; every decision is recorded.
 2. **One pipeline per task under one run.** run never runs two pipelines of the same task at once. After a crash of run, an orphaned pipeline may run beside the relaunched one until it exits (§6.2).
-3. **Capacity is respected, without deadlock.** A grant never takes a resource above its capacity (holders exceed it only after `load` lowers it, until enough release), a multi-resource `acquire` is granted all at once or not at all, and acquisition in declaration order, one waiting request per task (§4.4), makes a cycle of waits impossible.
+3. **Capacity is respected, without deadlock.** A grant never takes a resource above its capacity, nor gives a `normal` task a reserved unit (holders exceed either bound only after `load` lowers `capacity` or raises `reserved`, or `apply` lowers a holder's priority, until enough release), a multi-resource `acquire` is granted all at once or not at all, and acquisition in declaration order, one waiting request per task (§4.4), makes a cycle of waits impossible.
 4. **Starts follow the rules.** A task starts only when its dependencies are satisfied (with `limits.speculation_depth` applied) and the project is not paused.
 5. **Writes come from the current attempt.** Outputs, milestones, and holdings change only through commands carrying the current attempt's token while the task is `active`, plus apply for `vars`. A process of an earlier attempt cannot write, whether or not it is still running.
 6. **Finished results stay.** A `done` task never changes state; its outputs stay readable, including from history.
@@ -741,13 +747,24 @@ siki does not guarantee that processes of an earlier attempt have stopped, nor t
   - One event for all keys: it would record unchanged keys, while each key is validated alone.
   - One type with a `kind` in `data`: the payload's shape would no longer follow from the type, and `--type` could not select it (D6, §5.4).
 
+### D23. Urgent tasks use reserved units
+- **Context:** A resource such as `open-prs` can stay full for days while its holders wait for review. A task added in the middle, such as a hotfix, then waits behind them, so replanning cannot react to what matters now. Ordering the waiters does not help, since none of them is granted until a holder releases. Raising the capacity with `load` does not help either: the new unit goes to the oldest waiter. A pipeline that skips `acquire` for urgent work gets through, but its load is then invisible to the resource.
+- **Decision:** A task has a `priority`, `normal` or `high`, set in the plan. A resource may reserve units of its capacity for `high` tasks. `high` requests are granted first, and only they may take a reserved unit (§4.4).
+- **Reserved within capacity, not overflow above it:** `capacity` remains the most holders a resource ever has, so guarantee 3 keeps its meaning, and the declaration says how far urgent work may go. The cost is that reserved units stay idle while no `high` task needs them: that is what lets an urgent task start at once.
+- **In the plan, not in `acquire`:** urgency is the human's call. In the plan it shows in apply's diff for approval (§4.6) and survives relaunches; a flag on `acquire` would let a pipeline, or the agent in it, declare itself urgent.
+- **Per task, not per resource:** the plan does not mention resources (§4.1, D5). A task says how urgent it is; each resource says how much it keeps for urgent tasks.
+- **An enum:** `normal` and `high` cover the need found. A value may be added later (§11.1), which a boolean would not allow and an integer would make meaningless without thresholds.
+- **Reserved below capacity:** a `normal` request can always be granted eventually, so `load` need not check waiting requests against `reserved`.
+- **Consequence:** `high` tasks overtake `normal` ones in every queue, so a stream of them can keep a `normal` request waiting (§12). The log format goes to 2, since an older siki would ignore `priority` and `reserved` and grant into reserved units (§5.1).
+- **Rejected:** an integer priority; granting above capacity; reserving units for particular tasks by name, which ties `siki.yaml` to one plan.
+
 ## 11. Later features and compatibility
 
 ### 11.1 Compatibility rules
 
 v1 commits to these rules so that later versions can add features without breaking pipelines, scripts, or logs. "v1" names the feature set this document specifies; releases implementing it are numbered 0.x. From 0.1.0 on, releases follow these rules. Until 1.0, a release may break one where it must: it then bumps the minor version and lists the break, with how to migrate, under **Breaking** in `CHANGELOG.md`.
 
-1. **Values may be added.** Task `state`, event `type`, and the `kind`s in `waiting_for` and apply's `changes` may gain new values (e.g. `canceled`). Readers of the `--json` output and of `events.jsonl` must tolerate values they do not know. siki itself does not replay a log it might misread: a value that changes the board comes with a new log format (§5.1), which an older siki refuses. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
+1. **Values may be added.** Task `state` and `priority`, event `type`, the `kind`s in `waiting_for` and apply's `changes`, and apply's `fields` may gain new values (e.g. `canceled`). Readers of the `--json` output and of `events.jsonl` must tolerate values they do not know. siki itself does not replay a log it might misread: a value that changes the board comes with a new log format (§5.1), which an older siki refuses. Inputs are another matter: `siki event list --type` accepts only the types the running version defines, so a script naming a newer type fails on an older siki instead of waiting forever.
 2. **JSON only grows.** Fields of the JSON that `--json` prints — task, project, resource, event, and apply — are only ever added, never renamed or removed. `siki event list --json` prints each event as committed, so fields added later reach readers through an older siki.
 3. **New features default to v1 behavior.** A new `siki.yaml` key, when absent, behaves exactly like v1.
 4. **New checks are opt-in.** A check that could reject what v1 accepts applies only when the caller provides the new input.
@@ -775,8 +792,7 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Final milestones and speculation depth:** every milestone edge counts toward `limits.speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
 - **Log growth:** snapshots and compaction when needed. `siki event list` reads the log from the start on every call, so a long log slows a loop that waits for one event at a time. Compaction must keep `--after-seq` working, or fail for a `seq` compacted away; it must never skip events silently.
 - **Change detection:** poll every second; fsnotify if load matters.
-- **Explicit priority:** resource requests are granted in the order they were made (§4.4). Add a per-task priority if an urgent task must overtake waiting ones.
-- **Starvation:** because grantable requests overtake ones that cannot be granted yet, a request for several resources can wait indefinitely while smaller ones keep taking units. Add aging, or stop overtaking, if it bites.
+- **Starvation:** because grantable requests overtake ones that cannot be granted yet, a request for several resources can wait indefinitely while smaller ones keep taking units. Likewise, `high` requests overtake `normal` ones, so a steady stream of them keeps `normal` requests waiting, although only for the units both may take: reserved units are never theirs (D23). Add aging, or stop overtaking, if it bites.
 
 ## 13. Implementation and layout
 

@@ -228,7 +228,7 @@ func TestNewerFormatHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteString(`{"seq":100,"format":2,"time":"2026-12-01T00:00:00Z","type":"project.paused"}` + "\n"); err != nil {
+	if _, err := f.WriteString(`{"seq":100,"format":3,"time":"2026-12-01T00:00:00Z","type":"project.paused"}` + "\n"); err != nil {
 		t.Fatal(err)
 	}
 	f.Close()

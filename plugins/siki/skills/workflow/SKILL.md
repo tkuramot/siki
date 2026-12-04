@@ -91,7 +91,7 @@ The authority is §6 of the design. This section is that contract as a checklist
 ### Rules for `siki.yaml`
 
 - **`milestones`**: one name per point dependents may start from, such as `ready` when the PR is open. The pipeline reports it after the outputs dependents need, because appends are ordered (§5.2). Renaming one strands tasks that recorded the old name: an edge on the new name waits for their `done`, with no error. Only a task's own pipeline can record a milestone, so have it record the new name when it relaunches past that point, or let such tasks finish first.
-- **`resources`**: one per capacity. A task may acquire only resources declared after those it holds, so declare long-held ones first, for example `open-prs` before a briefly borrowed `staging`.
+- **`resources`**: one per capacity. A task may acquire only resources declared after those it holds, so declare long-held ones first, for example `open-prs` before a briefly borrowed `staging`. Give a resource that stays full for days, such as `open-prs`, `reserved: 1` so a `high`-priority task can still get through.
 - **`limits.speculation_depth`**: how deep tasks may stack on provisional results (default 1).
 - **Load after every edit**: these three take effect only with `siki project load` (§10 D22), right after `siki project init` too. Dropping a milestone or resource that a running pipeline still uses fails its task.
 

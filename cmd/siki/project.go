@@ -237,6 +237,9 @@ func (a *app) projectShow(_ context.Context, cmd *cli.Command) error {
 		if !t.InPlan {
 			state += " (history)"
 		}
+		if t.Priority == "high" {
+			state += " (high)"
+		}
 		waits := make([]string, len(t.WaitingFor))
 		for i, wt := range t.WaitingFor {
 			waits[i] = waitText(wt)

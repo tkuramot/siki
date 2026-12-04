@@ -40,6 +40,7 @@ What milestone edges do that a planner does not expect:
 
 - One task is one pipeline run, usually ending in one reviewable result such as a PR. Cut along those lines, not along files or layers.
 - Plan order does not matter: tasks start when their dependencies allow, and resources go to whoever asked first. What must run first is an edge.
+- `priority: high` marks urgent work, such as a hotfix added while a resource is full: its requests go first and may take the units a resource reserves (§4.4). It is the human's call, so set it only when they ask.
 - The plan cannot mention resources. To keep two tasks from running at the same time, add an edge.
 - **Don't reuse an ID.** A task dropped from the plan after it started is kept as history, and listing its ID again revives that old task, `done` state and all. Check `siki project show --json | jq -r '.tasks[].id'` before naming new tasks. If an ID is taken, pick another one. Don't reach for `--allow-restore`.
 
@@ -54,7 +55,7 @@ Several pipelines may replan at once, and the plan file on disk may be stale. St
 ```sh
 board=$(siki project show --json)    # one read, so seq and the plan match
 seq=$(printf '%s\n' "$board" | jq -er .plan_seq)
-printf '%s\n' "$board" | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, deps, vars}]}' > plan.yaml
+printf '%s\n' "$board" | jq '{tasks: [.tasks[] | select(.in_plan) | {id, title, priority, deps, vars}]}' > plan.yaml
 ```
 
 To show the human the diff before applying, run `siki project apply plan.yaml --base-seq "$seq" --dry-run --json`; then apply with `--base-seq` set to its `base_seq`, so the plan applied is the one the human approved. The applied `--json` output's `plan_seq` is the `--base-seq` of a further revision.

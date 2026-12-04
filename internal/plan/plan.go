@@ -24,11 +24,21 @@ type Plan struct {
 
 // Task is one task as the plan defines it.
 type Task struct {
-	ID    string            `json:"id" yaml:"id"`
-	Title string            `json:"title" yaml:"title"`
-	Deps  []Dep             `json:"deps" yaml:"deps"`
-	Vars  map[string]string `json:"vars" yaml:"vars"`
+	ID       string            `json:"id" yaml:"id"`
+	Title    string            `json:"title" yaml:"title"`
+	Priority Priority          `json:"priority" yaml:"priority"`
+	Deps     []Dep             `json:"deps" yaml:"deps"`
+	Vars     map[string]string `json:"vars" yaml:"vars"`
 }
+
+// Priority is how urgent a task is. It decides only resource grants (§4.4, D23).
+type Priority string
+
+// Priorities.
+const (
+	Normal Priority = "normal"
+	High   Priority = "high"
+)
 
 // MarshalJSON writes every field, empty ones as "", [], and {}, so the plan
 // in plan.applied has the shape of a task in siki task show --json (D14).
@@ -92,10 +102,25 @@ func Parse(data []byte) (Plan, error) {
 	if err := checkSingleDocument(dec); err != nil {
 		return Plan{}, fmt.Errorf("parse plan: %w", err)
 	}
+	p = p.WithDefaults()
 	if err := p.Validate(); err != nil {
 		return Plan{}, err
 	}
 	return p, nil
+}
+
+// WithDefaults returns p with each priority left out set to Normal. Plan files
+// and plan.applied are read through it, so a field that a plan leaves out, or
+// that a later version adds, keeps its default (§11.1).
+func (p Plan) WithDefaults() Plan {
+	tasks := make([]Task, len(p.Tasks))
+	for i, t := range p.Tasks {
+		if t.Priority == "" {
+			t.Priority = Normal
+		}
+		tasks[i] = t
+	}
+	return Plan{Tasks: tasks}
 }
 
 // Validate checks the rules a plan must satisfy regardless of project state.
@@ -109,6 +134,11 @@ func (p Plan) Validate() error {
 			return fmt.Errorf("task %s: duplicate ID", t.ID)
 		}
 		ids[t.ID] = true
+		switch t.Priority {
+		case Normal, High:
+		default:
+			return fmt.Errorf("task %s: priority %q must be normal or high", t.ID, t.Priority)
+		}
 		for k := range t.Vars {
 			if !name.ValidKey(k) {
 				return fmt.Errorf("task %s: var key %q must match [a-z0-9_-]+", t.ID, k)

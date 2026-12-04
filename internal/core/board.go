@@ -193,7 +193,7 @@ func (b *Board) reduce(e event.Event) error {
 		if err := e.Decode(&d); err != nil {
 			return err
 		}
-		b.Tasks.replace(d.Plan)
+		b.Tasks.replace(d.Plan.WithDefaults())
 		b.PlanSeq = e.Seq
 		return nil
 	case event.MilestoneDeclared:

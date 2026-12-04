@@ -228,7 +228,7 @@ func TestFormatRecorded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := `"format":1,`; !strings.Contains(string(data), want) {
+	if want := `"format":2,`; !strings.Contains(string(data), want) {
 		t.Errorf("log does not contain %s:\n%s", want, data)
 	}
 }
@@ -237,7 +237,7 @@ func TestFormatRecorded(t *testing.T) {
 // Scan still passes its lines on (§5.1).
 func TestNewerFormat(t *testing.T) {
 	l, path := newTestLog(t)
-	newer := `{"seq":1,"format":2,"time":"2026-12-01T00:00:00Z","type":"task.canceled","task_id":"a","attempt":1}` + "\n"
+	newer := `{"seq":1,"format":3,"time":"2026-12-01T00:00:00Z","type":"task.canceled","task_id":"a","attempt":1}` + "\n"
 	if err := os.WriteFile(path, []byte(newer), 0o644); err != nil {
 		t.Fatal(err)
 	}

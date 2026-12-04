@@ -8,6 +8,7 @@ import (
 	"github.com/tkuramot/siki/internal/config"
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/core/coretest"
+	"github.com/tkuramot/siki/internal/plan"
 	"github.com/tkuramot/siki/internal/project"
 )
 
@@ -30,25 +31,25 @@ func TestTaskViewContract(t *testing.T) {
 		{
 			name: "active, waiting for a resource",
 			task: b.Tasks.Get("a"),
-			want: `{"id":"a","title":"","in_plan":true,"state":"active","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},` +
+			want: `{"id":"a","title":"","priority":"normal","in_plan":true,"state":"active","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},` +
 				`"waiting_for":[{"kind":"resource","resources":["agents"],"since":"0001-01-01T00:00:00Z"}],"pipeline_log":"` + logA + `"}`,
 		},
 		{
 			name: "pending, waiting for the pause and its dependencies",
 			task: b.Tasks.Get("b"),
-			want: `{"id":"b","title":"","in_plan":true,"state":"pending","attempt":0,"deps":[{"task_id":"a","milestone":"ready"},{"task_id":"a"}],"milestones":[],"resources":[],"vars":{},"outputs":{},` +
+			want: `{"id":"b","title":"","priority":"normal","in_plan":true,"state":"pending","attempt":0,"deps":[{"task_id":"a","milestone":"ready"},{"task_id":"a"}],"milestones":[],"resources":[],"vars":{},"outputs":{},` +
 				`"waiting_for":[{"kind":"pause"},{"kind":"dependency","task_id":"a","milestone":"ready"},{"kind":"dependency","task_id":"a"}]}`,
 		},
 		{
 			name: "failed with an exit code",
-			task: &core.Task{ID: "c", State: core.Failed, Attempt: 1, ExitCode: &exit, TokenHash: "secret"},
-			want: `{"id":"c","title":"","in_plan":false,"state":"failed","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},"waiting_for":[],"exit_code":3,"pipeline_log":"` +
+			task: &core.Task{ID: "c", Priority: plan.High, State: core.Failed, Attempt: 1, ExitCode: &exit, TokenHash: "secret"},
+			want: `{"id":"c","title":"","priority":"high","in_plan":false,"state":"failed","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},"waiting_for":[],"exit_code":3,"pipeline_log":"` +
 				p.StateDir.PipelineLogFile("c", 1) + `"}`,
 		},
 		{
 			name: "failed without an exit code",
-			task: &core.Task{ID: "d", State: core.Failed, Attempt: 1, Error: "signal: killed"},
-			want: `{"id":"d","title":"","in_plan":false,"state":"failed","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},"waiting_for":[],"error":"signal: killed","pipeline_log":"` +
+			task: &core.Task{ID: "d", Priority: plan.Normal, State: core.Failed, Attempt: 1, Error: "signal: killed"},
+			want: `{"id":"d","title":"","priority":"normal","in_plan":false,"state":"failed","attempt":1,"deps":[],"milestones":[],"resources":[],"vars":{},"outputs":{},"waiting_for":[],"error":"signal: killed","pipeline_log":"` +
 				p.StateDir.PipelineLogFile("d", 1) + `"}`,
 		},
 	}
@@ -131,7 +132,7 @@ func TestApplyViewContract(t *testing.T) {
 // Holders and waiters carry what resource list shows people (D14).
 func TestResourceViewContract(t *testing.T) {
 	b, _ := coretest.Replay(t,
-		coretest.ResourcesDeclared(config.Resource{Name: "agents", Capacity: 1}),
+		coretest.ResourcesDeclared(config.Resource{Name: "agents", Capacity: 2, Reserved: 1}),
 		coretest.Applied(coretest.Task("a"), coretest.Task("b")),
 		coretest.Started("a", 1),
 		coretest.Requested("a", "agents"), // seq 4
@@ -143,7 +144,7 @@ func TestResourceViewContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[{"name":"agents","capacity":1,"holders":[{"task_id":"a","attempt":1,"since":"0001-01-01T00:00:00Z"}],"waiters":[{"task_id":"b","attempt":1,"since":"0001-01-01T00:00:00Z"}]}]`
+	want := `[{"name":"agents","capacity":2,"reserved":1,"holders":[{"task_id":"a","attempt":1,"since":"0001-01-01T00:00:00Z"}],"waiters":[{"task_id":"b","attempt":1,"since":"0001-01-01T00:00:00Z"}]}]`
 	if string(data) != want {
 		t.Errorf("resource JSON = %s\nwant %s", data, want)
 	}
@@ -163,7 +164,7 @@ func TestProjectViewContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"name":"test","paused":true,"plan_seq":0,"last_seq":4,"milestones":["ready","merged"],"limits":{"speculation_depth":2},"tasks":[],` +
-		`"resources":[{"name":"agents","capacity":1,"holders":[],"waiters":[]}]}`
+		`"resources":[{"name":"agents","capacity":1,"reserved":0,"holders":[],"waiters":[]}]}`
 	if string(data) != want {
 		t.Errorf("project JSON = %s\nwant %s", data, want)
 	}

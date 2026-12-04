@@ -23,6 +23,9 @@ func TestParse(t *testing.T) {
 		{name: "missing capacity", yaml: "name: p\npipeline: [x]\nresources: [{name: a}]", wantErr: true},
 		{name: "non-integer capacity", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: many}]", wantErr: true},
 		{name: "bad resource name", yaml: "name: p\npipeline: [x]\nresources: [{name: A, capacity: 1}]", wantErr: true},
+		{name: "reserved", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 2, reserved: 1}]"},
+		{name: "reserved at capacity", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 2, reserved: 2}]", wantErr: true},
+		{name: "negative reserved", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 2, reserved: -1}]", wantErr: true},
 		{name: "unknown resource key", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1, max: 2}]", wantErr: true},
 		{name: "duplicate resource", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1}, {name: a, capacity: 2}]", wantErr: true},
 		{name: "resources as mapping", yaml: "name: p\npipeline: [x]\nresources: {a: 1}", wantErr: true},
@@ -40,11 +43,11 @@ func TestParse(t *testing.T) {
 }
 
 func TestParseKeepsResourceOrder(t *testing.T) {
-	c, err := Parse([]byte("name: p\npipeline: [x]\nresources: [{name: zeta, capacity: 1}, {name: alpha, capacity: 6}, {name: mid, capacity: 2}]"))
+	c, err := Parse([]byte("name: p\npipeline: [x]\nresources: [{name: zeta, capacity: 1}, {name: alpha, capacity: 6}, {name: mid, capacity: 2, reserved: 1}]"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Resource{{"zeta", 1}, {"alpha", 6}, {"mid", 2}}
+	want := []Resource{{"zeta", 1, 0}, {"alpha", 6, 0}, {"mid", 2, 1}}
 	if !slices.Equal(c.Resources, want) {
 		t.Errorf("resources = %v, want %v", c.Resources, want)
 	}

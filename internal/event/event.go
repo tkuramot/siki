@@ -58,7 +58,7 @@ func (t Type) Known() bool { return slices.Contains(Types(), t) }
 // Format is the log format this version of siki writes and the newest it
 // reads. It goes up when an older siki, skipping what it does not know, would
 // replay the log into a different board (§5.1).
-const Format = 1
+const Format = 2 // 2: priority and reserved units (D23)
 
 // Event is one line of events.jsonl. Seq, Format, and Time are assigned by
 // Log.Update. Every task event carries TaskID and Attempt, the attempt it

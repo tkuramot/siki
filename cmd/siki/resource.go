@@ -88,7 +88,11 @@ func (a *app) resourceList(_ context.Context, cmd *cli.Command) error {
 			}
 			continue
 		}
-		fmt.Fprintf(a.stdout, "%s (capacity %d)\n", v.Name, v.Capacity)
+		if v.Reserved > 0 {
+			fmt.Fprintf(a.stdout, "%s (capacity %d, %d reserved)\n", v.Name, v.Capacity, v.Reserved)
+		} else {
+			fmt.Fprintf(a.stdout, "%s (capacity %d)\n", v.Name, v.Capacity)
+		}
 		for _, h := range v.Holders {
 			fmt.Fprintf(a.stdout, "  held by    %s (attempt %d) since %s\n", h.TaskID, h.Attempt, h.Since.Format(timeLayout))
 		}

@@ -47,6 +47,7 @@ func (a *app) taskShow(_ context.Context, cmd *cli.Command) error {
 		history = ", history"
 	}
 	fmt.Fprintf(w, "state:      %s (attempt %d)%s\n", v.State, v.Attempt, history)
+	fmt.Fprintf(w, "priority:   %s\n", v.Priority)
 	if v.ExitCode != nil {
 		fmt.Fprintf(w, "exit code:  %d\n", *v.ExitCode)
 	}
