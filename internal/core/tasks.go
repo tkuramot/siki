@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -9,7 +10,7 @@ import (
 	"github.com/tkuramot/siki/internal/plan"
 )
 
-// Tasks is the project's tasks in priority order, the plan's then history,
+// Tasks is the project's tasks in plan order, then history,
 // and the dependency graph between them. It holds the rules that span tasks:
 // whether a dependency is satisfied, speculation depth, checking a new plan
 // against the tasks as they are, and which waiting requests to grant (§4.4).
@@ -18,7 +19,7 @@ type Tasks struct {
 	byID map[string]*Task
 }
 
-// All returns the tasks in priority order. The caller must not modify the slice.
+// All returns the tasks in plan order, then history. The caller must not modify the slice.
 func (ts *Tasks) All() []*Task { return ts.list }
 
 // Get returns the task with the given ID, or nil.
@@ -81,7 +82,7 @@ func (ts *Tasks) speculationDepth(id string, memo map[string]int) int {
 	return longest + 1
 }
 
-// Holders returns the holdings of the resource, in priority order.
+// Holders returns the holdings of the resource, in plan order, then history.
 func (ts *Tasks) Holders(resource string) []Holding {
 	var hs []Holding
 	for _, t := range ts.list {
@@ -95,15 +96,28 @@ func (ts *Tasks) Holders(resource string) []Holding {
 }
 
 // Waiters returns the waiting requests that include the resource, in grant
-// order: tasks earlier in priority order first (§4.4).
+// order (§4.4).
 func (ts *Tasks) Waiters(resource string) []Request {
 	var reqs []Request
-	for _, t := range ts.list {
-		if t.WaitingRequest != nil && slices.Contains(t.WaitingRequest.Resources, resource) {
+	for _, t := range ts.waiting() {
+		if slices.Contains(t.WaitingRequest.Resources, resource) {
 			reqs = append(reqs, *t.WaitingRequest)
 		}
 	}
 	return reqs
+}
+
+// waiting returns the tasks that have a waiting request, in grant order: the
+// order the requests were appended (§4.4).
+func (ts *Tasks) waiting() []*Task {
+	var ws []*Task
+	for _, t := range ts.list {
+		if t.WaitingRequest != nil {
+			ws = append(ws, t)
+		}
+	}
+	slices.SortFunc(ws, func(a, b *Task) int { return cmp.Compare(a.WaitingRequest.Seq, b.WaitingRequest.Seq) })
+	return ws
 }
 
 // decideGrants returns a grant for each waiting request that can be granted
@@ -115,11 +129,8 @@ func (ts *Tasks) decideGrants(decl *config.Declarations) []event.Event {
 		return len(ts.Holders(resource))+granting[resource] >= decl.Capacity(resource)
 	}
 	var decisions []event.Event
-	for _, t := range ts.list {
+	for _, t := range ts.waiting() {
 		r := t.WaitingRequest
-		if r == nil {
-			continue
-		}
 		// One waiting request per task, so no grant in this loop changes what t holds.
 		need := t.unheld(r.Resources)
 		if slices.ContainsFunc(need, full) {
@@ -153,7 +164,6 @@ func (ts *Tasks) diff(p plan.Plan, decl *config.Declarations, opts ApplyOptions)
 		inPlan[pt.ID] = true
 	}
 
-	moved := ts.moved(p)
 	var changes []Change
 	for _, pt := range p.Tasks {
 		t := ts.Get(pt.ID)
@@ -166,11 +176,7 @@ func (ts *Tasks) diff(p plan.Plan, decl *config.Declarations, opts ApplyOptions)
 			}
 			changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeRestored, Fields: t.changedFields(pt)})
 		default:
-			f := t.changedFields(pt)
-			if moved[pt.ID] {
-				f = append(f, FieldOrder)
-			}
-			if len(f) > 0 {
+			if f := t.changedFields(pt); len(f) > 0 {
 				changes = append(changes, Change{TaskID: pt.ID, Kind: ChangeModified, Fields: f})
 			}
 		}
@@ -198,31 +204,6 @@ func (ts *Tasks) diff(p plan.Plan, decl *config.Declarations, opts ApplyOptions)
 		}
 	}
 	return changes, nil
-}
-
-// moved returns the tasks that stay in the plan but change position among
-// those that stay; plan order is priority (§4.4).
-func (ts *Tasks) moved(p plan.Plan) map[string]bool {
-	stays := make(map[string]bool, len(p.Tasks))
-	var after []string
-	for _, pt := range p.Tasks {
-		if t := ts.Get(pt.ID); t != nil && t.InPlan {
-			stays[pt.ID] = true
-			after = append(after, pt.ID)
-		}
-	}
-	moved := map[string]bool{}
-	i := 0
-	for _, t := range ts.list {
-		if !stays[t.ID] {
-			continue
-		}
-		if t.ID != after[i] {
-			moved[after[i]] = true
-		}
-		i++
-	}
-	return moved
 }
 
 // checkDep accepts a dependency on a task in the new plan or on a done task

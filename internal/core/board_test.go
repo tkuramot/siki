@@ -259,7 +259,7 @@ func TestDecideRelaunches(t *testing.T) {
 }
 
 // Guarantee 3: capacity is respected, a multi-resource request is granted all
-// at once or not at all, and earlier tasks in the plan go first.
+// at once or not at all, and earlier requests go first.
 func TestDecideGrants(t *testing.T) {
 	c := coretest.Declarations(1, config.Resource{Name: "agents", Capacity: 1}, config.Resource{Name: "staging", Capacity: 1})
 	// Every task is active, so Decide returns only grants. The first request below gets seq 5.
@@ -281,9 +281,9 @@ func TestDecideGrants(t *testing.T) {
 			events: all(coretest.Requested("a", "agents"), coretest.Granted("a", 5, "agents"), coretest.Requested("b", "agents")),
 		},
 		{
-			name:   "plan order wins over arrival order",
+			name:   "arrival order wins over plan order",
 			events: all(coretest.Requested("c", "agents"), coretest.Requested("a", "agents")),
-			want:   []string{"resource.granted a"},
+			want:   []string{"resource.granted c"},
 		},
 		{
 			name: "all or nothing, and a blocked request does not block later ones",

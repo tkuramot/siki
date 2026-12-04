@@ -17,7 +17,7 @@ import (
 	"github.com/tkuramot/siki/internal/name"
 )
 
-// Plan is the desired set of tasks, in priority order.
+// Plan is the desired set of tasks. Their order is kept for display only.
 type Plan struct {
 	Tasks []Task `json:"tasks" yaml:"tasks"`
 }

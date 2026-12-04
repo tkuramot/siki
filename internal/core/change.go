@@ -26,7 +26,6 @@ const (
 	FieldTitle ChangeField = "title"
 	FieldDeps  ChangeField = "deps"
 	FieldVars  ChangeField = "vars"
-	FieldOrder ChangeField = "order" // the task moved among the tasks that stay in the plan, so its priority changed (§4.4)
 )
 
 // Change is what applying a plan does to one task: one entry of the diff apply prints.

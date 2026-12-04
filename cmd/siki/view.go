@@ -224,8 +224,6 @@ func changeField(f core.ChangeField) string {
 		return "deps"
 	case core.FieldVars:
 		return "vars"
-	case core.FieldOrder:
-		return "order"
 	}
 	return string(f)
 }

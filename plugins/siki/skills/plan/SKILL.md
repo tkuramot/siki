@@ -39,7 +39,7 @@ What milestone edges do that a planner does not expect:
 ## Shape the tasks
 
 - One task is one pipeline run, usually ending in one reviewable result such as a PR. Cut along those lines, not along files or layers.
-- Plan order is priority: when tasks compete for a resource, the earlier one is granted first. Put the critical path first.
+- Plan order does not matter: tasks start when their dependencies allow, and resources go to whoever asked first. What must run first is an edge.
 - The plan cannot mention resources. To keep two tasks from running at the same time, add an edge.
 - **Don't reuse an ID.** A task dropped from the plan after it started is kept as history, and listing its ID again revives that old task, `done` state and all. Check `siki project show --json | jq -r '.tasks[].id'` before naming new tasks. If an ID is taken, pick another one. Don't reach for `--allow-restore`.
 

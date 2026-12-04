@@ -2,7 +2,7 @@
 // randomness. Reduce replays the event log into a Board, made of Tasks. Each
 // rule lives with what it is about: a Task validates the writes for itself,
 // including its resource requests; Tasks checks dependencies and new plans and
-// grants requests in priority order; and the Board adds the project-wide parts,
+// grants requests in the order they were made; and the Board adds the project-wide parts,
 // the declarations in effect among them, and combines them into run's decisions. Each returns the events to append.
 package core
 

@@ -27,12 +27,7 @@ func TestApplyDiff(t *testing.T) {
 	}{
 		{name: "unchanged", plan: unchanged},
 		{
-			name: "reordered", plan: []plan.Task{coretest.Task("active"), coretest.Task("pending"), coretest.Task("failed"), coretest.Task("done")},
-			want: []string{"modify active", "modify pending"},
-		},
-		{
-			name: "an added task moves nothing", plan: []plan.Task{coretest.Task("new"), coretest.Task("pending"), coretest.Task("active"), coretest.Task("failed"), coretest.Task("done")},
-			want: []string{"add new"},
+			name: "reordered is unchanged", plan: []plan.Task{coretest.Task("active"), coretest.Task("pending"), coretest.Task("failed"), coretest.Task("done")},
 		},
 		{name: "added", plan: append(slices.Clone(unchanged), coretest.Task("new")), want: []string{"add new"}},
 		{
@@ -123,8 +118,8 @@ func TestTasksHoldersAndWaiters(t *testing.T) {
 	for _, r := range b.Tasks.Waiters("agents") {
 		waiters = append(waiters, r.TaskID)
 	}
-	if !slices.Equal(waiters, []string{"b", "c"}) {
-		t.Errorf("Waiters = %v, want plan order", waiters)
+	if !slices.Equal(waiters, []string{"c", "b"}) {
+		t.Errorf("Waiters = %v, want the order of the requests", waiters)
 	}
 	if got := b.Tasks.Get("c").WaitingRequest; got == nil || got.Seq != 7 {
 		t.Errorf("c.WaitingRequest = %+v", got)

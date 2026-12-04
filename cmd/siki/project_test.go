@@ -45,8 +45,8 @@ func TestProjectApply(t *testing.T) {
 	if err := json.Unmarshal([]byte(siki(t, dir, "project", "apply", "reordered.yaml", "--dry-run", "--json")), &dry); err != nil {
 		t.Fatal(err)
 	}
-	if dry.BaseSeq != 3 || dry.PlanSeq != nil || len(dry.Changes) != 2 || !slices.Equal(dry.Changes[0].Fields, []string{"order"}) {
-		t.Errorf("apply --dry-run --json of a reorder = %+v, want base_seq 3, no plan_seq, both tasks moved", dry)
+	if dry.BaseSeq != 3 || dry.PlanSeq != nil || len(dry.Changes) != 0 {
+		t.Errorf("apply --dry-run --json of a reorder = %+v, want base_seq 3, no plan_seq, no changes", dry)
 	}
 	if out := siki(t, dir, "project", "apply", "plan.yaml"); out != "no changes; plan_seq 3\n" {
 		t.Errorf("unchanged apply = %q", out)
@@ -113,7 +113,7 @@ func TestChangeText(t *testing.T) {
 		want string
 	}{
 		{changeJSON{TaskID: "a", Kind: "add"}, "add        a"},
-		{changeJSON{TaskID: "a", Kind: "modify", Fields: []string{"deps", "order"}}, "modify     a (deps, order)"},
+		{changeJSON{TaskID: "a", Kind: "modify", Fields: []string{"deps", "vars"}}, "modify     a (deps, vars)"},
 	}
 	for _, tt := range tests {
 		if got := changeText(tt.c); got != tt.want {

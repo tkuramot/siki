@@ -119,7 +119,7 @@ tasks:
 - No name or key starts with `-`, so that the CLI never reads one as a flag (§7).
 - YAML is a superset of JSON, so a planner may write the plan as JSON: `{"tasks": [{"id": "a", "deps": ["b"]}]}`.
 - The plan does not mention resources. To keep two tasks from running at the same time, make one depend on the other (D5).
-- Plan order is priority (§4.4).
+- Plan order means nothing to scheduling: tasks start when their dependencies allow and are granted resources in the order they ask (§4.4). It is kept for display, as of the last plan applied: a plan that only moves tasks is not a change (§4.6), so it appends nothing and the board keeps the old order.
 
 ### 4.2 States
 
@@ -184,7 +184,7 @@ siki resource release staging test-db
 - **Holdings belong to the task**, not the process, so they survive a relaunch. `acquire` of an already held resource returns at once for that resource and is exempt from the order check; `release` of a declared resource not held does nothing. A relaunched pipeline can therefore pass its acquire and release steps again. A resource that `load` drops while it is held stays held until released or the task finishes, and `acquire` and `release` accept it as for a declared one. It takes no part in the order check, since no task can wait for it, and it appears only in the task's `resources`, not among the project's (§6.3).
 - **Changed declarations.** `load` may change `resources` while tasks hold and wait. It rejects dropping a resource that a waiting request names, since the request could never be granted. It also rejects a new order that a waiting request breaks, checked as `acquire` would check the request now. So every waiting request obeys the order in effect, and a cycle of waits stays impossible. A capacity lowered below the current holders grants nothing until enough are released.
 - All holdings are released when the task finishes. A retried attempt starts with none.
-- **Grant order.** Among waiting requests, tasks earlier in the plan are granted first. A request that cannot be granted yet does not block later requests that can, so a request for several resources may wait long (§12). Grants require run; while it is down, `acquire` keeps waiting.
+- **Grant order.** Waiting requests are granted in the order they were made. Plan order plays no part: what must run first is a dependency, and reordering a plan changes nothing. A request that cannot be granted yet does not block later requests that can, so a request for several resources may wait long (§12). Grants require run; while it is down, `acquire` keeps waiting.
 - **Parallelism** is unlimited by default: every task whose dependencies are satisfied starts. To bound it, declare a resource such as `{name: agents, capacity: 4}` first in `resources`, acquire it first thing in the pipeline, and release it once the agent's work is done, so that a task waiting days for review does not hold a unit.
 - A task starts on the state of its dependencies at start time. If it then waits long for a resource, a dependency may have failed meanwhile; a pipeline that cares re-reads its dependencies after `acquire` returns.
 
@@ -229,7 +229,7 @@ To retry from scratch instead, the human changes a var the pipeline keys on (e.g
 
 ```json
 {"base_seq": 12, "plan_seq": 40,
- "changes": [{"task_id": "orders-page", "kind": "modify", "fields": ["vars", "order"]}]}
+ "changes": [{"task_id": "orders-page", "kind": "modify", "fields": ["vars"]}]}
 ```
 
 | Key | Meaning |
@@ -237,7 +237,7 @@ To retry from scratch instead, the human changes a var the pipeline keys on (e.g
 | `base_seq` | The `plan_seq` the diff was taken against |
 | `plan_seq` | The plan's `plan_seq` after the apply; equals `base_seq` if nothing changed. Absent with `--dry-run` |
 | `kind` | `add`, `modify`, `restore`, or `remove` (dropped from the plan; kept as history if it ever started) |
-| `fields` | For `modify` and `restore`: which of `title`, `deps`, `vars` differ, and `order` when the task moves among the tasks that stay in the plan |
+| `fields` | For `modify` and `restore`: which of `title`, `deps`, `vars` differ. Moving a task within the plan is not a change |
 
 A replan script shows the dry run's diff to the human and applies with `--base-seq` set to its `base_seq`, so what is applied is exactly what was approved; the resulting `plan_seq` is the `--base-seq` of the next revision.
 
@@ -466,7 +466,7 @@ A task's JSON does not embed its dependencies' state; read each with `siki task 
 | `plan_seq` | The `seq` of the last `plan.applied` (§4.6) |
 | `last_seq` | The `seq` of the last event (§5.4) |
 | `milestones`, `limits` | Those in effect (D22), defaults applied (`{"speculation_depth": 1}`) |
-| `tasks` | Each as above, in plan order (which is priority, §4.4), history last |
+| `tasks` | Each as above, in plan order, history last |
 | `resources` | Those in effect, each as below |
 
 ```json
@@ -775,7 +775,7 @@ v1 commits to these rules so that later versions can add features without breaki
 - **Final milestones and speculation depth:** every milestone edge counts toward `limits.speculation_depth`, including milestones that mark a final result, such as `merged` before a production check. If that throttles chains needlessly, let a milestone be declared non-speculative (e.g. `milestones: {ready: {}, merged: {speculative: false}}`), accepting the current list form as well.
 - **Log growth:** snapshots and compaction when needed. `siki event list` reads the log from the start on every call, so a long log slows a loop that waits for one event at a time. Compaction must keep `--after-seq` working, or fail for a `seq` compacted away; it must never skip events silently.
 - **Change detection:** poll every second; fsnotify if load matters.
-- **Explicit priority:** resource requests are granted in plan order (§4.4). Add a per-task priority if plan order is not enough.
+- **Explicit priority:** resource requests are granted in the order they were made (§4.4). Add a per-task priority if an urgent task must overtake waiting ones.
 - **Starvation:** because grantable requests overtake ones that cannot be granted yet, a request for several resources can wait indefinitely while smaller ones keep taking units. Add aging, or stop overtaking, if it bites.
 
 ## 13. Implementation and layout
