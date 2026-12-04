@@ -3,12 +3,15 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
 	"github.com/tkuramot/siki/internal/core"
 	"github.com/tkuramot/siki/internal/core/coretest"
 	"github.com/tkuramot/siki/internal/event"
+	"github.com/tkuramot/siki/internal/plan"
 	"github.com/tkuramot/siki/internal/project"
 )
 
@@ -98,5 +101,68 @@ func TestAwaitGrantInterruptedWithdraws(t *testing.T) {
 	}
 	if waiting, _ := b.Outcome(seq); waiting {
 		t.Error("request still waiting after an interrupted AwaitGrant")
+	}
+}
+
+// benchLog returns a store whose log holds about n events of ten tasks
+// acquiring, releasing, and setting outputs, and the seq of its last request,
+// which is granted.
+func benchLog(b *testing.B, n int) (*Store, int64) {
+	b.Helper()
+	ids := []string{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"}
+	var tasks []plan.Task
+	for _, id := range ids {
+		tasks = append(tasks, coretest.Task(id))
+	}
+	events := []event.Event{coretest.Applied(tasks...)}
+	for _, id := range ids {
+		events = append(events, coretest.Started(id, 1))
+	}
+	var request int64
+	for i := 0; len(events) < n; i++ {
+		id := ids[i%len(ids)]
+		request = int64(len(events) + 1)
+		events = append(events,
+			coretest.Requested(id, "agents"),
+			coretest.Granted(id, request, "agents"),
+			coretest.Released(id, "agents"),
+			coretest.OutputsSet(id, map[string]string{"ref": strconv.Itoa(i)}),
+		)
+	}
+	s := Open(project.StateDir(b.TempDir()), time.Now)
+	_, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return events, nil })
+	if err != nil {
+		b.Fatal(err)
+	}
+	return s, request
+}
+
+var benchSizes = []int{1_000, 10_000, 100_000}
+
+// BenchmarkUpdate measures one tick of run that decides nothing.
+func BenchmarkUpdate(b *testing.B) {
+	for _, n := range benchSizes {
+		b.Run(fmt.Sprintf("events=%d", n), func(b *testing.B) {
+			s, _ := benchLog(b, n)
+			for b.Loop() {
+				if _, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return nil, nil }); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// BenchmarkAwaitGrant measures one poll of a waiting siki resource acquire.
+func BenchmarkAwaitGrant(b *testing.B) {
+	for _, n := range benchSizes {
+		b.Run(fmt.Sprintf("events=%d", n), func(b *testing.B) {
+			s, request := benchLog(b, n)
+			for b.Loop() {
+				if granted, err := s.AwaitGrant(context.Background(), request, poll); err != nil || !granted {
+					b.Fatalf("AwaitGrant = %v, %v", granted, err)
+				}
+			}
+		})
 	}
 }
