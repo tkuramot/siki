@@ -29,6 +29,7 @@ func TestParse(t *testing.T) {
 		{name: "unknown resource key", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1, max: 2}]", wantErr: true},
 		{name: "duplicate resource", yaml: "name: p\npipeline: [x]\nresources: [{name: a, capacity: 1}, {name: a, capacity: 2}]", wantErr: true},
 		{name: "resources as mapping", yaml: "name: p\npipeline: [x]\nresources: {a: 1}", wantErr: true},
+		{name: "bad milestone name", yaml: "name: p\npipeline: [x]\nmilestones: [Ready]", wantErr: true},
 		{name: "duplicate milestone", yaml: "name: p\npipeline: [x]\nmilestones: [ready, ready]", wantErr: true},
 		{name: "negative depth", yaml: "name: p\npipeline: [x]\nlimits: {speculation_depth: -1}", wantErr: true},
 	}

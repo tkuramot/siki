@@ -155,3 +155,56 @@ func TestNames(t *testing.T) {
 		t.Errorf("Names = %q, %v; want [alpha beta]", names, err)
 	}
 }
+
+// State lives where §8 says, so a change here would hide every project's state.
+func TestStateHome(t *testing.T) {
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    string
+		wantErr bool
+	}{
+		{name: "XDG_STATE_HOME", env: map[string]string{"XDG_STATE_HOME": "/xdg", "HOME": "/home/u"}, want: "/xdg/siki"},
+		{name: "HOME", env: map[string]string{"HOME": "/home/u"}, want: "/home/u/.local/state/siki"},
+		{name: "neither", env: map[string]string{}, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := StateHome(func(k string) string { return tt.env[k] })
+			if (err != nil) != tt.wantErr || got != tt.want {
+				t.Errorf("StateHome = %q, %v; want %q, wantErr %v", got, err, tt.want, tt.wantErr)
+			}
+		})
+	}
+}
+
+// Named validates the name before joining it to stateHome, so --project and
+// $SIKI_PROJECT cannot reach outside it.
+func TestNamedRejects(t *testing.T) {
+	root := t.TempDir()
+	stateHome := filepath.Join(root, "siki")
+	// A recorded project outside stateHome, which only the name check keeps out of reach.
+	if err := StateDir(filepath.Join(root, "escape")).writeConfigPath("/elsewhere/siki.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"../escape", "never-initialized"} {
+		if p, err := Named(n, stateHome); err == nil {
+			t.Errorf("Named(%q) = %+v, want an error", n, p)
+		}
+	}
+}
+
+// init writes a template whose name must parse, whatever the directory is called.
+func TestTemplateName(t *testing.T) {
+	tests := []struct{ dir, want string }{
+		{"Checkout V2", "checkout-v2"},
+		{"--a__b--", "a-b"},
+		{"注文API", "api"},
+		{"プロジェクト", "project"},
+	}
+	for _, tt := range tests {
+		if got := templateName(tt.dir); got != tt.want {
+			t.Errorf("templateName(%q) = %q, want %q", tt.dir, got, tt.want)
+		}
+	}
+}
