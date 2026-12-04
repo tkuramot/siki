@@ -117,8 +117,8 @@ func TestReadAfter(t *testing.T) {
 		t.Fatal(err)
 	}
 	tl, err := l.ReadAfter(Cursor{})
-	if err != nil || !slices.Equal(seqs(tl), []int64{1}) || !tl.FromStart {
-		t.Fatalf("from the start: %v, from start %v, %v", seqs(tl), tl.FromStart, err)
+	if err != nil || !slices.Equal(seqs(tl), []int64{1}) {
+		t.Fatalf("from the start: %v, %v", seqs(tl), err)
 	}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
@@ -126,16 +126,16 @@ func TestReadAfter(t *testing.T) {
 	}
 	f.WriteString(`{"seq":2,"type":"proj`)
 	f.Close()
-	if tl, err = l.ReadAfter(tl.Next); err != nil || len(tl.Events) != 0 || tl.FromStart {
-		t.Fatalf("with a partial line: %v, from start %v, %v", seqs(tl), tl.FromStart, err)
+	if tl, err = l.ReadAfter(tl.Next); err != nil || len(tl.Events) != 0 {
+		t.Fatalf("with a partial line: %v, %v", seqs(tl), err)
 	}
 	for range 2 {
 		if err := appendOne(ctx, l); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if tl, err = l.ReadAfter(tl.Next); err != nil || !slices.Equal(seqs(tl), []int64{2, 3}) || tl.FromStart {
-		t.Fatalf("after appends: %v, from start %v, %v", seqs(tl), tl.FromStart, err)
+	if tl, err = l.ReadAfter(tl.Next); err != nil || !slices.Equal(seqs(tl), []int64{2, 3}) {
+		t.Fatalf("after appends: %v, %v", seqs(tl), err)
 	}
 }
 

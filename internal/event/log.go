@@ -32,9 +32,10 @@ func NewLog(path, lockPath string, now func() time.Time) *Log {
 }
 
 // Cursor is a place in the log just after a committed line, as a Tail's Next
-// gives it. The zero Cursor is the start of the log.
+// gives it. The zero Cursor is the start of the log. A cursor stays valid
+// because the log is only appended to (D6): Update truncates only a partial
+// line, which lies after every cursor.
 type Cursor struct {
-	file   os.FileInfo // the file read; nil before the first read
 	offset int64
 	lines  int   // lines before offset
 	seq    int64 // seq of the last event before offset
@@ -44,9 +45,6 @@ type Cursor struct {
 type Tail struct {
 	Events []Event
 	Next   Cursor // just after Events
-	// FromStart reports that Events start at the beginning of the log: the
-	// cursor was the zero Cursor, or the log was replaced or shortened since.
-	FromStart bool
 }
 
 // Read returns every complete event in the log. A missing log is empty. A log
@@ -60,7 +58,7 @@ func (l *Log) Read() ([]Event, error) {
 func (l *Log) ReadAfter(c Cursor) (Tail, error) {
 	f, err := os.Open(l.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Tail{FromStart: true}, nil
+		return Tail{}, nil
 	}
 	if err != nil {
 		return Tail{}, fmt.Errorf("read event log: %w", err)
@@ -188,19 +186,9 @@ func (l *Log) readFrom(offset int64) ([]byte, error) {
 	return data, nil
 }
 
-// readTail returns the committed events of f after c, or from the start when
-// c does not fit f, and f's size as read, which is past the tail's Next when
-// f ends in a partial line.
+// readTail returns the committed events of f after c, and f's size as read,
+// which is past the tail's Next when f ends in a partial line.
 func readTail(f *os.File, c Cursor) (Tail, int64, error) {
-	fi, err := f.Stat()
-	if err != nil {
-		return Tail{}, 0, fmt.Errorf("read event log: %w", err)
-	}
-	// Appends only add lines after the last committed one, so a cursor fits
-	// as long as the file is the same one and still reaches it.
-	if c.file == nil || !os.SameFile(fi, c.file) || fi.Size() < c.offset {
-		c = Cursor{}
-	}
 	data, err := io.ReadAll(io.NewSectionReader(f, c.offset, math.MaxInt64-c.offset))
 	if err != nil {
 		return Tail{}, 0, fmt.Errorf("read event log: %w", err)
@@ -210,11 +198,11 @@ func readTail(f *os.File, c Cursor) (Tail, int64, error) {
 	if err != nil {
 		return Tail{}, 0, err
 	}
-	next := Cursor{file: fi, offset: c.offset + int64(n), lines: lines, seq: c.seq}
+	next := Cursor{offset: c.offset + int64(n), lines: lines, seq: c.seq}
 	if len(events) > 0 {
 		next.seq = events[len(events)-1].Seq
 	}
-	return Tail{Events: events, Next: next, FromStart: c.offset == 0}, c.offset + int64(len(data)), nil
+	return Tail{Events: events, Next: next}, c.offset + int64(len(data)), nil
 }
 
 // completeLen is the length of data up to and including its last newline.

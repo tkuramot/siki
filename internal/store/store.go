@@ -67,10 +67,10 @@ func (s *Store) latest() (*core.Board, error) {
 	return s.advance(t)
 }
 
-// advance replays the tail onto the kept board, starting over from an empty
-// one when the tail is the whole log.
+// advance replays the tail onto the kept board, or onto an empty one on the
+// first read.
 func (s *Store) advance(t event.Tail) (*core.Board, error) {
-	if t.FromStart || s.board == nil {
+	if s.board == nil {
 		b, err := core.Reduce(nil)
 		if err != nil {
 			return nil, err

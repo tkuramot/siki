@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"reflect"
 	"strconv"
 	"testing"
@@ -90,36 +89,6 @@ func TestUpdateReplaysAppendedEvents(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	}
-}
-
-// A store notices that the log was replaced by a shorter one and replays it
-// from the start.
-func TestUpdateReplacedLog(t *testing.T) {
-	dir := project.StateDir(t.TempDir())
-	s := Open(dir, time.Now)
-	for _, e := range []event.Event{coretest.Applied(coretest.Task("a"), coretest.Task("b")), coretest.Paused()} {
-		if err := appendEvent(s, e); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := s.Update(context.Background(), func(*core.Board) ([]event.Event, error) { return nil, nil }); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(dir.EventsFile()); err != nil {
-		t.Fatal(err)
-	}
-	if err := appendEvent(another(s), coretest.Applied(coretest.Task("d"))); err != nil {
-		t.Fatal(err)
-	}
-	_, err := s.Update(context.Background(), func(b *core.Board) ([]event.Event, error) {
-		if b.Paused || b.Tasks.Get("a") != nil || b.Tasks.Get("d") == nil || b.LastSeq != 1 {
-			t.Errorf("board kept the replaced log: paused %v, tasks %v, last seq %d", b.Paused, b.Tasks.All(), b.LastSeq)
-		}
-		return nil, nil
-	})
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
